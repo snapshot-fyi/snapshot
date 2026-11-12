@@ -11,7 +11,7 @@ Credentials come from the environment, never from the page:
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
-import base64, json, os, re, threading, time
+import base64, json, math, os, re, threading, time
 import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlencode
@@ -154,17 +154,26 @@ def youtube():
 
 ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news, "/api/youtube": youtube}
 
-# ---- first-seen times for cloud words, shared by every visitor (so "new" means new to the server, not to one page load)
+# ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
+# when each cloud word was first seen, and its usual level, a slow running average of its score.
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
-_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms]
+USUAL_TAU = 24 * 3600     # seconds; the usual level follows a word's score over about a day
+RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
+_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual]
+_last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
 
-def mark_seen(keys):
-    """Record these words and return {key: ms since first seen}. The very first batch on an empty store is the baseline:
-    those words count as first seen at time 0 (already old), otherwise a fresh install would paint the whole cloud as new."""
-    global _seen
-    now = int(time.time() * 1000)
+def mark_seen(keys, scores=None, now=None):
+    """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise:
+    {"age": {...}, "rise": {key: (score + k) / (usual + k)}}, against its usual level before this sample.
+
+    The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
+    usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
+    previous batch was out of the cloud (score 0) since it was last seen, so its usual level decays for that time."""
+    global _seen, _last_batch
+    now = int(time.time() * 1000) if now is None else now
+    scores = scores or {}
     with _seen_lock:
         if _seen is None:
             try:
@@ -173,11 +182,24 @@ def mark_seen(keys):
             except (OSError, ValueError):
                 _seen = {}
         baseline = not _seen
+        rise = {}
         for k in keys:
-            if k in _seen:
-                _seen[k][1] = now
-            else:
-                _seen[k] = [0 if baseline else now, now]
+            score = scores.get(k)
+            v = _seen.get(k)
+            if v is None:
+                v = _seen[k] = [0 if baseline else now, now, score if baseline else 0.0]
+            elif len(v) < 3:
+                v.append(score)   # stored before usual levels existed: take today's score as usual, not as a spike
+            if score is None:
+                v[1] = now
+                continue
+            usual = v[2] if v[2] is not None else score
+            if v[1] < _last_batch:
+                usual *= math.exp(-(now - v[1]) / 1000 / USUAL_TAU)
+            rise[k] = round((score + RISE_K) / (usual + RISE_K), 3)
+            step = 1 - math.exp(-max(0, now - v[1]) / 1000 / USUAL_TAU)
+            v[1], v[2] = now, round(usual + (score - usual) * step, 4)
+        _last_batch = now
         for k in [k for k, v in _seen.items() if now - v[1] > SEEN_FORGET * 1000]:
             del _seen[k]
         try:
@@ -186,7 +208,8 @@ def mark_seen(keys):
             os.replace(SEEN_FILE + ".tmp", SEEN_FILE)
         except OSError:
             pass   # in-memory tracking still works if the disk doesn't
-        return {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
+        ages = {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
+        return {"age": ages, "rise": rise} if scores else ages
 
 
 def cached(path):
@@ -214,11 +237,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(404)
         try:
             n = int(self.headers.get("Content-Length", 0))
-            keys = json.loads(self.rfile.read(min(n, 100_000)))["keys"]
-            keys = list({k for k in keys if isinstance(k, str) and 0 < len(k) <= 60})[:500]
-        except (ValueError, KeyError, TypeError):
-            return self.send_json(400, {"error": "expected {\"keys\": [strings]}"})
-        self.send_json(200, mark_seen(keys))
+            body = json.loads(self.rfile.read(min(n, 100_000)))
+            keys = list({k for k in body["keys"] if isinstance(k, str) and 0 < len(k) <= 60})[:500]
+            raw = body.get("scores") or {}
+            scores = {k: min(float(raw[k]), 1000.0) for k in keys
+                      if isinstance(raw.get(k), (int, float)) and math.isfinite(raw[k]) and raw[k] >= 0}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.send_json(400, {"error": "expected {\"keys\": [strings], \"scores\"?: {key: number}}"})
+        self.send_json(200, mark_seen(keys, scores))
 
     def do_GET(self):
         path = self.path.split("?")[0]
