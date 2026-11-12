@@ -37,7 +37,7 @@
   /* --fresh runs 1 -> 0 over --fresh-time from a word's first sighting: full accent colour, fading to the usual gray.
      Words already part-way through are started late with a negative animation-delay (see drawCloud). */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
-  :root { --fresh-time: 600s; }
+  :root { --fresh-time: 300s; }
   .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
