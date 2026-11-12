@@ -278,13 +278,18 @@ async function buildCloud() {
 
 // ---- first sightings: the server remembers when each word first showed up, for every visitor, so a word is
 // "new" for FRESH_MS after it first trended, however many people load the page. SEEN holds ms-since-first-seen.
+// It also keeps each word's usual score (about a day's running average); RISE holds score now / usual, 1 = steady.
 const FRESH_MS = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fresh-time')) * 1000;
-const SEEN = new Map(), LOCAL = new Map();
+const SEEN = new Map(), LOCAL = new Map(), RISE = new Map();
 async function markSeen(list) {
   try {
-    const r = await fetch('/api/seen', { method: 'POST', body: JSON.stringify({ keys: list.map(t => t.key) }) });
+    const body = { keys: list.map(t => t.key), scores: Object.fromEntries(list.map(t => [t.key, +t.score.toFixed(3)])) };
+    const r = await fetch('/api/seen', { method: 'POST', body: JSON.stringify(body) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    for (const [k, age] of Object.entries(await r.json())) SEEN.set(k, age);
+    const { age, rise } = await r.json();
+    for (const [k, a] of Object.entries(age)) SEEN.set(k, a);
+    RISE.clear();
+    for (const [k, x] of Object.entries(rise)) RISE.set(k, x);
   } catch {
     // no backend (or it's down): fall back to this page's own sightings, the opening cloud counting as already old
     const now = Date.now(), baseline = !LOCAL.size;
