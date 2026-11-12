@@ -7,10 +7,12 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
 import json, math, os, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 
-from sources import NotConfigured, google_news, google_trends, reddit, x_trends, youtube
+import cloud
+from sources import SOURCES, NotConfigured, google_news, google_trends, reddit, x_trends, youtube
 
 CACHE_TTL = 60  # seconds; also keeps us inside upstream rate limits
 _cache, _lock = {}, threading.Lock()
@@ -76,6 +78,68 @@ def mark_seen(keys, scores=None, now=None):
         return {"age": ages, "rise": rise} if scores else ages
 
 
+# ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
+# It runs whether or not anyone has the page open, so usual levels have no gaps.
+POLL_EVERY = 60
+EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week change slowly
+STALE_AFTER = 1800      # keep a failing source's last items this long, then drop them
+_feeds = {}             # source id -> {"items", "status": ok|setup|err, "why", "ok_at", "tried_at"}
+_snapshot = None        # what /api/cloud serves
+
+
+def fetch(fn):
+    try:
+        return "ok", fn(), ""
+    except NotConfigured as e:
+        return "setup", None, str(e)
+    except HTTPError as e:
+        return "err", None, f"upstream HTTP {e.code}"
+    except Exception as e:   # one broken source must never stop the poller
+        return "err", None, f"upstream failed: {type(e).__name__}"
+
+
+def poll_once(now=None):
+    global _snapshot
+    now = time.time() if now is None else now
+    due = [(sid, fn) for sid, _, fn in SOURCES
+           if now - _feeds.get(sid, {}).get("tried_at", 0) >= EVERY.get(sid, POLL_EVERY) - 5]
+    with ThreadPoolExecutor(max(1, len(due))) as pool:
+        results = list(pool.map(lambda d: fetch(d[1]), due))
+    for (sid, _), (status, items, why) in zip(due, results):
+        f = _feeds.setdefault(sid, {"items": None, "ok_at": 0})
+        f.update(status=status, why=why, tried_at=now)
+        if status == "ok":
+            f.update(items=items, ok_at=now)
+        elif now - f["ok_at"] > STALE_AFTER:
+            f["items"] = None
+    words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")])
+    stories, out = cloud.payload(words)
+    if out:
+        mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000))
+        for w in out:
+            w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
+    _snapshot = {
+        "updated": int(now * 1000),
+        "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}
+                    for sid, name, _ in SOURCES],
+        "stories": stories,
+        "words": out,
+    }
+    return _snapshot
+
+
+def poll_forever():
+    while True:
+        started = time.time()
+        try:
+            snap = poll_once()
+            live = sum(s["status"] == "ok" for s in snap["sources"])
+            print(f"polled: {live}/{len(snap['sources'])} sources, {len(snap['words'])} words in {time.time() - started:.1f}s", flush=True)
+        except Exception as e:
+            print(f"poll failed: {type(e).__name__}: {e}", flush=True)
+        time.sleep(max(1, POLL_EVERY - (time.time() - started)))
+
+
 def cached(path):
     with _lock:
         hit = _cache.get(path)
@@ -112,6 +176,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path == "/api/cloud":
+            return self.send_json(200, _snapshot) if _snapshot else self.send_json(503, {"error": "warming up"})
         if path not in ROUTES:
             # static files only: index.html, nothing else (server.py would leak otherwise)
             if path not in ("/", "/index.html"):
@@ -132,4 +198,5 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
     print(f"Snapshot on http://{host}:{port}", flush=True)
+    threading.Thread(target=poll_forever, daemon=True).start()
     ThreadingHTTPServer((host, port), Handler).serve_forever()

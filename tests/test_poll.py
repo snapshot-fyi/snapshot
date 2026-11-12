@@ -1,0 +1,70 @@
+"""The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
+import os, sys, tempfile, unittest
+from urllib.error import HTTPError
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import server
+from sources import NotConfigured
+
+
+def items(*titles):
+    return [{"title": t, "url": "https://example.com/" + t.replace(" ", "-"), "meta": "", "value": 10 - i} for i, t in enumerate(titles)]
+
+
+class Poller(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        server._seen, server._last_batch, server._feeds, server._snapshot = None, 0, {}, None
+        self.calls = {"a": 0, "gh": 0}
+        self.fail_a = False
+
+        def a():
+            self.calls["a"] += 1
+            if self.fail_a:
+                raise HTTPError("u", 500, "boom", {}, None)
+            return items("Volcano erupts", "Volcano ash spreads")
+
+        def gh():
+            self.calls["gh"] += 1
+            return items("volcano-sim — Volcano simulator")
+
+        def locked():
+            raise NotConfigured("Set KEY")
+
+        self._sources = server.SOURCES
+        server.SOURCES = [("a", "A", a), ("gh", "GitHub", gh), ("k", "Keyed", locked)]
+
+    def tearDown(self):
+        server.SOURCES = self._sources
+        self.dir.cleanup()
+
+    def test_snapshot_has_words_stories_and_statuses(self):
+        snap = server.poll_once(now=1000)
+        self.assertEqual({s["id"]: s["status"] for s in snap["sources"]}, {"a": "ok", "gh": "ok", "k": "setup"})
+        self.assertEqual(snap["sources"][2]["why"], "Set KEY")
+        w = {w["key"]: w for w in snap["words"]}
+        self.assertIn("volcano", w)
+        self.assertEqual(w["volcano"]["rise"], 1.0)   # first batch is the baseline
+        self.assertIn("age", w["volcano"])
+        self.assertTrue(all(0 <= ref[0] < len(snap["stories"]) for ref in w["volcano"]["items"]))
+
+    def test_slow_sources_wait_their_turn(self):
+        server.poll_once(now=1000)
+        server.poll_once(now=1060)
+        self.assertEqual(self.calls, {"a": 2, "gh": 1})
+        server.poll_once(now=1600)
+        self.assertEqual(self.calls["gh"], 2)
+
+    def test_failing_source_keeps_last_items_until_stale(self):
+        server.poll_once(now=1000)
+        self.fail_a = True
+        snap = server.poll_once(now=1060)
+        self.assertEqual(snap["sources"][0]["status"], "err")
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})   # still from a's last good items
+        snap = server.poll_once(now=1000 + server.STALE_AFTER + 61)
+        self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
+
+
+if __name__ == "__main__":
+    unittest.main()
