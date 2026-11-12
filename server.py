@@ -6,7 +6,8 @@ Credentials come from the environment, never from the page:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
   X_BEARER_TOKEN                           (X developer portal; paid API tier)
   GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
-Run: python3 server.py   (PORT env var overrides 8765)
+Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
+     SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
 import base64, json, os, re, threading, time
 import xml.etree.ElementTree as ET
@@ -112,7 +113,7 @@ def google_trends():
 ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends}
 
 # ---- first-seen times for cloud words, shared by every visitor (so "new" means new to the server, not to one page load)
-SEEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
+SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
 _seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms]
 
@@ -197,5 +198,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
-    print(f"Snapshot on http://localhost:{port}")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    host = os.environ.get("HOST", "127.0.0.1")
+    print(f"Snapshot on http://{host}:{port}", flush=True)
+    ThreadingHTTPServer((host, port), Handler).serve_forever()
