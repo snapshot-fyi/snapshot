@@ -24,6 +24,12 @@
   h1 { margin: 0; font: 600 17px/1 var(--display); letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; }
   h1::before { content: ""; width: 11px; height: 11px; border-radius: 50%; border: 3px solid var(--ink); }
   .brand p { margin: 0; color: var(--ink2); }
+  .tools { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 2px; border-radius: 8px; background: #f3f3f3; }
+  .mode button { font: 500 12px/1.4 var(--ui); color: var(--ink2); background: none; border: 0; border-radius: 6px; padding: 3px 10px; cursor: pointer; transition: color .15s; }
+  .mode button:hover { color: var(--ink); }
+  .mode button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .mode button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
   .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }
   .status.live i { background: var(--ink); animation: pulse 2.4s ease-out infinite; }
@@ -84,12 +90,18 @@
       <h1>Snapshot</h1>
       <p>What the internet is talking about, right now</p>
     </div>
-    <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
+    <div class="tools">
+      <div class="mode" role="group" aria-label="Size words by">
+        <button type="button" data-mode="biggest" aria-pressed="true" title="Size by how much a word is mentioned, and where">Biggest</button>
+        <button type="button" data-mode="rising" aria-pressed="false" title="Also scale by how far a word is above its usual level (about the last day)">Rising</button>
+      </div>
+      <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
+    </div>
   </header>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint">Words found in 2+ stories · bigger = mentioned more, in more places · hover a word to see related ones, click for its stories</p>
+    <p class="hint">Words found in 2+ stories · <span id="rule">bigger = mentioned more, in more places</span> · hover a word to see related ones, click for its stories</p>
   </footer>
 </div>
 
@@ -273,8 +285,35 @@ async function buildCloud() {
   }
   lastList = list.slice(0, 180);
   await markSeen(lastList);
+  applySizes();
   if (pop.hidden) drawCloud();             // a card may have opened while we waited
 }
+
+// ---- Biggest sizes a word by its score; Rising also scales it by its rise (capped), so steady chatter shrinks and
+// spikes grow. The header toggle picks; remembered per browser.
+const RISE_MIN = 0.5, RISE_MAX = 3;
+const RULE = { biggest: 'bigger = mentioned more, in more places', rising: 'bigger = mentioned more, and further above its usual level' };
+let MODE = 'biggest';
+try { if (localStorage.getItem('snapshot-size') === 'rising') MODE = 'rising'; } catch {}
+function applySizes() {
+  for (const t of lastList) t.size = MODE === 'rising' ? t.score * Math.min(RISE_MAX, Math.max(RISE_MIN, RISE.get(t.key) ?? 1)) : t.score;
+  lastList.sort((a, b) => b.size - a.size);
+}
+function showMode() {
+  document.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === MODE)));
+  document.getElementById('rule').textContent = RULE[MODE];
+}
+showMode();
+document.querySelector('.mode').addEventListener('click', e => {
+  const m = e.target.closest('button')?.dataset.mode;
+  if (!m || m === MODE) return;
+  MODE = m;
+  try { localStorage.setItem('snapshot-size', m); } catch {}
+  showMode();
+  pinned = null; hidePop(true);
+  applySizes();
+  if (lastList.length) drawCloud();
+});
 
 // ---- first sightings: the server remembers when each word first showed up, for every visitor, so a word is
 // "new" for FRESH_MS after it first trended, however many people load the page. SEEN holds ms-since-first-seen.
@@ -350,7 +389,7 @@ function drawCloud() {
     if (keep.has(key)) continue;
     WORDS.delete(key); el.classList.add('out'); setTimeout(() => el.remove(), 300);
   }
-  const first = WORDS.size === 0, top = list[0].score;
+  const first = WORDS.size === 0, top = list[0].size;
   const els = list.map((t, i) => {
     let el = WORDS.get(t.key);
     if (!el) {
@@ -362,7 +401,7 @@ function drawCloud() {
         el.addEventListener('animationend', e => { if (e.animationName === 'fresh') el.classList.remove('fresh'); });
       } else el.style.animationDelay = delay;
     }
-    const r = Math.pow(t.score / top, 0.8);
+    const r = Math.pow(t.size / top, 0.8);
     el._t = t; el.textContent = t.label;
     el.style.fontSize = (narrow ? 13 + 46 * r : 10 + 70 * r).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
     el.style.fontWeight = Math.round(500 + 100 * r);
