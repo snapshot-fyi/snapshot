@@ -120,7 +120,8 @@ const getJSON = async url => {
   return r.json();
 };
 
-// Each source returns [{title, url, meta, value?}]. value (optional) is the popularity count.
+// Each source returns [{title, url, meta, value?, story?}]. value (optional) is the popularity count; items that share a
+// story id (a Google trend and its headlines) count as one story.
 const SOURCES = [
   { id: 'hn', name: 'Hacker News', async load() {
       const ids = (await getJSON('https://hacker-news.firebaseio.com/v0/topstories.json')).slice(0, 30);
@@ -268,21 +269,24 @@ async function buildCloud() {
     items.forEach((it, idx) => {
       // an item's pull: share of the feed's biggest value, or its rank when the feed has no counts
       const w = 0.35 + 0.65 * (max > 0 && it.value ? it.value / max : 1 - idx / items.length);
-      const seen = new Set();
+      const seen = new Set(), story = s.id + '\n' + (it.story ?? idx);
       for (const raw of tokenize(it.title)) {
         const key = raw.toLowerCase();
         if (seen.has(key) || !termOk(raw, key)) continue;
         seen.add(key);
         let t = terms.get(key);
-        if (!t) terms.set(key, t = { key, label: raw, score: 0, best: 0, items: [], sources: new Set() });
+        if (!t) terms.set(key, t = { key, label: raw, score: 0, best: 0, items: [], sources: new Set(), stories: new Map() });
         if (/^\p{Lu}/u.test(raw) && !/^\p{Lu}/u.test(t.label)) t.label = raw;
-        t.score += w; t.best = Math.max(t.best, w);
+        // a story adds its pull once, however many of its headlines repeat the word
+        const had = t.stories.get(story) ?? 0;
+        if (w > had) { t.score += w - had; t.stories.set(story, w); }
+        t.best = Math.max(t.best, w);
         t.items.push({ it, id: s.id, w }); t.sources.add(s.id);
       }
     });
   }
   // keep anything seen twice, or (in All mode) a word from a feed's stronger stories; boost by spread
-  let list = [...terms.values()].filter(t => t.items.length >= 2 || (MODE === 'all' && t.best >= 0.45));
+  let list = [...terms.values()].filter(t => t.stories.size >= 2 || (MODE === 'all' && t.best >= 0.45));
   for (const t of list) { t.score *= 1 + 0.5 * (t.sources.size - 1); t.items.sort((a, b) => b.w - a.w); }
   list.sort((a, b) => b.score - a.score);
   list = list.slice(0, 220);
@@ -290,7 +294,7 @@ async function buildCloud() {
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
-      if (a.items.length < 2 || a.items.length !== b.items.length) continue;   // only fuse pairs seen in 2+ stories
+      if (a.stories.size < 2 || a.items.length !== b.items.length) continue;   // only fuse pairs seen in 2+ stories
       const pair = (x, y) => a.items.every(({ it }) => it.title.toLowerCase().includes(`${x.key} ${y.key}`));
       const first = pair(a, b) ? a : pair(b, a) ? b : null;
       if (!first) continue;
