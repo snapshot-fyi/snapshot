@@ -1,0 +1,84 @@
+"""Scoring: tokenizing, story counting, the 2+ stories rule, spread boost, fusing. Run: python3 -m unittest discover tests"""
+import os, sys, unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import cloud
+
+
+def item(title, value=None, story=None):
+    it = {"title": title, "url": "https://example.com/" + title.replace(" ", "-"), "meta": ""}
+    if value is not None:
+        it["value"] = value
+    if story is not None:
+        it["story"] = story
+    return it
+
+
+def words(feeds):
+    return {t["key"]: t for t in cloud.build(feeds)}
+
+
+class Tokenize(unittest.TestCase):
+    def test_strips_possessives_and_trailing_dashes(self):
+        self.assertEqual(cloud.tokenize("Huang’s state-of-the-art- GPUs"), ["Huang", "state-of-the-art", "GPUs"])
+
+    def test_skips_japanese_and_chinese_runs(self):
+        self.assertEqual(cloud.tokenize("Tokyo 東京 news"), ["Tokyo", "news"])
+
+    def test_term_rules(self):
+        self.assertFalse(cloud.term_ok("the", "the"))      # stop word
+        self.assertFalse(cloud.term_ok("2026", "2026"))    # bare number
+        self.assertFalse(cloud.term_ok("Ox", "ox"))        # too short
+        self.assertTrue(cloud.term_ok("AI", "ai"))         # known acronym
+
+
+class Build(unittest.TestCase):
+    def test_word_in_one_story_is_dropped(self):
+        w = words([("hn", [item("Volcano erupts", 10), item("Budget passes", 5)])])
+        self.assertEqual(w, {})
+
+    def test_word_in_two_stories_is_kept(self):
+        w = words([("hn", [item("Volcano erupts", 10), item("Volcano ash spreads", 5)])])
+        self.assertIn("volcano", w)
+        self.assertEqual(len(w["volcano"]["stories"]), 2)
+
+    def test_items_sharing_a_story_count_once(self):
+        trend = [item("volcano", 1000, story="volcano"), item("Volcano erupts in Iceland", 600, story="volcano")]
+        self.assertNotIn("volcano", words([("gtrends", trend)]))
+
+    def test_pull_follows_value_share(self):
+        w = words([("hn", [item("Volcano erupts", 100), item("Volcano ash", 50)])])
+        # 0.35 + 0.65 * 1 for the top story, 0.35 + 0.65 * 0.5 for the other
+        self.assertAlmostEqual(w["volcano"]["score"], 1.0 + 0.675, places=6)
+
+    def test_rank_stands_in_when_a_feed_has_no_counts(self):
+        w = words([("bsky", [item("Volcano erupts"), item("Volcano ash")])])
+        self.assertAlmostEqual(w["volcano"]["score"], 1.0 + 0.675, places=6)   # ranks 0 and 1 of 2
+
+    def test_spread_boosts_words_carried_by_more_sources(self):
+        one = words([("hn", [item("Volcano erupts", 1), item("Volcano ash", 1)])])["volcano"]["score"]
+        two = words([("hn", [item("Volcano erupts", 1)]), ("wiki", [item("Volcano", 1)])])["volcano"]["score"]
+        self.assertAlmostEqual(two, one * 1.5, places=6)
+
+    def test_fuses_words_that_always_appear_together(self):
+        w = words([("hn", [item("Jensen Huang resigns", 2), item("Who replaces Jensen Huang", 1)])])
+        self.assertIn("jensen huang", w)
+        self.assertEqual(w["jensen huang"]["label"], "Jensen Huang")
+        self.assertNotIn("huang", w)
+
+    def test_prefers_a_capitalised_label(self):
+        w = words([("hn", [item("volcano erupts", 2), item("Volcano ash", 1)])])
+        self.assertEqual(w["volcano"]["label"], "Volcano")
+
+
+class Payload(unittest.TestCase):
+    def test_shared_stories_are_listed_once(self):
+        ws = cloud.build([("hn", [item("Volcano erupts Iceland", 2), item("Volcano Iceland ash", 1)])])
+        stories, out = cloud.payload(ws)
+        self.assertEqual(len(stories), 2)
+        refs = {o["key"]: [r[0] for r in o["items"]] for o in out}
+        self.assertEqual(sorted(refs["volcano"]), sorted(refs["iceland"]))   # same story indexes, so the page can relate them
+
+
+if __name__ == "__main__":
+    unittest.main()
