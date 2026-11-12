@@ -103,29 +103,7 @@ def build(feeds):
         t["score"] *= 1 + 0.5 * (len(t["sources"]) - 1)
         t["items"].sort(key=lambda x: -x[2])
     words.sort(key=lambda t: -t["score"])
-    return fuse(words[:220])[:MAX_WORDS]
-
-
-def fuse(words):
-    """Fuse neighbours that always appear together ("Jensen" + "Huang" -> "Jensen Huang"), in the order they're written."""
-    i = 0
-    while i < len(words):
-        a, j = words[i], i + 1
-        while j < len(words):
-            b = words[j]
-            if len(a["stories"]) < 2 or len(a["items"]) != len(b["items"]):
-                j += 1
-                continue
-            pair = lambda x, y: all(f"{x['key']} {y['key']}" in it["title"].lower() for it, _, _ in a["items"])
-            first = a if pair(a, b) else b if pair(b, a) else None
-            if first is None:
-                j += 1
-                continue
-            a["label"] = f"{a['label']} {b['label']}" if first is a else f"{b['label']} {a['label']}"
-            a["key"] = f"{a['key']} {b['key']}" if first is a else f"{b['key']} {a['key']}"
-            del words[j]
-        i += 1
-    return words
+    return words[:MAX_WORDS]
 
 
 def payload(words):

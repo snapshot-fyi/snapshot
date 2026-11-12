@@ -60,11 +60,11 @@ class Build(unittest.TestCase):
         two = words([("hn", [item("Volcano erupts", 1)]), ("wiki", [item("Volcano", 1)])])["volcano"]["score"]
         self.assertAlmostEqual(two, one * 1.5, places=6)
 
-    def test_fuses_words_that_always_appear_together(self):
+    def test_words_that_always_appear_together_stay_separate(self):
         w = words([("hn", [item("Jensen Huang resigns", 2), item("Who replaces Jensen Huang", 1)])])
-        self.assertIn("jensen huang", w)
-        self.assertEqual(w["jensen huang"]["label"], "Jensen Huang")
-        self.assertNotIn("huang", w)
+        self.assertIn("jensen", w)
+        self.assertIn("huang", w)
+        self.assertNotIn("jensen huang", w)
 
     def test_prefers_a_capitalised_label(self):
         w = words([("hn", [item("volcano erupts", 2), item("Volcano ash", 1)])])
