@@ -24,12 +24,6 @@
   h1 { margin: 0; font: 600 17px/1 var(--display); letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; }
   h1::before { content: ""; width: 11px; height: 11px; border-radius: 50%; border: 3px solid var(--ink); }
   .brand p { margin: 0; color: var(--ink2); }
-  .tools { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
-  .mode { display: inline-flex; padding: 2px; border-radius: 8px; background: #f3f3f3; }
-  .mode button { font: 500 12px/1.4 var(--ui); color: var(--ink2); background: none; border: 0; border-radius: 6px; padding: 3px 10px; cursor: pointer; transition: color .15s; }
-  .mode button:hover { color: var(--ink); }
-  .mode button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
-  .mode button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
   .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }
   .status.live i { background: var(--ink); animation: pulse 2.4s ease-out infinite; }
@@ -90,18 +84,12 @@
       <h1>Snapshot</h1>
       <p>What the internet is talking about, right now</p>
     </div>
-    <div class="tools">
-      <div class="mode" role="group" aria-label="Rank words by">
-        <button type="button" data-mode="mentions" aria-pressed="true" title="Every mention counts, weighted by how popular its story is">Mentions</button>
-        <button type="button" data-mode="spread" aria-pressed="false" title="Words carried by the most separate places, then by popularity">Spread</button>
-      </div>
-      <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
-    </div>
+    <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
   </header>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint"><span id="rule">Bigger = mentioned more, in more places</span> · hover a word to see related ones, click for its stories</p>
+    <p class="hint">Bigger = mentioned more, in more places · hover a word to see related ones, click for its stories</p>
   </footer>
 </div>
 
@@ -237,47 +225,7 @@ document.getElementById('layer').addEventListener('transitionend', e => {
   if (open) placePop(open);
 });
 
-// ---- score terms, two ways (the toggle in the header picks one; remembered per browser)
-const RULE = { mentions: 'Bigger = mentioned more, in more places', spread: 'Bigger = in more separate places, then more popular' };
-let MODE = 'mentions';
-try { if (localStorage.getItem('snapshot-mode') === 'spread') MODE = 'spread'; } catch {}
-function showMode() {
-  document.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === MODE)));
-  document.getElementById('rule').textContent = RULE[MODE];
-}
-showMode();
-document.querySelector('.mode').addEventListener('click', e => {
-  const m = e.target.closest('button')?.dataset.mode;
-  if (!m || m === MODE) return;
-  MODE = m;
-  try { localStorage.setItem('snapshot-mode', m); } catch {}
-  showMode();
-  pinned = null; hidePop(true);          // buildCloud won't redraw under an open card
-  buildCloud();
-});
-// Mentions: every mention adds its pull; keep anything seen twice, or a word from a feed's stronger stories; boost by spread
-function rankByMentions(terms) {
-  const list = [...terms.values()].filter(t => t.items.length >= 2 || t.best >= 0.45);
-  for (const t of list) t.score *= 1 + 0.5 * (t.sources.size - 1);
-  return list;
-}
-// Spread: a word is hot when unrelated places carry it. A source with real counts adds 1; an editor-ranked list
-// (no counts) adds ½: it can confirm a story but not make one. So a word needs two sources, one of them counted.
-// Volume only orders words at the same spread: the word's strongest pull in any counted source (0-1).
-const EDITORIAL = new Set(['gnews', 'bsky']);
-function rankBySpread(terms) {
-  const list = [];
-  for (const t of terms.values()) {
-    let spread = 0, vol = 0;
-    for (const id of t.sources) spread += EDITORIAL.has(id) ? 0.5 : 1;
-    if (spread < 1.5) continue;
-    for (const x of t.items) if (!EDITORIAL.has(x.id)) vol = Math.max(vol, x.w);
-    t.score = spread + vol;
-    list.push(t);
-  }
-  return list;
-}
-
+// ---- score terms
 let lastList = [];
 async function buildCloud() {
   if (!pop.hidden) return;               // don't yank the cloud out from under a hover
@@ -303,8 +251,8 @@ async function buildCloud() {
     });
   }
   // keep anything seen twice, or a word from a feed's stronger stories; boost by spread
-  let list = MODE === 'spread' ? rankBySpread(terms) : rankByMentions(terms);
-  for (const t of list) t.items.sort((a, b) => b.w - a.w);
+  let list = [...terms.values()].filter(t => t.items.length >= 2 || t.best >= 0.45);
+  for (const t of list) { t.score *= 1 + 0.5 * (t.sources.size - 1); t.items.sort((a, b) => b.w - a.w); }
   list.sort((a, b) => b.score - a.score);
   list = list.slice(0, 220);
   // fuse neighbours that always appear together ("Jensen" + "Huang" -> "Jensen Huang")
