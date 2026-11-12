@@ -120,11 +120,12 @@ const SOURCES = [
       const j = await getJSON(`https://api.github.com/search/repositories?q=created:>${since}&sort=stars&order=desc&per_page=30`);
       return j.items.map(r => ({ title: `${r.full_name}${r.description ? ' — ' + r.description : ''}`, url: r.html_url, meta: '★ ' + fmt(r.stargazers_count), value: r.stargazers_count }));
   }},
-  // Reddit, X, Google Trends and Google News go through server.py (credentials the browser must not hold, or no CORS).
+  // Reddit, X, Google Trends, Google News and YouTube go through server.py (credentials the browser must not hold, or no CORS).
   { id: 'reddit', name: 'Reddit', load: () => getJSON('/api/reddit') },
   { id: 'x', name: 'X', load: () => getJSON('/api/x') },
   { id: 'gtrends', name: 'Google Trends', load: () => getJSON('/api/gtrends') },
   { id: 'gnews', name: 'Google News', load: () => getJSON('/api/gnews') },
+  { id: 'yt', name: 'YouTube', load: () => getJSON('/api/youtube') },
   { id: 'masto', name: 'Mastodon', async load() {
       const j = await getJSON('https://mastodon.social/api/v1/trends/links?limit=30');
       return j.map(l => { const n = l.history.slice(0, 2).reduce((s, d) => s + Number(d.uses), 0); return { title: l.title || l.url, url: l.url, meta: fmt(n) + ' posts', value: n }; });
@@ -146,7 +147,7 @@ const SOURCES = [
 const STATE = {};    // latest items per source id (kept when a refresh fails)
 const STATUS = {};   // 'ok' | 'setup' | 'err' per source id
 const WHY = {};      // why a source isn't live, for its tooltip
-const STOP = new Set(`a an the and or but if of to in on at by for with from as into over under about after before up down out off than then so not no nor too very can could should would will just is are was were be been being am do does did done has have had having it its this that these those there here they them their he she his her we our you your i me my who whom what which when where why how also more most new says say said see get gets got make makes made via per vs amid one two first last still now today yesterday week year years time like back announces announce adds add using use used full free best top open built build let lets all any some every each both few many much other another such own same only even ever never always already again further while during against between through run runs running bring brings complete setup feature features installer tool tools report reports live star stars desktop standalone pre-configured preconfigured going go goes take takes come comes want wants need needs know knows think thinks set part found working next inside analysis heading him promised alive dead secure suite trainer editor studio backups delta executive relationship care found working part minutes needed answers wrong featuring global deal device presets re-release anniversary`.split(/\s+/));
+const STOP = new Set(`a an the and or but if of to in on at by for with from as into over under about after before up down out off than then so not no nor too very can could should would will just is are was were be been being am do does did done has have had having it its this that these those there here they them their he she his her we our you your i me my who whom what which when where why how also more most new says say said see get gets got make makes made via per vs amid one two first last still now today yesterday week year years time like back announces announce adds add using use used full free best top open built build let lets all any some every each both few many much other another such own same only even ever never always already again further while during against between through run runs running bring brings complete setup feature features installer tool tools report reports live star stars desktop standalone pre-configured preconfigured going go goes take takes come comes want wants need needs know knows think thinks set part found working next inside analysis heading him promised alive dead secure suite trainer editor studio backups delta executive relationship care found working part minutes needed answers wrong featuring global deal device presets re-release anniversary official trailer teaser video lyric lyrics audio visualizer ft feat`.split(/\s+/));
 const ACRONYMS = new Set(['AI', 'US', 'UK', 'EU', 'UN', 'VA', 'TV', 'PC', 'AR', 'VR', 'EV', 'FBI', 'CIA', 'NASA', 'GPU', 'CPU', 'IPO']);
 const tokenize = s => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [])
   .filter(t => !/[぀-ヿ㐀-鿿]/.test(t))

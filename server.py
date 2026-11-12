@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tiny backend for Snapshot: serves index.html and proxies sources that
-can't be called from the browser (Reddit, X, Google Trends, Google News). Stdlib only.
+can't be called from the browser (Reddit, X, Google Trends, Google News,
+YouTube). Stdlib only.
 
 Credentials come from the environment, never from the page:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
   X_BEARER_TOKEN                           (X developer portal; paid API tier)
+  YOUTUBE_API_KEY                          (Google Cloud console, YouTube Data API v3; free quota)
   GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
@@ -127,7 +129,28 @@ def google_news():
     return items[:30]
 
 
-ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news}
+def youtube():
+    # chart=mostPopular: since YouTube dropped its Trending page (July 2025) this is trending music, movies and gaming.
+    # Bracketed bits ("(Official Video)", "[4K]") are dropped from titles: they'd only be noise in the cloud.
+    key = os.environ.get("YOUTUBE_API_KEY")
+    if not key:
+        raise NotConfigured("Set YOUTUBE_API_KEY to enable YouTube")
+    q = urlencode({"part": "snippet,statistics", "chart": "mostPopular", "regionCode": "US", "maxResults": 30, "key": key})
+    d = http_json("https://www.googleapis.com/youtube/v3/videos?" + q)
+    items = []
+    for v in d.get("items", []):
+        title = re.sub(r"\s*[(\[][^)\]]*[)\]]", "", v["snippet"]["title"]).strip()
+        views = int(v.get("statistics", {}).get("viewCount", 0))
+        items.append({
+            "title": title or v["snippet"]["title"],
+            "url": "https://www.youtube.com/watch?v=" + v["id"],
+            "meta": f"{v['snippet']['channelTitle']} · {views:,} views",
+            "value": views,
+        })
+    return items
+
+
+ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news, "/api/youtube": youtube}
 
 # ---- first-seen times for cloud words, shared by every visitor (so "new" means new to the server, not to one page load)
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
