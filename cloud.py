@@ -5,8 +5,9 @@ between 0.35 and 1. A story adds its pull once, however many of its items repeat
 more separate stories make the cloud, boosted by how many sources carry them.
 
 Common words ("beating", "launch") can turn up in unrelated stories by chance, so they need context: at least two of
-their stories must share another word too. A word is common if any headline writes it all lowercase mid-sentence;
-names stay capitalised everywhere and only need to be shared.
+their stories must share another word too. A word counts as a name only if some sentence-case headline capitalises
+it and none writes it in lowercase mid-sentence; every other word is common. Title Case Headlines and all-lowercase
+ones say nothing either way, since they capitalise everything or nothing.
 """
 import re
 
@@ -48,13 +49,19 @@ def term_ok(raw, key):
     return key not in STOP and not re.fullmatch(r"\d+", key) and (3 <= len(raw) <= 24 or raw in ACRONYMS)
 
 
-def common_evidence(title):
-    """Words this headline shows are common: all-lowercase words after the first, in a headline that capitalises
-    something. All-lowercase headlines (Google Trends phrases, repo names) say nothing either way."""
+def case_evidence(title):
+    """(names, common): words this headline capitalises, and words it writes all lowercase after the first word. Only
+    sentence-case headlines count."""
     toks = tokenize(title)
+    rest = toks[1:]
     if not any(t[0].isupper() for t in toks):
-        return set()
-    return {t for t in toks[1:] if t == t.lower() and not t[0].isdigit()}
+        return set(), set()                                   # all lowercase: Google Trends phrases, repo names
+    long = [t for t in rest if len(t) >= 4]
+    if len(long) >= 3 and sum(t[0].isupper() for t in long) >= 0.75 * len(long):
+        return set(), set()                                   # Title Case: capitals mean nothing here
+    names = {t.lower() for t in toks if t != t.lower()}     # any capital: Denver, iPhone, macOS
+    common = {t for t in rest if t == t.lower() and not t[0].isdigit()}
+    return names, common
 
 
 def has_context(t, story_terms):
@@ -70,14 +77,16 @@ def has_context(t, story_terms):
 def build(feeds):
     """feeds: [(source_id, items)] in display order. Returns ranked words, biggest first:
     {key, label, score, sources: [ids], stories: {story: pull}, items: [(item, source_id, pull)]}, items strongest first."""
-    terms, story_terms, common = {}, {}, set()
+    terms, story_terms, names, lowered = {}, {}, set(), set()
     for sid, items in feeds:
         top = max([i.get("value") or 0 for i in items], default=0)
         for idx, it in enumerate(items):
             # an item's pull: share of the feed's biggest value, or its rank when the feed has no counts
             w = 0.35 + 0.65 * (it["value"] / top if top > 0 and it.get("value") else 1 - idx / len(items))
             story, seen = f"{sid}\n{it.get('story', idx)}", set()
-            common |= common_evidence(it["title"])
+            n, c = case_evidence(it["title"])
+            names |= n
+            lowered |= c
             for raw in tokenize(it["title"]):
                 key = raw.lower()
                 if key in seen or not term_ok(raw, key):
@@ -97,6 +106,7 @@ def build(feeds):
                 if sid not in t["sources"]:
                     t["sources"].append(sid)
     # keep only words that turn up in two or more separate stories (related ones, for common words); boost by spread
+    common = (set(terms) - names) | lowered
     words = [t for t in terms.values()
              if len(t["stories"]) >= 2 and (t["key"] not in common or has_context(t, story_terms))]
     for t in words:
