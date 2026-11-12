@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tiny backend for Snapshot: serves index.html and proxies sources that
-can't be called from the browser (Reddit, X, Google Trends). Stdlib only.
+can't be called from the browser (Reddit, X, Google Trends, Google News). Stdlib only.
 
 Credentials come from the environment, never from the page:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
@@ -110,7 +110,24 @@ def google_trends():
     return items[:60]
 
 
-ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends}
+def google_news():
+    # Google News "Top stories" RSS: no key, but no CORS either. Titles end in " - <publisher>", which we strip
+    # so publisher names don't pile up in the cloud. No popularity counts: feed order is the ranking.
+    req = Request("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", headers={"User-Agent": "Mozilla/5.0 " + UA})
+    with urlopen(req, timeout=10) as r:
+        root = ET.fromstring(r.read())
+    items = []
+    for it in root.iterfind(".//item"):
+        title, link = (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
+        src = (it.findtext("source") or "").strip()
+        if src and title.endswith(" - " + src):
+            title = title[: -len(src) - 3].strip()
+        if title and link.startswith("http"):
+            items.append({"title": title, "url": link, "meta": src})
+    return items[:30]
+
+
+ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news}
 
 # ---- first-seen times for cloud words, shared by every visitor (so "new" means new to the server, not to one page load)
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
