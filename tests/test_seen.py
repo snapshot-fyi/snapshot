@@ -11,13 +11,13 @@ class WordMemory(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
-        server._seen, server._last_batch = None, 0
+        server._seen, server._last_batch, server._rules = None, 0, None
 
     def tearDown(self):
         self.dir.cleanup()
 
-    def batch(self, scores, t):
-        return server.mark_seen(list(scores), scores, now=t)
+    def batch(self, scores, t, rules=1):
+        return server.mark_seen(list(scores), scores, now=t, rules=rules)
 
     def test_keys_only_returns_plain_ages(self):
         server.mark_seen(["a"], now=1000)
@@ -61,6 +61,27 @@ class WordMemory(unittest.TestCase):
         r = self.batch({"a": 3.0}, H)
         self.assertEqual(r["rise"]["a"], 1.0)
         self.assertEqual(len(server._seen["a"]), 3)
+
+    def test_new_scoring_rules_restart_usual_levels(self):
+        self.batch({"a": 1.0, "b": 1.0}, 0)
+        self.batch({"a": 1.0, "b": 1.0}, H)
+        r = self.batch({"a": 5.0, "b": 1.0}, 2 * H, rules=2)   # rules changed: a's jump is the new normal
+        self.assertEqual(r["rise"], {"a": 1.0, "b": 1.0})
+        self.assertEqual(r["age"]["a"], 2 * H)                   # first-seen times survive
+        r = self.batch({"a": 5.0, "b": 3.0}, 3 * H, rules=2)
+        self.assertEqual(r["rise"]["a"], 1.0)
+        self.assertGreater(r["rise"]["b"], 1.5)                  # and real changes still show
+
+    def test_file_round_trip_keeps_rules_and_reads_the_old_format(self):
+        with open(server.SEEN_FILE, "w") as f:
+            f.write('{"a": [0, 0, 2.0]}')                       # old format: words only
+        r = self.batch({"a": 4.0}, H, rules=2)
+        self.assertEqual(r["rise"]["a"], 1.0)                    # unversioned levels restart
+        server._seen = None
+        r = self.batch({"a": 4.0}, 2 * H, rules=2)               # reload from disk: same rules, no restart
+        self.assertEqual(server._rules, 2)
+        self.assertEqual(r["rise"]["a"], 1.0)
+        self.assertEqual(r["age"]["a"], 2 * H)
 
 
 if __name__ == "__main__":

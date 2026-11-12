@@ -22,26 +22,37 @@ SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it co
 USUAL_TAU = 24 * 3600     # seconds; the usual level follows a word's score over about a day
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
 _seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual]
+_rules = None             # the cloud.RULES_VERSION the usual levels were learned under
 _last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
 
-def mark_seen(keys, scores=None, now=None):
+def mark_seen(keys, scores=None, now=None, rules=None):
     """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise:
     {"age": {...}, "rise": {key: (score + k) / (usual + k)}}, against its usual level before this sample.
 
     The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
     usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
-    previous batch was out of the cloud (score 0) since it was last seen, so its usual level decays for that time."""
-    global _seen, _last_batch
+    previous batch was out of the cloud (score 0) since it was last seen, so its usual level decays for that time.
+    When the scoring rules change, every usual level restarts from the word's next score; first-seen times stay."""
+    global _seen, _last_batch, _rules
     now = int(time.time() * 1000) if now is None else now
+    rules = cloud.RULES_VERSION if rules is None else rules
     scores = scores or {}
     with _seen_lock:
         if _seen is None:
             try:
                 with open(SEEN_FILE) as f:
-                    _seen = json.load(f)
+                    stored = json.load(f)
             except (OSError, ValueError):
-                _seen = {}
+                stored = {}
+            if "words" in stored:
+                _seen, _rules = stored["words"], stored.get("rules")
+            else:                 # the older file was just the words, before usual levels were versioned
+                _seen, _rules = stored, None
+        if scores and _rules != rules:
+            for v in _seen.values():
+                del v[2:]         # no usual level: the next score becomes it
+            _rules = rules
         baseline = not _seen
         rise = {}
         for k in keys:
@@ -65,7 +76,7 @@ def mark_seen(keys, scores=None, now=None):
             del _seen[k]
         try:
             with open(SEEN_FILE + ".tmp", "w") as f:
-                json.dump(_seen, f)
+                json.dump({"rules": _rules, "words": _seen}, f)
             os.replace(SEEN_FILE + ".tmp", SEEN_FILE)
         except OSError:
             pass   # in-memory tracking still works if the disk doesn't

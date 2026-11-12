@@ -6,6 +6,10 @@ more separate stories make the cloud, boosted by how many sources carry them.
 """
 import re
 
+# Bump this whenever the scoring changes: scores then shift for every word, so the server restarts usual levels
+# instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source.
+RULES_VERSION = 2
+
 STOP = set("""
 a an the and or but if of to in on at by for with from as into over under about after before up down out off
 than then so not no nor too very can could should would will just is are was were be been being am do does did
