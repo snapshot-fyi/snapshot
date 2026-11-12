@@ -3,6 +3,10 @@
 A word's pull from one item is that item's share of its feed's biggest count (or its rank, when the feed has no counts),
 between 0.35 and 1. A story adds its pull once, however many of its items repeat the word. Only words found in two or
 more separate stories make the cloud, boosted by how many sources carry them.
+
+Common words ("beating", "launch") can turn up in unrelated stories by chance, so they need context: at least two of
+their stories must share another word too. A word is common if any headline writes it all lowercase mid-sentence;
+names stay capitalised everywhere and only need to be shared.
 """
 import re
 
@@ -44,21 +48,42 @@ def term_ok(raw, key):
     return key not in STOP and not re.fullmatch(r"\d+", key) and (3 <= len(raw) <= 24 or raw in ACRONYMS)
 
 
+def common_evidence(title):
+    """Words this headline shows are common: all-lowercase words after the first, in a headline that capitalises
+    something. All-lowercase headlines (Google Trends phrases, repo names) say nothing either way."""
+    toks = tokenize(title)
+    if not any(t[0].isupper() for t in toks):
+        return set()
+    return {t for t in toks[1:] if t == t.lower() and not t[0].isdigit()}
+
+
+def has_context(t, story_terms):
+    """True if two of this word's stories also share some other word."""
+    stories = list(t["stories"])
+    for i, a in enumerate(stories):
+        for b in stories[i + 1:]:
+            if (story_terms[a] & story_terms[b]) - {t["key"]}:
+                return True
+    return False
+
+
 def build(feeds):
     """feeds: [(source_id, items)] in display order. Returns ranked words, biggest first:
     {key, label, score, sources: [ids], stories: {story: pull}, items: [(item, source_id, pull)]}, items strongest first."""
-    terms = {}
+    terms, story_terms, common = {}, {}, set()
     for sid, items in feeds:
         top = max([i.get("value") or 0 for i in items], default=0)
         for idx, it in enumerate(items):
             # an item's pull: share of the feed's biggest value, or its rank when the feed has no counts
             w = 0.35 + 0.65 * (it["value"] / top if top > 0 and it.get("value") else 1 - idx / len(items))
             story, seen = f"{sid}\n{it.get('story', idx)}", set()
+            common |= common_evidence(it["title"])
             for raw in tokenize(it["title"]):
                 key = raw.lower()
                 if key in seen or not term_ok(raw, key):
                     continue
                 seen.add(key)
+                story_terms.setdefault(story, set()).add(key)
                 t = terms.get(key)
                 if t is None:
                     t = terms[key] = {"key": key, "label": raw, "score": 0.0, "sources": [], "stories": {}, "items": []}
@@ -71,8 +96,9 @@ def build(feeds):
                 t["items"].append((it, sid, w))
                 if sid not in t["sources"]:
                     t["sources"].append(sid)
-    # keep only words that turn up in two or more separate stories; boost by spread
-    words = [t for t in terms.values() if len(t["stories"]) >= 2]
+    # keep only words that turn up in two or more separate stories (related ones, for common words); boost by spread
+    words = [t for t in terms.values()
+             if len(t["stories"]) >= 2 and (t["key"] not in common or has_context(t, story_terms))]
     for t in words:
         t["score"] *= 1 + 0.5 * (len(t["sources"]) - 1)
         t["items"].sort(key=lambda x: -x[2])

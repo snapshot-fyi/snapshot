@@ -71,6 +71,27 @@ class Build(unittest.TestCase):
         self.assertEqual(w["volcano"]["label"], "Volcano")
 
 
+class CommonWords(unittest.TestCase):
+    def test_common_word_in_unrelated_stories_is_dropped(self):
+        w = words([("gnews", [item("A police beating that opened America's eyes"), item("Acme rises 13% after beating forecasts")])])
+        self.assertNotIn("beating", w)
+
+    def test_common_word_kept_when_its_stories_share_another_word(self):
+        w = words([("gnews", [item("Beating video sparks Denver protests"), item("Denver officers suspended over beating")])])
+        self.assertIn("beating", w)
+
+    def test_names_need_no_extra_context(self):
+        w = words([("wiki", [item("Kylian Mbappé")]), ("gnews", [item("Mbappé scores twice for Madrid")])])
+        self.assertIn("mbappé", w)
+
+    def test_all_lowercase_headlines_dont_make_words_common(self):
+        self.assertEqual(cloud.common_evidence("mark zuckerberg"), set())
+        self.assertEqual(cloud.common_evidence("huamidev/region-code"), set())
+
+    def test_first_word_and_mixed_case_words_are_not_evidence(self):
+        self.assertEqual(cloud.common_evidence("beating odds, iPhone sales Surge"), {"odds", "sales"})
+
+
 class Payload(unittest.TestCase):
     def test_shared_stories_are_listed_once(self):
         ws = cloud.build([("hn", [item("Volcano erupts Iceland", 2), item("Volcano Iceland ash", 1)])])
