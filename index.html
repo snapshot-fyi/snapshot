@@ -129,7 +129,7 @@ const SOURCES = [
       return j.map(l => { const n = l.history.slice(0, 2).reduce((s, d) => s + Number(d.uses), 0); return { title: l.title || l.url, url: l.url, meta: fmt(n) + ' posts', value: n }; });
   }},
   { id: 'bsky', name: 'Bluesky', async load() {
-      const j = await getJSON('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics?limit=30');
+      const j = await getJSON('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics?limit=25');
       return j.topics.map(t => ({ title: t.topic, url: t.link.startsWith('http') ? t.link : 'https://bsky.app' + t.link, meta: '' }));
   }},
   { id: 'wiki', name: 'Wikipedia', async load() {
