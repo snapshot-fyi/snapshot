@@ -64,6 +64,15 @@
   .hint { margin: 0; color: var(--ink3); }
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; } }
+  /* phones: give the cloud the room. One header row (no tagline), and a footer of just the live sources and the tap hint */
+  @media (max-width: 600px) {
+    header { flex-wrap: nowrap; padding-top: 14px; }
+    .brand p, .hint .about, #sources li:not(.ok) { display: none; }
+    footer { gap: 4px; padding: 8px 0 12px; font-size: 11px; }
+    #sources { gap: 2px 10px; }
+    #sources li { gap: 4px; }
+    #sources li::before { width: 5px; height: 5px; }
+  }
 
   #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px;
     box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease); }
@@ -95,7 +104,7 @@
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint">Words found in 2+ stories · bigger = mentioned more, and further above its usual level · <span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">tap a word to see related ones, tap again for its stories</span></p>
+    <p class="hint"><span class="about">Words found in 2+ stories · bigger = mentioned more, and further above its usual level · </span><span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">tap a word to see related ones, tap again for its stories</span></p>
   </footer>
 </div>
 
