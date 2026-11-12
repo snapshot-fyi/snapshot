@@ -23,7 +23,7 @@
   .brand { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
   /* the ring is inline, not a flex item, so the title's baseline is its text and the tagline lines up with it */
   h1 { margin: 0; font: 600 17px/1 var(--display); letter-spacing: -.02em; white-space: nowrap; }
-  h1::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: 0; border-radius: 50%; border: 3px solid var(--ink); }
+  h1::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 3px solid var(--ink); }
   .brand p { margin: 0; color: var(--ink2); }
   .tools { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
   .mode { display: inline-flex; padding: 2px; border-radius: 8px; background: #f3f3f3; }
