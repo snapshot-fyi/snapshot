@@ -304,7 +304,8 @@ function wordEl(t) {
   el.addEventListener('click', e => {
     e.stopPropagation();
     pinned = pinned === el ? null : el;
-    if (pinned) showPop(el._t, el); else hidePop(true);
+    if (pinned) showPop(el._t, el);
+    else { hidePop(true); setFocus(el._t); }   // the pointer is still on the word: keep its hover highlight
   });
   return el;
 }
