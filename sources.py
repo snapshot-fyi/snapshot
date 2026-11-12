@@ -51,7 +51,7 @@ def reddit():
         )
         _reddit_token.update(value=tok["access_token"], expires=time.time() + tok.get("expires_in", 3600))
     d = http_json(
-        "https://oauth.reddit.com/r/all/hot?limit=30&raw_json=1",
+        "https://oauth.reddit.com/r/all/hot?limit=60&raw_json=1",
         headers={"Authorization": f"Bearer {_reddit_token['value']}"},
     )
     return [
@@ -72,7 +72,7 @@ def x_trends():
             "meta": f"{t['tweet_count']} posts" if t.get("tweet_count") else "",
             "value": t.get("tweet_count") or 0,
         }
-        for t in d.get("data", [])[:30]
+        for t in d.get("data", [])[:50]
     ]
 
 
@@ -132,7 +132,7 @@ def google_news():
             title = title[: -len(src) - 3].strip()
         if title and link.startswith("http"):
             items.append({"title": title, "url": link, "meta": src})
-    return items[:30]
+    return items
 
 
 def youtube():
@@ -141,7 +141,7 @@ def youtube():
     key = os.environ.get("YOUTUBE_API_KEY")
     if not key:
         raise NotConfigured("Set YOUTUBE_API_KEY to enable YouTube")
-    q = urlencode({"part": "snippet,statistics", "chart": "mostPopular", "regionCode": "US", "maxResults": 30, "key": key})
+    q = urlencode({"part": "snippet,statistics", "chart": "mostPopular", "regionCode": "US", "maxResults": 50, "key": key})
     d = http_json("https://www.googleapis.com/youtube/v3/videos?" + q)
     items = []
     for v in d.get("items", []):
@@ -157,7 +157,7 @@ def youtube():
 
 
 def hacker_news():
-    ids = http_json("https://hacker-news.firebaseio.com/v0/topstories.json")[:30]
+    ids = http_json("https://hacker-news.firebaseio.com/v0/topstories.json")[:60]
     with ThreadPoolExecutor(8) as pool:
         stories = list(pool.map(lambda i: http_json(f"https://hacker-news.firebaseio.com/v0/item/{i}.json"), ids))
     return [
@@ -173,7 +173,7 @@ def github():
     headers = {"Accept": "application/vnd.github+json"}
     if os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    d = http_json(f"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&per_page=30",
+    d = http_json(f"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&per_page=50",
                   headers=headers)
     return [
         {"title": r["full_name"] + (" — " + r["description"] if r.get("description") else ""), "url": r["html_url"],
@@ -183,8 +183,10 @@ def github():
 
 
 def mastodon():
-    out = []
-    for link in http_json("https://mastodon.social/api/v1/trends/links?limit=30"):
+    out = []   # 20 is the API's page size: take two pages
+    links = http_json("https://mastodon.social/api/v1/trends/links?limit=20")
+    links += http_json("https://mastodon.social/api/v1/trends/links?limit=20&offset=20")
+    for link in links:
         n = sum(int(h["uses"]) for h in link.get("history", [])[:2])
         out.append({"title": link.get("title") or link["url"], "url": link["url"], "meta": fmt(n) + " posts", "value": n})
     return out
@@ -205,7 +207,7 @@ def wikipedia():
     return [
         {"title": a["article"].replace("_", " "), "url": "https://en.wikipedia.org/wiki/" + quote(a["article"], safe="-_.!~*'()"),
          "meta": fmt(a["views"]) + " views", "value": a["views"]}
-        for a in arts[:30]
+        for a in arts[:60]
     ]
 
 
