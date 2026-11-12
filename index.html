@@ -24,12 +24,6 @@
   h1 { margin: 0; font: 600 17px/1 var(--display); letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; }
   h1::before { content: ""; width: 11px; height: 11px; border-radius: 50%; border: 3px solid var(--ink); }
   .brand p { margin: 0; color: var(--ink2); }
-  .tools { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
-  .mode { display: inline-flex; padding: 2px; border-radius: 8px; background: #f3f3f3; }
-  .mode button { font: 500 12px/1.4 var(--ui); color: var(--ink2); background: none; border: 0; border-radius: 6px; padding: 3px 10px; cursor: pointer; transition: color .15s; }
-  .mode button:hover { color: var(--ink); }
-  .mode button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
-  .mode button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
   .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }
   .status.live i { background: var(--ink); animation: pulse 2.4s ease-out infinite; }
@@ -90,18 +84,12 @@
       <h1>Snapshot</h1>
       <p>What the internet is talking about, right now</p>
     </div>
-    <div class="tools">
-      <div class="mode" role="group" aria-label="Which words to show">
-        <button type="button" data-mode="all" aria-pressed="true" title="Words from a feed's top stories, even if only one story mentions them">All</button>
-        <button type="button" data-mode="repeated" aria-pressed="false" title="Only words that appear in two or more stories">Repeated</button>
-      </div>
-      <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
-    </div>
+    <div id="status" class="status" role="status"><i></i><span>Connecting…</span></div>
   </header>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint"><span id="rule">Bigger = mentioned more, in more places</span> · hover a word to see related ones, click for its stories</p>
+    <p class="hint">Words found in 2+ stories · bigger = mentioned more, in more places · hover a word to see related ones, click for its stories</p>
   </footer>
 </div>
 
@@ -238,25 +226,6 @@ document.getElementById('layer').addEventListener('transitionend', e => {
   if (open) placePop(open);
 });
 
-// ---- which words to show: All, or Repeated (only words in 2+ stories); the header toggle picks, remembered per browser
-const RULE = { all: 'Bigger = mentioned more, in more places', repeated: 'Only words in 2+ stories · bigger = mentioned more, in more places' };
-let MODE = 'all';
-try { if (localStorage.getItem('snapshot-words') === 'repeated') MODE = 'repeated'; } catch {}
-function showMode() {
-  document.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === MODE)));
-  document.getElementById('rule').textContent = RULE[MODE];
-}
-showMode();
-document.querySelector('.mode').addEventListener('click', e => {
-  const m = e.target.closest('button')?.dataset.mode;
-  if (!m || m === MODE) return;
-  MODE = m;
-  try { localStorage.setItem('snapshot-words', m); } catch {}
-  showMode();
-  pinned = null; hidePop(true);          // buildCloud won't redraw under an open card
-  buildCloud();
-});
-
 // ---- score terms
 let lastList = [];
 async function buildCloud() {
@@ -275,18 +244,17 @@ async function buildCloud() {
         if (seen.has(key) || !termOk(raw, key)) continue;
         seen.add(key);
         let t = terms.get(key);
-        if (!t) terms.set(key, t = { key, label: raw, score: 0, best: 0, items: [], sources: new Set(), stories: new Map() });
+        if (!t) terms.set(key, t = { key, label: raw, score: 0, items: [], sources: new Set(), stories: new Map() });
         if (/^\p{Lu}/u.test(raw) && !/^\p{Lu}/u.test(t.label)) t.label = raw;
         // a story adds its pull once, however many of its headlines repeat the word
         const had = t.stories.get(story) ?? 0;
         if (w > had) { t.score += w - had; t.stories.set(story, w); }
-        t.best = Math.max(t.best, w);
         t.items.push({ it, id: s.id, w }); t.sources.add(s.id);
       }
     });
   }
-  // keep anything seen twice, or (in All mode) a word from a feed's stronger stories; boost by spread
-  let list = [...terms.values()].filter(t => t.stories.size >= 2 || (MODE === 'all' && t.best >= 0.45));
+  // keep only words that turn up in two or more separate stories; boost by spread
+  let list = [...terms.values()].filter(t => t.stories.size >= 2);
   for (const t of list) { t.score *= 1 + 0.5 * (t.sources.size - 1); t.items.sort((a, b) => b.w - a.w); }
   list.sort((a, b) => b.score - a.score);
   list = list.slice(0, 220);
