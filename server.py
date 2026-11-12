@@ -1,155 +1,19 @@
 #!/usr/bin/env python3
 """Tiny backend for Snapshot: serves index.html and proxies sources that
 can't be called from the browser (Reddit, X, Google Trends, Google News,
-YouTube). Stdlib only.
-
-Credentials come from the environment, never from the page:
-  REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
-  X_BEARER_TOKEN                           (X developer portal; paid API tier)
-  YOUTUBE_API_KEY                          (Google Cloud console, YouTube Data API v3; free quota)
-  GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
+YouTube). Stdlib only. The fetchers, and the credentials they read from the
+environment, live in sources.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
-import base64, json, math, os, re, threading, time
-import xml.etree.ElementTree as ET
+import json, math, os, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-UA = "snapshot-prototype/0.1"
+from sources import NotConfigured, google_news, google_trends, reddit, x_trends, youtube
+
 CACHE_TTL = 60  # seconds; also keeps us inside upstream rate limits
 _cache, _lock = {}, threading.Lock()
-_reddit_token = {"value": None, "expires": 0}
-
-
-class NotConfigured(Exception):
-    pass
-
-
-def http_json(url, headers=None, data=None):
-    req = Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
-    with urlopen(req, timeout=10) as r:
-        return json.load(r)
-
-
-def reddit():
-    cid, secret = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
-    if not (cid and secret):
-        raise NotConfigured("Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET to enable Reddit")
-    if time.time() > _reddit_token["expires"] - 30:
-        basic = base64.b64encode(f"{cid}:{secret}".encode()).decode()
-        tok = http_json(
-            "https://www.reddit.com/api/v1/access_token",
-            headers={"Authorization": f"Basic {basic}"},
-            data=urlencode({"grant_type": "client_credentials"}).encode(),
-        )
-        _reddit_token.update(value=tok["access_token"], expires=time.time() + tok.get("expires_in", 3600))
-    d = http_json(
-        "https://oauth.reddit.com/r/all/hot?limit=30&raw_json=1",
-        headers={"Authorization": f"Bearer {_reddit_token['value']}"},
-    )
-    return [
-        {"title": p["title"], "url": "https://reddit.com" + p["permalink"], "meta": f"r/{p['subreddit']} · {p['ups']}", "value": p["ups"]}
-        for p in (c["data"] for c in d["data"]["children"])
-    ]
-
-
-def x_trends():
-    token = os.environ.get("X_BEARER_TOKEN")
-    if not token:
-        raise NotConfigured("Set X_BEARER_TOKEN to enable X")
-    d = http_json("https://api.x.com/2/trends/by/woeid/1", headers={"Authorization": f"Bearer {token}"})
-    return [
-        {
-            "title": t["trend_name"],
-            "url": "https://x.com/search?q=" + t["trend_name"].replace("#", "%23").replace(" ", "%20"),
-            "meta": f"{t['tweet_count']} posts" if t.get("tweet_count") else "",
-            "value": t.get("tweet_count") or 0,
-        }
-        for t in d.get("data", [])[:30]
-    ]
-
-
-_EN = re.compile(r"\b(the|and|of|to|in|is|for|on|with|as|at|by|says|after|over|from|about|are|was|has|how|why|new|its|his|her)\b", re.I)
-
-
-def google_trends():
-    # Google has no public Trends API; this is the "Daily Search Trends" RSS feed that powers trends.google.com/trending.
-    # A trend is a bare search phrase ("microsoft ceo"), so each one also brings its top headlines: they carry the
-    # names and context (who, what happened) that tie it to stories in the other feeds. The trend and its headlines
-    # share a "story" id, so the page counts them as one story, not three.
-    geo = re.sub(r"[^A-Za-z-]", "", os.environ.get("GTRENDS_GEO", "US")) or "US"
-    req = Request(f"https://trends.google.com/trending/rss?geo={geo}", headers={"User-Agent": "Mozilla/5.0 " + UA})
-    with urlopen(req, timeout=10) as r:
-        root = ET.fromstring(r.read())
-    ns = {"ht": "https://trends.google.com/trending/rss"}
-    items = []
-    for it in root.iterfind(".//item"):
-        title = (it.findtext("title") or "").strip()
-        if not title:
-            continue
-        raw = (it.findtext("ht:approx_traffic", namespaces=ns) or "").strip()
-        m = re.match(r"(\d+)\s*([KM]?)", raw.replace(",", ""), re.I)
-        n = int(m.group(1)) * {"": 1, "K": 1000, "M": 1000000}[m.group(2).upper()] if m else 0
-        items.append({
-            "title": title,
-            "url": "https://www.google.com/search?q=" + quote(title),
-            "meta": f"{raw} searches" if raw else "",
-            "value": n,
-            "story": title,
-        })
-        heads = 0
-        for ni in it.findall("ht:news_item", ns):
-            head = (ni.findtext("ht:news_item_title", namespaces=ns) or "").strip()
-            link = (ni.findtext("ht:news_item_url", namespaces=ns) or "").strip()
-            if not head or not link.startswith("http") or not _EN.search(head):
-                continue   # skip headlines in other languages: their words would just be noise
-            src = (ni.findtext("ht:news_item_source", namespaces=ns) or "").strip()
-            items.append({"title": head, "url": link, "meta": f"{src} · trending: {title}" if src else f"trending: {title}", "value": n * 0.6, "story": title})
-            heads += 1
-            if heads == 2:
-                break
-    return items[:60]
-
-
-def google_news():
-    # Google News "Top stories" RSS: no key, but no CORS either. Titles end in " - <publisher>", which we strip
-    # so publisher names don't pile up in the cloud. No popularity counts: feed order is the ranking.
-    req = Request("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", headers={"User-Agent": "Mozilla/5.0 " + UA})
-    with urlopen(req, timeout=10) as r:
-        root = ET.fromstring(r.read())
-    items = []
-    for it in root.iterfind(".//item"):
-        title, link = (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
-        src = (it.findtext("source") or "").strip()
-        if src and title.endswith(" - " + src):
-            title = title[: -len(src) - 3].strip()
-        if title and link.startswith("http"):
-            items.append({"title": title, "url": link, "meta": src})
-    return items[:30]
-
-
-def youtube():
-    # chart=mostPopular: since YouTube dropped its Trending page (July 2025) this is trending music, movies and gaming.
-    # Bracketed bits ("(Official Video)", "[4K]") are dropped from titles: they'd only be noise in the cloud.
-    key = os.environ.get("YOUTUBE_API_KEY")
-    if not key:
-        raise NotConfigured("Set YOUTUBE_API_KEY to enable YouTube")
-    q = urlencode({"part": "snippet,statistics", "chart": "mostPopular", "regionCode": "US", "maxResults": 30, "key": key})
-    d = http_json("https://www.googleapis.com/youtube/v3/videos?" + q)
-    items = []
-    for v in d.get("items", []):
-        title = re.sub(r"\s*[(\[][^)\]]*[)\]]", "", v["snippet"]["title"]).strip()
-        views = int(v.get("statistics", {}).get("viewCount", 0))
-        items.append({
-            "title": title or v["snippet"]["title"],
-            "url": "https://www.youtube.com/watch?v=" + v["id"],
-            "meta": f"{v['snippet']['channelTitle']} · {views:,} views",
-            "value": views,
-        })
-    return items
 
 
 ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news, "/api/youtube": youtube}
