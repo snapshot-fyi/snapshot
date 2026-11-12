@@ -106,68 +106,9 @@
 </div>
 
 <script>
-const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'k' : String(n);
-const ago = ts => { const m = Math.max(0, (Date.now()/1000 - ts)/60); return m < 60 ? Math.round(m)+'m' : m < 1440 ? Math.round(m/60)+'h' : Math.round(m/1440)+'d'; };
-const getJSON = async url => {
-  const r = await fetch(url);
-  if (!r.ok) {
-    // our own backend returns {error: "..."} with a useful message; 503 = not configured
-    const body = await r.json().catch(() => null);
-    const e = new Error(body?.error || 'HTTP ' + r.status);
-    e.status = r.status;
-    throw e;
-  }
-  return r.json();
-};
-
-// Each source returns [{title, url, meta, value?, story?}]. value (optional) is the popularity count; items that share a
-// story id (a Google trend and its headlines) count as one story.
-const SOURCES = [
-  { id: 'hn', name: 'Hacker News', async load() {
-      const ids = (await getJSON('https://hacker-news.firebaseio.com/v0/topstories.json')).slice(0, 30);
-      const items = await Promise.all(ids.map(id => getJSON(`https://hacker-news.firebaseio.com/v0/item/${id}.json`)));
-      return items.filter(Boolean).map(i => ({ title: i.title, url: i.url || `https://news.ycombinator.com/item?id=${i.id}`, meta: `${i.score} pts · ${ago(i.time)}`, value: i.score }));
-  }},
-  { id: 'gh', name: 'GitHub', async load() {
-      const since = new Date(Date.now() - 7*864e5).toISOString().slice(0, 10);
-      const j = await getJSON(`https://api.github.com/search/repositories?q=created:>${since}&sort=stars&order=desc&per_page=30`);
-      return j.items.map(r => ({ title: `${r.full_name}${r.description ? ' — ' + r.description : ''}`, url: r.html_url, meta: '★ ' + fmt(r.stargazers_count), value: r.stargazers_count }));
-  }},
-  // Reddit, X, Google Trends, Google News and YouTube go through server.py (credentials the browser must not hold, or no CORS).
-  { id: 'reddit', name: 'Reddit', load: () => getJSON('/api/reddit') },
-  { id: 'x', name: 'X', load: () => getJSON('/api/x') },
-  { id: 'gtrends', name: 'Google Trends', load: () => getJSON('/api/gtrends') },
-  { id: 'gnews', name: 'Google News', load: () => getJSON('/api/gnews') },
-  { id: 'yt', name: 'YouTube', load: () => getJSON('/api/youtube') },
-  { id: 'masto', name: 'Mastodon', async load() {
-      const j = await getJSON('https://mastodon.social/api/v1/trends/links?limit=30');
-      return j.map(l => { const n = l.history.slice(0, 2).reduce((s, d) => s + Number(d.uses), 0); return { title: l.title || l.url, url: l.url, meta: fmt(n) + ' posts', value: n }; });
-  }},
-  { id: 'bsky', name: 'Bluesky', async load() {
-      const j = await getJSON('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrendingTopics?limit=25');
-      return j.topics.map(t => ({ title: t.topic, url: t.link.startsWith('http') ? t.link : 'https://bsky.app' + t.link, meta: '' }));
-  }},
-  { id: 'wiki', name: 'Wikipedia', async load() {
-      const d = new Date(Date.now() - 864e5);
-      const p = n => String(n).padStart(2, '0');
-      const j = await getJSON(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${d.getUTCFullYear()}/${p(d.getUTCMonth()+1)}/${p(d.getUTCDate())}`);
-      return j.items[0].articles.filter(a => !/^(Main_Page|Special:|Wikipedia:|Portal:|-)/.test(a.article)).slice(0, 30)
-        .map(a => ({ title: a.article.replace(/_/g, ' '), url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(a.article), meta: fmt(a.views) + ' views', value: a.views }));
-  }},
-];
-
-// ---- word cloud: pull terms out of every feed's headlines, weight by popularity
-const STATE = {};    // latest items per source id (kept when a refresh fails)
-const STATUS = {};   // 'ok' | 'setup' | 'err' per source id
-const WHY = {};      // why a source isn't live, for its tooltip
-const STOP = new Set(`a an the and or but if of to in on at by for with from as into over under about after before up down out off than then so not no nor too very can could should would will just is are was were be been being am do does did done has have had having it its this that these those there here they them their he she his her we our you your i me my who whom what which when where why how also more most new says say said see get gets got make makes made via per vs amid one two first last still now today yesterday week year years time like back announces announce adds add using use used full free best top open built build let lets all any some every each both few many much other another such own same only even ever never always already again further while during against between through run runs running bring brings complete setup feature features installer tool tools report reports live star stars desktop standalone pre-configured preconfigured going go goes take takes come comes want wants need needs know knows think thinks set part found working next inside analysis heading him promised alive dead secure suite trainer editor studio backups delta executive relationship care found working part minutes needed answers wrong featuring global deal device presets re-release anniversary official trailer teaser video lyric lyrics audio visualizer ft feat`.split(/\s+/));
-const ACRONYMS = new Set(['AI', 'US', 'UK', 'EU', 'UN', 'VA', 'TV', 'PC', 'AR', 'VR', 'EV', 'FBI', 'CIA', 'NASA', 'GPU', 'CPU', 'IPO']);
-const tokenize = s => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [])
-  .filter(t => !/[぀-ヿ㐀-鿿]/.test(t))
-  .map(t => t.replace(/['’]s$/i, '').replace(/['’-]+$/, ''));
-const termOk = (raw, key) => !STOP.has(key) && !/^\d+$/.test(key) &&
-  ((raw.length >= 3 && raw.length <= 24) || ACRONYMS.has(raw));   // 2-letter words only if known acronyms
-const SRC_NAME = Object.fromEntries(SOURCES.map(s => [s.id, s.name]));
+// The server polls every source, scores the cloud and remembers each word; this page only draws /api/cloud.
+let SOURCES = [];    // [{id, name, status: ok|setup|err, why}], from the server
+let SRC_NAME = {};
 
 // ---- hover / pin snapshot
 const pop = document.createElement('div');
@@ -238,56 +179,7 @@ document.getElementById('layer').addEventListener('transitionend', e => {
   if (open) placePop(open);
 });
 
-// ---- score terms
 let lastList = [];
-async function buildCloud() {
-  if (!pop.hidden) return;               // don't yank the cloud out from under a hover
-  const terms = new Map();
-  for (const s of SOURCES) {
-    const items = STATE[s.id];
-    if (!items) continue;
-    const max = Math.max(0, ...items.map(i => i.value || 0));
-    items.forEach((it, idx) => {
-      // an item's pull: share of the feed's biggest value, or its rank when the feed has no counts
-      const w = 0.35 + 0.65 * (max > 0 && it.value ? it.value / max : 1 - idx / items.length);
-      const seen = new Set(), story = s.id + '\n' + (it.story ?? idx);
-      for (const raw of tokenize(it.title)) {
-        const key = raw.toLowerCase();
-        if (seen.has(key) || !termOk(raw, key)) continue;
-        seen.add(key);
-        let t = terms.get(key);
-        if (!t) terms.set(key, t = { key, label: raw, score: 0, items: [], sources: new Set(), stories: new Map() });
-        if (/^\p{Lu}/u.test(raw) && !/^\p{Lu}/u.test(t.label)) t.label = raw;
-        // a story adds its pull once, however many of its headlines repeat the word
-        const had = t.stories.get(story) ?? 0;
-        if (w > had) { t.score += w - had; t.stories.set(story, w); }
-        t.items.push({ it, id: s.id, w }); t.sources.add(s.id);
-      }
-    });
-  }
-  // keep only words that turn up in two or more separate stories; boost by spread
-  let list = [...terms.values()].filter(t => t.stories.size >= 2);
-  for (const t of list) { t.score *= 1 + 0.5 * (t.sources.size - 1); t.items.sort((a, b) => b.w - a.w); }
-  list.sort((a, b) => b.score - a.score);
-  list = list.slice(0, 220);
-  // fuse neighbours that always appear together ("Jensen" + "Huang" -> "Jensen Huang")
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length; j++) {
-      const a = list[i], b = list[j];
-      if (a.stories.size < 2 || a.items.length !== b.items.length) continue;   // only fuse pairs seen in 2+ stories
-      const pair = (x, y) => a.items.every(({ it }) => it.title.toLowerCase().includes(`${x.key} ${y.key}`));
-      const first = pair(a, b) ? a : pair(b, a) ? b : null;
-      if (!first) continue;
-      a.label = first === a ? `${a.label} ${b.label}` : `${b.label} ${a.label}`;
-      a.key = first === a ? `${a.key} ${b.key}` : `${b.key} ${a.key}`;
-      list.splice(j, 1); j--;
-    }
-  }
-  lastList = list.slice(0, 180);
-  await markSeen(lastList);
-  applySizes();
-  if (pop.hidden) drawCloud();             // a card may have opened while we waited
-}
 
 // ---- Biggest sizes a word by its score; Rising also scales it by its rise (capped), so steady chatter shrinks and
 // spikes grow. The header toggle picks; remembered per browser.
@@ -315,29 +207,10 @@ document.querySelector('.mode').addEventListener('click', e => {
   if (lastList.length) drawCloud();
 });
 
-// ---- first sightings: the server remembers when each word first showed up, for every visitor, so a word is
-// "new" for FRESH_MS after it first trended, however many people load the page. SEEN holds ms-since-first-seen.
-// It also keeps each word's usual score (about a day's running average); RISE holds score now / usual, 1 = steady.
+// ---- new words: the server knows when each word first showed up (age, ms) and how it compares with its usual level
+// (rise, 1 = steady), so a word is "new" for FRESH_MS after it first trended, however many people load the page.
 const FRESH_MS = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fresh-time')) * 1000;
-const SEEN = new Map(), LOCAL = new Map(), RISE = new Map();
-async function markSeen(list) {
-  try {
-    const body = { keys: list.map(t => t.key), scores: Object.fromEntries(list.map(t => [t.key, +t.score.toFixed(3)])) };
-    const r = await fetch('/api/seen', { method: 'POST', body: JSON.stringify(body) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const { age, rise } = await r.json();
-    for (const [k, a] of Object.entries(age)) SEEN.set(k, a);
-    RISE.clear();
-    for (const [k, x] of Object.entries(rise)) RISE.set(k, x);
-  } catch {
-    // no backend (or it's down): fall back to this page's own sightings, the opening cloud counting as already old
-    const now = Date.now(), baseline = !LOCAL.size;
-    for (const t of list) {
-      if (!LOCAL.has(t.key)) LOCAL.set(t.key, baseline ? 0 : now);
-      SEEN.set(t.key, now - LOCAL.get(t.key));
-    }
-  }
-}
+const SEEN = new Map(), RISE = new Map();
 
 // ---- pack words into a tight cluster: biggest first, spiral out from the centre until a spot is free,
 // then scale the whole cluster to fill the space. Words are kept between draws so they glide, not jump.
@@ -444,21 +317,19 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 const LABEL = { ok: 'Live', setup: 'Needs setup', err: 'Failing' };
 function summarize() {
   const lis = SOURCES.map(s => {
-    const st = STATUS[s.id], li = document.createElement('li');
+    const li = document.createElement('li');
     li.textContent = s.name;
-    if (st) { li.className = st; li.title = LABEL[st] + (st !== 'ok' && WHY[s.id] ? ' — ' + WHY[s.id] : ''); }
+    li.className = s.status; li.title = LABEL[s.status] + (s.status !== 'ok' && s.why ? ' — ' + s.why : '');
     return li;
   });
   document.getElementById('sources').replaceChildren(...lis);
-  if (!Object.keys(STATUS).length) return;   // nothing loaded yet
-  const live = SOURCES.filter(s => STATUS[s.id] === 'ok').length;
+  const live = SOURCES.filter(s => s.status === 'ok').length;
   const status = document.getElementById('status');
   status.classList.toggle('live', live > 0);
-  status.lastElementChild.textContent = live
-    ? `Live · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  status.lastElementChild.textContent = updated == null ? 'Server unreachable · retrying'
+    : live ? `Live · updated ${new Date(updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
     : 'No sources reachable · retrying';
 }
-summarize();
 
 const fontReady = Promise.race([
   document.fonts.load('600 20px "Inter Tight"').catch(() => {}),
@@ -466,13 +337,34 @@ const fontReady = Promise.race([
 ]);
 document.fonts.addEventListener('loadingdone', () => { if (pop.hidden) drawCloud(); });
 
+// Words arrive with their items as [story index, pull]; the stories list is shared, so words that share a story point
+// at the same object, which is how hover finds related words.
+let updated;
 async function refresh() {
-  await Promise.all(SOURCES.map(s => s.load()
-    .then(items => { STATE[s.id] = items; STATUS[s.id] = 'ok'; })
-    .catch(e => { STATUS[s.id] = e.status === 503 ? 'setup' : 'err'; WHY[s.id] = e.message; })));   // stale items stay in STATE
+  let snap;
+  try {
+    const r = await fetch('/api/cloud');
+    if (r.status === 503) { setTimeout(refresh, 5000); return; }   // server just started: first poll still running
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    snap = await r.json();
+  } catch {
+    updated = null; summarize();
+    return;
+  }
   await fontReady;
+  if (!pop.hidden) return;               // don't yank the cloud out from under a hover; next minute will do
+  updated = snap.updated;
+  SOURCES = snap.sources;
+  SRC_NAME = Object.fromEntries(SOURCES.map(s => [s.id, s.name]));
+  lastList = snap.words.map(w => ({
+    key: w.key, label: w.label, score: w.score, sources: new Set(w.sources),
+    items: w.items.map(([i, pull]) => ({ it: snap.stories[i], id: snap.stories[i].source, w: pull })),
+  }));
+  SEEN.clear(); RISE.clear();
+  for (const w of snap.words) { SEEN.set(w.key, w.age); RISE.set(w.key, w.rise); }
   summarize();
-  await buildCloud();
+  applySizes();
+  drawCloud();
   if (!lastList.length) document.getElementById('msg').textContent = 'Nothing to show yet · retrying in a minute';
 }
 refresh();

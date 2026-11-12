@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""Tiny backend for Snapshot: serves index.html and proxies sources that
-can't be called from the browser (Reddit, X, Google Trends, Google News,
-YouTube). Stdlib only. The fetchers, and the credentials they read from the
-environment, live in sources.py.
+"""Snapshot's server: polls every source each minute, scores the cloud, remembers
+each word, and serves the result at /api/cloud next to index.html. It runs
+whether or not anyone has the page open. Stdlib only. The fetchers, and the
+credentials they read from the environment, live in sources.py; the scoring
+lives in cloud.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
 import json, math, os, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 import cloud
-from sources import SOURCES, NotConfigured, google_news, google_trends, reddit, x_trends, youtube
-
-CACHE_TTL = 60  # seconds; also keeps us inside upstream rate limits
-_cache, _lock = {}, threading.Lock()
-
-
-ROUTES = {"/api/reddit": reddit, "/api/x": x_trends, "/api/gtrends": google_trends, "/api/gnews": google_news, "/api/youtube": youtube}
+from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
 # when each cloud word was first seen, and its usual level, a slow running average of its score.
@@ -140,17 +135,6 @@ def poll_forever():
         time.sleep(max(1, POLL_EVERY - (time.time() - started)))
 
 
-def cached(path):
-    with _lock:
-        hit = _cache.get(path)
-        if hit and time.time() - hit[0] < CACHE_TTL:
-            return hit[1]
-    items = ROUTES[path]()
-    with _lock:
-        _cache[path] = (time.time(), items)
-    return items
-
-
 class Handler(SimpleHTTPRequestHandler):
     def send_json(self, status, body):
         raw = json.dumps(body).encode()
@@ -160,38 +144,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def do_POST(self):
-        if self.path.split("?")[0] != "/api/seen":
-            return self.send_error(404)
-        try:
-            n = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(min(n, 100_000)))
-            keys = list({k for k in body["keys"] if isinstance(k, str) and 0 < len(k) <= 60})[:500]
-            raw = body.get("scores") or {}
-            scores = {k: min(float(raw[k]), 1000.0) for k in keys
-                      if isinstance(raw.get(k), (int, float)) and math.isfinite(raw[k]) and raw[k] >= 0}
-        except (ValueError, KeyError, TypeError, AttributeError):
-            return self.send_json(400, {"error": "expected {\"keys\": [strings], \"scores\"?: {key: number}}"})
-        self.send_json(200, mark_seen(keys, scores))
-
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/api/cloud":
             return self.send_json(200, _snapshot) if _snapshot else self.send_json(503, {"error": "warming up"})
-        if path not in ROUTES:
-            # static files only: index.html, nothing else (server.py would leak otherwise)
-            if path not in ("/", "/index.html"):
-                return self.send_error(404)
-            self.path = "/index.html"
-            return super().do_GET()
-        try:
-            self.send_json(200, cached(path))
-        except NotConfigured as e:
-            self.send_json(503, {"error": str(e)})
-        except HTTPError as e:
-            self.send_json(502, {"error": f"upstream HTTP {e.code}"})
-        except (URLError, TimeoutError, KeyError, ValueError) as e:
-            self.send_json(502, {"error": f"upstream failed: {type(e).__name__}"})
+        # static files only: index.html, nothing else (the .py files would leak otherwise)
+        if path not in ("/", "/index.html"):
+            return self.send_error(404)
+        self.path = "/index.html"
+        return super().do_GET()
 
 
 if __name__ == "__main__":
