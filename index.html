@@ -108,7 +108,7 @@
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint"><span class="about">Words found in 2+ stories · bigger = mentioned more, and further above its usual level · </span><span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">touch and drag to see related words, tap one again for its stories</span></p>
+    <p class="hint"><span class="about">Words found in 2+ stories · bigger = spiking above its usual level for the last hour · </span><span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">touch and drag to see related words, tap one again for its stories</span></p>
   </footer>
 </div>
 
@@ -223,17 +223,17 @@ document.getElementById('layer').addEventListener('transitionend', e => {
 
 let lastList = [];
 
-// ---- a word's size is its score scaled by its rise (capped), so steady chatter shrinks and spikes grow
-const RISE_MIN = 0.5, RISE_MAX = 3;
+// ---- a word's size is its surge, how far its score is above its usual level over the last hour or so: a story that
+// keeps trending at a steady pace shrinks to the smallest size, and grows again only when it spikes again.
 function applySizes() {
-  for (const t of lastList) t.size = t.score * Math.min(RISE_MAX, Math.max(RISE_MIN, RISE.get(t.key) ?? 1));
-  lastList.sort((a, b) => b.size - a.size);
+  for (const t of lastList) t.size = SURGE.get(t.key) ?? 0;
+  lastList.sort((a, b) => b.size - a.size || b.score - a.score);   // steady words, all at zero, keep their score order
 }
 
-// ---- new words: the server knows when each word first showed up (age, ms) and how it compares with its usual level
-// (rise, 1 = steady), so a word is "new" for FRESH_MS after it first trended, however many people load the page.
+// ---- new words: the server knows when each word first showed up (age, ms) and how far it is above its usual level
+// (surge, 0 = steady), so a word is "new" for FRESH_MS after it first trended, however many people load the page.
 const FRESH_MS = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fresh-time')) * 1000;
-const SEEN = new Map(), RISE = new Map();
+const SEEN = new Map(), SURGE = new Map();
 
 // ---- pack words into a tight cluster: biggest first, spiral out from the centre until a spot is free,
 // then scale the whole cluster to fill the space. Words are kept between draws so they glide, not jump.
@@ -306,7 +306,7 @@ function drawCloud() {
     if (keep.has(key)) continue;
     WORDS.delete(key); el.classList.add('out'); setTimeout(() => el.remove(), 300);
   }
-  const first = WORDS.size === 0, top = list[0].size;
+  const first = WORDS.size === 0, top = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
   const els = list.map((t, i) => {
     let el = WORDS.get(t.key);
     if (!el) {
@@ -404,8 +404,8 @@ async function refresh() {
     key: w.key, label: w.label, score: w.score, sources: new Set(w.sources),
     items: w.items.map(([i, pull]) => ({ it: snap.stories[i], id: snap.stories[i].source, w: pull })),
   }));
-  SEEN.clear(); RISE.clear();
-  for (const w of snap.words) { SEEN.set(w.key, w.age); RISE.set(w.key, w.rise); }
+  SEEN.clear(); SURGE.clear();
+  for (const w of snap.words) { SEEN.set(w.key, w.age); SURGE.set(w.key, w.surge); }
   summarize();
   applySizes();
   drawCloud();
