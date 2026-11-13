@@ -38,6 +38,25 @@ class WordMemory(unittest.TestCase):
         r = self.batch({"a": 0.5, "b": 3.0}, 3 * H)
         self.assertEqual(r["surge"]["a"], 0.0)          # below usual is no surge, not a negative one
 
+    def test_fresh_is_the_share_of_score_that_arrived_in_the_last_few_minutes(self):
+        M = 60 * 1000
+        self.batch({"a": 2.0}, 0)                      # baseline: steady
+        r = self.batch({"a": 2.0, "b": 3.0}, M)
+        self.assertEqual(r["fresh"]["a"], 0.0)          # steady word: no tint
+        self.assertEqual(r["fresh"]["b"], 1.0)          # brand new: all of it just arrived
+        for i in range(2, 8):                            # b holds steady: at 7M its quick level is 5 minutes old
+            r = self.batch({"a": 2.0, "b": 3.0}, i * M)
+        self.assertAlmostEqual(r["fresh"]["b"], math.exp(-1), delta=0.03)   # ~37% left after one quick window
+        for i in range(8, 60):
+            self.batch({"a": 2.0, "b": 3.0}, i * M)
+        r = self.batch({"a": 4.0, "b": 3.0}, 60 * M)    # a doubles in a minute: half of it is fresh
+        self.assertAlmostEqual(r["fresh"]["a"], 0.5, delta=0.01)
+        self.assertLess(r["fresh"]["b"], 0.01)
+
+    def test_entries_from_before_quick_levels_start_untinted(self):
+        server._seen = {"a": [0, 0, 2.0]}               # stored with a usual level but no quick one
+        self.assertEqual(self.batch({"a": 3.0}, H)["fresh"]["a"], 0.0)
+
     def test_new_word_rises_by_score_over_k(self):
         self.batch({"a": 2.0}, 0)
         r = self.batch({"a": 2.0, "b": 3.0}, H)
@@ -71,7 +90,7 @@ class WordMemory(unittest.TestCase):
         server._seen = {"a": [0, 0]}                   # old two-field format
         r = self.batch({"a": 3.0}, H)
         self.assertEqual(r["rise"]["a"], 1.0)
-        self.assertEqual(len(server._seen["a"]), 3)
+        self.assertEqual(len(server._seen["a"]), 4)   # first, last, usual, quick
 
     def test_new_scoring_rules_restart_usual_levels(self):
         self.batch({"a": 1.0, "b": 1.0}, 0)

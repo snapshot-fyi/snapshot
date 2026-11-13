@@ -23,8 +23,10 @@ RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), 
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
 USUAL_TAU = 3600          # seconds; the usual level follows a word's score over about an hour, so a story that
                           # keeps trending at a steady pace fades within the hour and only a fresh spike stands out
+QUICK_TAU = 5 * 60        # seconds; a second, fast level that follows the score over about 5 minutes: how much of a
+                          # score is still above it says how much arrived just now, so the page can tint what is growing
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
-_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual]
+_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual, quick]
 _rules = None             # the cloud.RULES_VERSION the usual levels were learned under
 _last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
@@ -53,10 +55,20 @@ def _save_seen():
         pass   # in-memory tracking still works if the disk doesn't
 
 
+def _follow(level, score, gap, absent, tau):
+    """A running average over about tau seconds, `gap` ms after it was last updated: decayed for time the word spent out
+    of the cloud (score 0), then stepped toward score. Returns (level before this sample, level after)."""
+    level = score if level is None else level
+    if absent:
+        level *= math.exp(-gap / 1000 / tau)
+    return level, round(level + (score - level) * (1 - math.exp(-max(0, gap) / 1000 / tau)), 4)
+
+
 def mark_seen(keys, scores=None, now=None, rules=None, save=True):
     """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise and
-    surge against its usual level before this sample: {"age": {...}, "rise": {key: (score + k) / (usual + k)},
-    "surge": {key: how far score is above usual, 0 if not}}.
+    surge against its usual level before this sample, and how fresh it is against its quick level: {"age": {...},
+    "rise": {key: (score + k) / (usual + k)}, "surge": {key: how far score is above usual, 0 if not},
+    "fresh": {key: the share of score above quick, 0-1: 1 for a brand-new word, 0 once steady for a few minutes}}.
 
     The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
     usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
@@ -74,31 +86,31 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
                 del v[2:]         # no usual level: the next score becomes it
             _rules = rules
         baseline = not _seen
-        rise, surge = {}, {}
+        rise, surge, fresh = {}, {}, {}
         for k in keys:
             score = scores.get(k)
             v = _seen.get(k)
             if v is None:
-                v = _seen[k] = [0 if baseline else now, now, score if baseline else 0.0]
-            elif len(v) < 3:
-                v.append(score)   # stored before usual levels existed: take today's score as usual, not as a spike
+                v = _seen[k] = [0 if baseline else now, now] + [score if baseline else 0.0] * 2
+            while len(v) < 4:
+                v.append(score)   # stored before this level existed: take today's score as it, not as a spike
             if score is None:
                 v[1] = now
                 continue
-            usual = v[2] if v[2] is not None else score
-            if v[1] < _last_batch:
-                usual *= math.exp(-(now - v[1]) / 1000 / USUAL_TAU)
+            gap, absent = now - v[1], v[1] < _last_batch
+            usual, v[2] = _follow(v[2], score, gap, absent, USUAL_TAU)
+            quick, v[3] = _follow(v[3], score, gap, absent, QUICK_TAU)
+            v[1] = now
             rise[k] = round((score + RISE_K) / (usual + RISE_K), 3)
             surge[k] = round(max(0.0, score - usual), 3)
-            step = 1 - math.exp(-max(0, now - v[1]) / 1000 / USUAL_TAU)
-            v[1], v[2] = now, round(usual + (score - usual) * step, 4)
+            fresh[k] = round(max(0.0, score - quick) / score, 3) if score > 0 else 0.0
         _last_batch = now
         for k in [k for k, v in _seen.items() if now - v[1] > SEEN_FORGET * 1000]:
             del _seen[k]
         if save:
             _save_seen()
         ages = {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
-        return {"age": ages, "rise": rise, "surge": surge} if scores else ages
+        return {"age": ages, "rise": rise, "surge": surge, "fresh": fresh} if scores else ages
 
 
 # ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
@@ -166,7 +178,8 @@ def score(items, now, save=True):
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version(), save=save)
         for w in out:
-            w["age"], w["rise"], w["surge"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0), mem["surge"].get(w["key"], 0.0)
+            w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
+            w["surge"], w["fresh"] = mem["surge"].get(w["key"], 0.0), mem["fresh"].get(w["key"], 0.0)
     return stories, out
 
 
