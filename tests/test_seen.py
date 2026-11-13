@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import server
 
 H = 3600 * 1000   # one hour in ms
+TAU = server.USUAL_TAU * 1000   # the usual level's window in ms
 
 
 class WordMemory(unittest.TestCase):
@@ -33,22 +34,22 @@ class WordMemory(unittest.TestCase):
         self.assertEqual(r["rise"]["b"], round((3.0 + server.RISE_K) / server.RISE_K, 3))
         self.assertEqual(r["rise"]["a"], 1.0)   # steady word stays at 1
 
-    def test_usual_level_follows_score_over_a_day(self):
+    def test_usual_level_follows_score_over_its_window(self):
         self.batch({"a": 1.0}, 0)
         self.batch({"a": 1.0, "b": 5.0}, 1)            # b appears with usual 0
-        for i in range(1, 25):                         # a full day of hourly batches at 5
-            self.batch({"a": 1.0, "b": 5.0}, i * H)
+        for i in range(1, 25):                         # one window's worth of batches at 5
+            self.batch({"a": 1.0, "b": 5.0}, i * TAU // 24)
         usual = server._seen["b"][2]
         self.assertAlmostEqual(usual, 5.0 * (1 - math.exp(-1)), delta=0.05)   # ~63% of the way after one tau
-        r = self.batch({"a": 1.0, "b": 5.0}, 25 * H)
+        r = self.batch({"a": 1.0, "b": 5.0}, 25 * TAU // 24)
         self.assertGreater(r["rise"]["b"], 1.0)
         self.assertLess(r["rise"]["b"], 2.0)
 
     def test_absent_word_decays_and_rises_again_on_return(self):
         self.batch({"a": 4.0, "b": 1.0}, 0)            # baseline: a usual 4
-        self.batch({"b": 1.0}, 24 * H)                 # a drops out of the cloud for a day
-        r = self.batch({"a": 4.0, "b": 1.0}, 48 * H)   # ...and comes back
-        decayed = 4.0 * math.exp(-2)                   # two days out of the cloud
+        self.batch({"b": 1.0}, TAU)                    # a drops out of the cloud for one window
+        r = self.batch({"a": 4.0, "b": 1.0}, 2 * TAU)  # ...and comes back
+        decayed = 4.0 * math.exp(-2)                   # two windows out of the cloud
         self.assertAlmostEqual(r["rise"]["a"], (4.0 + 1) / (decayed + 1), places=2)
 
     def test_quiet_server_is_not_absence(self):

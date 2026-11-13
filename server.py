@@ -21,7 +21,8 @@ from sources import SOURCES, NotConfigured
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
-USUAL_TAU = 24 * 3600     # seconds; the usual level follows a word's score over about a day
+USUAL_TAU = 3 * 3600      # seconds; the usual level follows a word's score over about 3 hours, so a story that
+                          # breaks this morning rises within minutes instead of having to beat a whole day's average
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
 _seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual]
 _rules = None             # the cloud.RULES_VERSION the usual levels were learned under
@@ -109,8 +110,8 @@ _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the s
 
 
 def rules_version():
-    """The scoring rules the usual levels are learned under: the relatedness test changes them too."""
-    return f"{cloud.RULES_VERSION}+{embed.NAME}" if _embedder else cloud.RULES_VERSION
+    """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
+    return f"{cloud.RULES_VERSION}+usual{USUAL_TAU // 60}m" + (f"+{embed.NAME}" if _embedder else "")
 
 
 def fetch(fn):
@@ -136,13 +137,13 @@ def score(items, now, save=True):
     return stories, out
 
 
-REPLAY_DAYS = 3      # usual levels follow about a day, so three days of log rebuild them
+REPLAY_SPAN = 8 * USUAL_TAU   # by then a usual level has forgotten all but e^-8 of what came before
 REPLAY_STEP = 300    # one batch per 5 minutes of log, not per minute: much the same levels, a fifth of the work
 
 
 def replay(now=None):
     """If the scoring rules changed since seen.json was written (a deploy with new rules), relearn every usual level
-    by running the last few days of the raw log through the current rules, so rises don't all restart from zero.
+    by running the last REPLAY_SPAN of the raw log through the current rules, so rises don't all restart from zero.
     Returns how many batches it replayed: 0 when the rules are unchanged or there is no log yet."""
     now = time.time() if now is None else now
     with _seen_lock:
@@ -154,7 +155,7 @@ def replay(now=None):
     def batch(t):
         score({sid: items for sid, (ft, items) in feeds.items() if t - ft <= STALE_AFTER}, t, save=False)
 
-    for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_DAYS * 86400):
+    for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_SPAN):
         if at is None:
             at = t
         elif t - at >= REPLAY_STEP and t != last:   # a new poll past the step: score the state up to the last one

@@ -98,7 +98,8 @@ class Poller(unittest.TestCase):
 
     def test_rules_stay_plain_without_the_test(self):
         server.poll_once(now=1000)
-        self.assertEqual(server._rules, server.cloud.RULES_VERSION)
+        self.assertEqual(server._rules, server.rules_version())
+        self.assertNotIn(server.embed.NAME, server._rules)
         self.assertTrue(all("event" not in s for s in server._snapshot["stories"]))
 
     def test_stories_carry_their_event(self):
@@ -137,7 +138,7 @@ class Replay(unittest.TestCase):
 
     def test_new_rules_relearn_from_the_log_so_a_rise_still_shows(self):
         self.log_history()
-        self.assertGreater(server.replay(now=self.NOW), 500)
+        self.assertGreater(server.replay(now=self.NOW), server.REPLAY_SPAN // server.REPLAY_STEP - 2)
         self.assertGreater(self.rise_now(), 1.2)
 
     def test_without_a_log_new_rules_restart_levels_as_before(self):
