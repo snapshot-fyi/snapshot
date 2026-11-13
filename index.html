@@ -91,6 +91,7 @@
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
+  #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: hsl(14 90% 38%); }   /* the deep orange new words turn on hover */
   #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
 </style>
 </head>
@@ -182,11 +183,13 @@ function showPop(t, el) {
   el.setAttribute('aria-expanded', 'true');
   setFocus(t);
   pop.replaceChildren();
-  const n = t.items.length, shown = t.items.slice(0, 5);
+  // headlines that arrived within the last hour (the ones behind a surge) first, each group strongest first
+  const items = [...t.items].sort((x, y) => (y.it.new === true) - (x.it.new === true));
+  const n = items.length, fresh = items.filter(x => x.it.new).length, shown = items.slice(0, 5);
   const head = document.createElement('div'); head.className = 'ph';
   const b = document.createElement('b'); b.textContent = t.label;
   const count = document.createElement('span');
-  count.textContent = `${n} mention${n > 1 ? 's' : ''} · ${t.sources.size} source${t.sources.size > 1 ? 's' : ''}`;
+  count.textContent = `${n} mention${n > 1 ? 's' : ''}${fresh ? ` · ${fresh} new` : ''} · ${t.sources.size} source${t.sources.size > 1 ? 's' : ''}`;
   head.append(b, count);
   const ul = document.createElement('ul');
   for (const { it, id } of shown) {
@@ -196,6 +199,7 @@ function showPop(t, el) {
     const title = document.createElement('span'); title.textContent = it.title;
     const sm = document.createElement('small');
     const src = document.createElement('b'); src.textContent = SRC_NAME[id];
+    if (it.new) { const tag = document.createElement('i'); tag.textContent = 'New'; sm.append(tag, ' · '); }
     sm.append(src, it.meta ? ' · ' + it.meta : '');
     a.append(title, sm); li.appendChild(a); ul.appendChild(li);
   }
