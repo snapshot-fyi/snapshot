@@ -180,8 +180,11 @@ def seed_stories(now=None):
 # ---- dropped headlines: Google News and Google Trends swap out most of their top headlines within half an hour, and a
 # breaking story's words used to vanish at full size the minute two of its headlines rotated out (about 100 words an
 # hour blinked out like that, half of them back within 30 minutes). A headline that leaves its feed now keeps counting,
-# at its last pull fading to nothing over LINGER, so a story fades out of the cloud instead.
+# at its last pull fading to nothing over LINGER, so a story fades out of the cloud instead. Dropped headlines can only
+# keep a word that is showing, not bring a new one in: on the morning's log that left 49 blink-outs an hour instead of
+# 128 and 139 words instead of 102, where letting them bring words in too left 71 and 173.
 LINGER = 3600
+SHOWING = 600   # a word sent in the last 10 minutes is still showing: replays score every 5, and a restart takes a minute
 
 
 class Lingering:
@@ -244,9 +247,18 @@ def events(items):
     return {k: ids[t] for k, t in texts.items()}
 
 
+def _showing(key, now):
+    """Was this word sent in the last SHOWING seconds? From the word memory, so it holds across a restart."""
+    with _seen_lock:
+        _load_seen()
+        v = _seen.get(key)
+    return bool(v) and len(v) > 1 and v[1] >= (now - SHOWING) * 1000
+
+
 def score(live, now, save=True, lingering=None):
     """Score the cloud from {source id: items}, plus the headlines each source dropped in the last hour (from
-    lingering, by default the poller's), and remember its words. Returns (stories, words) for /api/cloud; with the
+    lingering, by default the poller's), which can keep a word that is showing but not bring in a new one, and
+    remember its words. Returns (stories, words) for /api/cloud; with the
     embedder, words count only within the events they repeat in, and each story carries its event so the page can
     place its words together."""
     items, pull = (lingering or _lingering).feeds(live, now)
@@ -254,6 +266,9 @@ def score(live, now, save=True, lingering=None):
     event = (lambda it: ev[id(it)]) if ev else None
     words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
                         pull=lambda it: pull[id(it)])
+    live_ids = {id(it) for its in live.values() for it in its}
+    words = [w for w in words if _showing(w["key"], now) or
+             len({(sid, it.get("story", id(it))) for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
     stories, out = cloud.payload(words, event)
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),

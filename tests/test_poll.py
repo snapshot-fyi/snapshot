@@ -179,9 +179,26 @@ class Poller(unittest.TestCase):
         self.titles = ["Ash cloud grows", "Budget passes"]          # "Ash closes airports" rotates out
         ash = self.word(server.poll_once(now=1060), "ash")
         self.assertEqual(ash, {"Ash cloud grows": 1.0, "Ash closes airports": 0.935})   # its last pull, in full at first
-        ash = self.word(server.poll_once(now=1060 + server.LINGER // 2), "ash")
+        for t in range(1120, 1060 + server.LINGER // 2 + 1, 60):   # a poll a minute, as the server runs
+            ash = self.word(server.poll_once(now=t), "ash")
         self.assertAlmostEqual(ash["Ash closes airports"], 0.935 / 2, places=2)          # half way through the hour
-        self.assertIsNone(self.word(server.poll_once(now=1060 + server.LINGER), "ash"))  # gone after an hour
+        for t in range(t + 60, 1060 + server.LINGER + 1, 60):
+            ash = self.word(server.poll_once(now=t), "ash")
+        self.assertIsNone(ash)                                                            # gone after an hour
+
+    def test_a_dropped_headline_can_keep_a_word_but_not_start_one(self):
+        self.titles = ["Ash cloud grows", "Budget passes"]          # one ash story: no word
+        server.poll_once(now=1000)
+        self.titles = ["Ash closes airports", "Budget passes"]      # another, but the first has left
+        self.assertIsNone(self.word(server.poll_once(now=1060), "ash"))
+
+    def test_a_word_kept_by_a_dropped_headline_survives_a_restart(self):
+        self.titles = ["Ash cloud grows", "Ash closes airports"]
+        server.poll_once(now=1000)
+        self.titles = ["Ash cloud grows", "Budget passes"]
+        server.poll_once(now=1060)
+        server._seen = None                                        # a restart: the word memory is read back from disk
+        self.assertIsNotNone(self.word(server.poll_once(now=1180), "ash"))
 
     def test_a_headline_back_in_its_feed_counts_as_live_again(self):
         self.titles = ["Ash cloud grows", "Ash closes airports"]
@@ -293,6 +310,8 @@ class Replay(unittest.TestCase):
         log = server.rawlog.append
         log(server.RAW_DIR, self.NOW - 600, "a", items("Ash cloud grows", "Ash closes airports"))
         log(server.RAW_DIR, self.NOW - 300, "a", items("Ash cloud grows", "Budget passes"))   # it rotates out
+        with open(server.SEEN_FILE, "w") as f:   # and "ash" was showing when the server stopped
+            json.dump({"rules": server.rules_version(), "words": {"ash": [0, (self.NOW - 300) * 1000, 1.9, 1.9, 1.9]}}, f)
         server.seed_stories(now=self.NOW)
         server.SOURCES = [("a", "A", lambda: items("Ash cloud grows", "Budget passes"))]
         ash = next(w for w in server.poll_once(now=self.NOW)["words"] if w["key"] == "ash")
