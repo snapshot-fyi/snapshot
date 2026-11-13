@@ -256,6 +256,17 @@ class Poller(unittest.TestCase):
         self.assertTrue(all("desc" not in s for s in snap["stories"]))   # the page is not sent descriptions
 
 
+class Window(unittest.TestCase):
+    def test_a_slow_sources_headlines_stay_live_between_its_polls(self):
+        w = server.Window()
+        w.add("gh", items("volcano-sim — Volcano simulator"), 1000)
+        w.add("a", items("Volcano erupts"), 1000)
+        feeds, pull, live = w.headlines(1000 + server.EVERY["gh"])     # GitHub's next poll is only now due
+        self.assertEqual(list(live), ["gh"])                           # "a" has missed polls: its headline fades
+        self.assertEqual(pull[id(feeds["gh"][0])], 1.0)
+        self.assertAlmostEqual(pull[id(feeds["a"][0])], 1 - server.EVERY["gh"] / server.WINDOW)
+
+
 class Replay(unittest.TestCase):
     """After a deploy with new rules, usual levels are relearned from the raw log instead of restarting at today."""
     NOW = 1794528000
