@@ -94,6 +94,10 @@
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
   #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: var(--accent-deep); }
+  /* a story's marker, in the cloud's terms: length = how near the top of its feed it is, gray = still climbing this
+     hour (dark) or plateaued (light), vermilion = among the fastest climbers of the last ~15 minutes */
+  #pop .bar { display: inline-block; width: calc(4px + 24px * var(--pull)); height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: 2px;
+    background: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), hsl(0 0% calc(82% - 42% * var(--recent)))); }
   #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
 </style>
 </head>
@@ -109,7 +113,8 @@
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
     <ul id="sources" aria-label="Sources"></ul>
     <p>Words found in 2+ related stories. Bigger = a bigger topic today (above its last ~6 hours); darker = still growing
-      this hour, lighter = gone quiet; orange = the biggest movers of the last ~15 minutes.</p>
+      this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the bar
+      under each one says the same about that story: how near the top of its feed it is, and whether it is climbing.</p>
     <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
       see related words, tap one again for its stories.</span></p>
   </div>
@@ -201,6 +206,11 @@ function showPop(t, el) {
     const title = document.createElement('span'); title.textContent = it.title;
     const sm = document.createElement('small');
     const src = document.createElement('b'); src.textContent = SRC_NAME[id];
+    if (it.pull != null) {
+      const bar = document.createElement('span'); bar.className = 'bar';
+      bar.style.setProperty('--pull', it.pull); bar.style.setProperty('--recent', it.recent ?? 0); bar.style.setProperty('--fresh', it.fresh ?? 0);
+      sm.append(bar);
+    }
     if (it.new) { const tag = document.createElement('i'); tag.textContent = 'New'; sm.append(tag, ' · '); }
     sm.append(src, it.meta ? ' · ' + it.meta : '', it.ts ? ' · ' + ago(updated / 1000 - it.ts) : '');
     a.append(title, sm); li.appendChild(a); ul.appendChild(li);
