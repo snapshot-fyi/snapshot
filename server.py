@@ -129,6 +129,18 @@ def mark_stories(feeds, now):
         del _story_seen[u]
 
 
+def seed_stories(now=None):
+    """Rebuild the headline memory from the raw log's last two windows, so a restart doesn't forget what is new. Each
+    source's first logged fetch in that span is its baseline (old); anything it fetched later is dated then."""
+    now = time.time() if now is None else now
+    started = set()
+    for t, sid, items in rawlog.read(RAW_DIR, since=now - 2 * USUAL_TAU):
+        for it in items:
+            v = _story_seen.setdefault(it["url"], [t if sid in started else 0, t])
+            v[1] = max(v[1], t)
+        started.add(sid)
+
+
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
     return f"{cloud.RULES_VERSION}+usual{USUAL_TAU // 60}m" + (f"+{embed.NAME}" if _embedder else "")
@@ -229,6 +241,10 @@ def poll_once(now=None):
 
 
 def poll_forever():
+    try:
+        seed_stories()
+    except Exception as e:   # without it the first poll is the baseline, as on a fresh start
+        print(f"seeding headlines failed: {type(e).__name__}: {e}", flush=True)
     try:
         started = time.time()
         n = replay()

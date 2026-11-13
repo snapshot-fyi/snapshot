@@ -170,6 +170,15 @@ class Replay(unittest.TestCase):
             json.dump({"rules": server.rules_version(), "words": {"volcano": [0, self.NOW - 60_000, 2.0]}}, f)
         self.assertEqual(server.replay(now=self.NOW), 0)
 
+    def test_headlines_are_seeded_from_the_log_so_a_restart_keeps_what_is_new(self):
+        log = server.rawlog.append
+        log(server.RAW_DIR, self.NOW - 5400, "a", items("Volcano erupts"))                          # baseline fetch
+        log(server.RAW_DIR, self.NOW - 600, "a", items("Volcano erupts", "Volcano ash spreads"))     # ash arrives
+        server.seed_stories(now=self.NOW)
+        new = {s["title"]: s["new"] for s in server.poll_once(now=self.NOW)["stories"]}
+        self.assertFalse(new["Volcano erupts"])
+        self.assertTrue(new["Volcano ash spreads"])
+
     def test_replay_keeps_first_seen_times_and_saves(self):
         self.log_history()
         server.replay(now=self.NOW)
