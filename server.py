@@ -127,10 +127,29 @@ _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
 
 
-# ---- headline memory: when each headline (by URL) was first fetched, from any source, cloud or not, so headlines
-# whose source gives no publish time can still be dated and marked new.
-_story_seen = {}        # url -> [first_seen_s, last_seen_s]
+# ---- headline memory, from every source whether or not a headline reaches the cloud: when each one (by URL) was
+# first fetched, so headlines whose source gives no publish time can still be dated and marked new, and the same three
+# running averages a word has, of its pull (how near the top of its feed it is), so the card can show which of a
+# word's stories are climbing even when they aren't new.
+_story_seen = {}        # url -> [first_seen_s, last_seen_s, usual, quick, recent, growth, recent_share, pull]
 STORY_FORGET = 86400    # drop a headline a day after it was last fetched
+
+
+def _track_story(it, pull, t, base):
+    """One fetch of a headline at time t (s) with this pull. base: it was in its source's baseline fetch, so it counts
+    as old and steady rather than new and climbing."""
+    v = _story_seen.get(it["url"])
+    if v is None:
+        v = _story_seen[it["url"]] = [0 if base else t, t] + [pull if base else 0.0] * 3
+    while len(v) < 5:
+        v.append(pull)    # remembered from before pull levels: steady at today's pull
+    gap = max(0, t - v[1]) * 1000
+    usual, v[2] = _follow(v[2], pull, gap, False, USUAL_TAU)
+    quick, v[3] = _follow(v[3], pull, gap, False, QUICK_TAU)
+    hour, v[4] = _follow(v[4], pull, gap, False, RECENT_TAU)
+    growth = max(0.0, pull - quick)
+    share = min(1.0, max(0.0, (pull - hour) / (pull - usual))) if pull > usual else 0.0
+    v[1:] = [max(v[1], t)] + v[2:5] + [round(growth, 4), round(share, 3), round(pull, 3)]
 
 
 def mark_stories(feeds, now):
@@ -138,23 +157,21 @@ def mark_stories(feeds, now):
     headlines count as old, so a fresh start doesn't mark everything new."""
     baseline = not _story_seen
     for items in feeds.values():
-        for it in items:
-            v = _story_seen.setdefault(it["url"], [0 if baseline else now, now])
-            v[1] = now
+        for it, pull in zip(items, cloud.pulls(items)):
+            _track_story(it, pull, now, baseline)
     for u in [u for u, v in _story_seen.items() if now - v[1] > STORY_FORGET]:
         del _story_seen[u]
 
 
 def seed_stories(now=None):
-    """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new or when a
-    headline without a publish time arrived. Each source's first logged fetch in that span is its baseline (age
-    unknown); anything it fetched later is dated then."""
+    """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new, when a
+    headline without a publish time arrived, or how each one's pull has been moving. Each source's first logged fetch
+    in that span is its baseline (old and steady); anything it fetched later is dated and tracked from then."""
     now = time.time() if now is None else now
     started = set()
     for t, sid, items in rawlog.read(RAW_DIR, since=now - STORY_FORGET):
-        for it in items:
-            v = _story_seen.setdefault(it["url"], [t if sid in started else 0, t])
-            v[1] = max(v[1], t)
+        for it, pull in zip(items, cloud.pulls(items)):
+            _track_story(it, pull, t, sid not in started)
         started.add(sid)
 
 
@@ -255,6 +272,14 @@ def poll_once(now=None):
         # new: published (or first fetched) within the last hour, not just new to a feed: a 16-hour-old
         # article that only now reached Google News's top stories isn't news you haven't seen
         s["new"] = bool(s["ts"]) and now - s["ts"] < RECENT_TAU
+    # each story's marker, in the cloud's own terms: pull (how near the top of its feed), recent (still climbing this
+    # hour) and fresh (its pull's growth in the last ~15 minutes against the fastest climber's among these, squared)
+    mem = [_story_seen.get(s["url"]) for s in stories]
+    top = max((v[5] for v in mem if v and len(v) > 7), default=0) or 1
+    for s, v in zip(stories, mem):
+        ok = v and len(v) > 7
+        s["pull"], s["recent"] = (v[7], v[6]) if ok else (None, 0.0)
+        s["fresh"] = round((v[5] / top) ** 2, 3) if ok else 0.0
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:

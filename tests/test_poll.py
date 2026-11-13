@@ -34,12 +34,15 @@ class Poller(unittest.TestCase):
         self.fail_a = False
         self.extra = False
         self.extra_ts = {}
+        self.climb = False
 
         def a():
             self.calls["a"] += 1
             if self.fail_a:
                 raise HTTPError("u", 500, "boom", {}, None)
             out = items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
+            if self.climb:
+                out[1]["value"] = 20
             for it in out:
                 if it["title"] in self.extra_ts:
                     it["ts"] = self.extra_ts[it["title"]]
@@ -119,6 +122,19 @@ class Poller(unittest.TestCase):
         ts = {s["title"]: s["ts"] for s in server.poll_once(now=1060)["stories"]}
         self.assertEqual(ts["Volcano lava reaches the sea"], 1060)
         self.assertIsNone(ts["Volcano erupts"])   # in the baseline poll: when it arrived is unknown
+
+    def test_stories_carry_pull_and_a_climber_glows(self):
+        server.poll_once(now=1000)                         # baseline: "Volcano erupts" tops the feed
+        snap = server.poll_once(now=1060)
+        st = {s["title"]: s for s in snap["stories"]}
+        self.assertEqual(st["Volcano erupts"]["pull"], 1.0)
+        self.assertTrue(all(s["fresh"] == 0 for s in snap["stories"]))   # nothing moved
+        self.climb = True                                 # ash overtakes erupts
+        snap = server.poll_once(now=1120)
+        st = {s["title"]: s for s in snap["stories"]}
+        self.assertEqual(st["Volcano ash spreads"]["fresh"], 1.0)        # the fastest climber is fully lit
+        self.assertEqual(st["Volcano erupts"]["fresh"], 0.0)             # it fell
+        self.assertGreater(st["Volcano ash spreads"]["recent"], 0.9)     # all its gain is this hour's
 
     def test_every_good_fetch_goes_to_the_raw_log_unscored(self):
         server.poll_once(now=1000)
@@ -218,6 +234,9 @@ class Replay(unittest.TestCase):
         new = {s["title"]: s["new"] for s in server.poll_once(now=self.NOW)["stories"]}
         self.assertFalse(new["Volcano erupts"])
         self.assertTrue(new["Volcano ash spreads"])
+        # and their pull levels are learned from the log too: ash, which arrived 10 minutes ago, is still climbing
+        self.assertEqual(len(server._story_seen["https://example.com/Volcano-ash-spreads"]), 8)
+        self.assertGreater(server._story_seen["https://example.com/Volcano-ash-spreads"][6], 0.5)
 
     def test_replay_keeps_first_seen_times_and_saves(self):
         self.log_history()
