@@ -12,15 +12,18 @@ def items(*titles):
 
 
 class Fake:
-    """Stands in for embed.Embedder: every pair of headlines is related, or none is; each headline is its own event."""
+    """Stands in for embed.Embedder: every pair of headlines is related, or none is; each headline is its own event.
+    It remembers the headlines it was asked about (asked) and the texts it was given to group (given)."""
     def __init__(self, related):
-        self.answer = related
+        self.answer, self.asked, self.given = related, set(), []
 
     def related(self, a, b):
+        self.asked.update((a, b))
         return self.answer
 
-    def events(self, titles):
-        return {t: i for i, t in enumerate(dict.fromkeys(titles))}
+    def events(self, texts):
+        self.given = list(dict.fromkeys(texts))
+        return {t: i for i, t in enumerate(self.given)}
 
 
 class Poller(unittest.TestCase):
@@ -34,6 +37,7 @@ class Poller(unittest.TestCase):
         self.fail_a = False
         self.extra = False
         self.extra_ts = {}
+        self.desc = {}
         self.climb = False
 
         def a():
@@ -46,6 +50,8 @@ class Poller(unittest.TestCase):
             for it in out:
                 if it["title"] in self.extra_ts:
                     it["ts"] = self.extra_ts[it["title"]]
+                if it["title"] in self.desc:
+                    it["desc"] = self.desc[it["title"]]
             return out
 
         def gh():
@@ -180,6 +186,17 @@ class Poller(unittest.TestCase):
         server._embedder = Fake(related=True)
         snap = server.poll_once(now=1000)
         self.assertEqual([s["event"] for s in snap["stories"]], list(range(len(snap["stories"]))))
+
+    def test_events_are_grouped_on_each_headline_with_its_description(self):
+        fake = server._embedder = Fake(related=True)
+        self.desc = {"Volcano erupts": "Lava reached the coast overnight."}
+        snap = server.poll_once(now=1000)
+        self.assertEqual(sorted(fake.given), ["Volcano ash spreads", "Volcano erupts. Lava reached the coast overnight.",
+                                              "volcano-sim — Volcano simulator"])
+        self.assertEqual(sorted(s["event"] for s in snap["stories"]), [0, 1, 2])
+        self.assertIn("Volcano erupts", fake.asked)                      # the word gate still reads bare headlines
+        self.assertFalse(any("Lava" in t for t in fake.asked))
+        self.assertTrue(all("desc" not in s for s in snap["stories"]))   # and the page is not sent descriptions
 
 
 class Replay(unittest.TestCase):

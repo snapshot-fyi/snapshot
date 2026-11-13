@@ -280,10 +280,13 @@ def poll_once(now=None):
         ok = v and len(v) > 7
         s["pull"], s["recent"] = (v[7], v[6]) if ok else (None, 0.0)
         s["fresh"] = round((v[5] / top) ** 2, 3) if ok else 0.0
-    if _embedder:   # which headlines tell one story, so the page can place their words together
-        events = _embedder.events(s["title"] for s in stories)
-        for s in stories:
-            s["event"] = events[s["title"]]
+    if _embedder:   # which headlines tell one story, so the page can place their words together: grouped on each
+        # headline plus what its source says about the story, which the cloud itself never shows or scores
+        desc = {it["url"]: it.get("desc") for items in live.values() for it in items}
+        texts = [embed.text(s["title"], desc.get(s["url"])) for s in stories]
+        events = _embedder.events(texts)
+        for s, t in zip(stories, texts):
+            s["event"] = events[t]
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}
