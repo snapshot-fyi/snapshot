@@ -104,6 +104,59 @@ class Related(unittest.TestCase):
         self.assertIn("six", {t["key"] for t in cloud.build(feeds)})
 
 
+class Events(unittest.TestCase):
+    """Given each item's event, a word counts only the stories of events it repeats in."""
+    # a stand-in for embeddings: an item's event is the tag after the "|" in its url
+    @staticmethod
+    def event(it):
+        return it["url"].rsplit("|", 1)[-1]
+
+    @staticmethod
+    def item(title, ev, value=None):
+        it = item(title, value)
+        it["url"] += "|" + ev
+        return it
+
+    def build(self, feeds):
+        return {t["key"]: t for t in cloud.build(feeds, event=self.event)}
+
+    def test_a_word_once_in_each_of_several_events_is_dropped(self):
+        w = self.build([("gnews", [self.item("Trump approval hits low", "poll"), self.item("Trump names chief of staff", "staff")]),
+                        ("masto", [self.item("Trump urged Huang to stay", "huang")])])
+        self.assertNotIn("trump", w)
+
+    def test_a_word_twice_in_one_event_is_kept(self):
+        w = self.build([("hn", [self.item("Jensen Huang resigns", "huang")]), ("bsky", [self.item("Huang resigns from Nvidia", "huang")])])
+        self.assertIn("huang", w)
+        self.assertIn("resigns", w)
+
+    def test_only_the_events_a_word_repeats_in_count_toward_it(self):
+        w = self.build([("hn", [self.item("Jensen Huang resigns", "huang", 10), self.item("Huang petition grows", "huang", 10),
+                                self.item("Trump urged Huang to stay", "trump", 10)]),
+                        ("wiki", [self.item("Huang family", "other", 10)])])["huang"]
+        self.assertEqual(len(w["stories"]), 2)
+        self.assertEqual(w["sources"], ["hn"])                    # wiki's lone Huang is another event: no spread boost
+        self.assertAlmostEqual(w["score"], 2.0, places=6)         # two top stories at pull 1, one source
+        self.assertEqual(sorted(it["title"] for it, _, _ in w["items"]), ["Huang petition grows", "Jensen Huang resigns"])
+
+    def test_a_word_sums_every_event_it_repeats_in(self):
+        w = self.build([("hn", [self.item("Microsoft outage spreads", "outage", 1), self.item("Microsoft outage day two", "outage", 1),
+                                self.item("Microsoft buyouts planned", "jobs", 1), self.item("Microsoft cuts 60,000 jobs", "jobs", 1)])])
+        self.assertEqual(len(w["microsoft"]["stories"]), 4)
+        self.assertIn("outage", w)
+
+    def test_items_sharing_a_story_still_count_once(self):
+        trend = [self.item("volcano", "v", 1000), self.item("Volcano erupts in Iceland", "v", 600)]
+        for it in trend:
+            it["story"] = "volcano"
+        self.assertNotIn("volcano", self.build([("gtrends", trend)]))
+
+    def test_events_replace_the_related_test(self):
+        never = lambda a, b: False
+        feeds = [("hn", [self.item("Jensen Huang resigns", "huang")]), ("bsky", [self.item("Huang resigns from Nvidia", "huang")])]
+        self.assertIn("huang", {t["key"] for t in cloud.build(feeds, never, self.event)})
+
+
 class Payload(unittest.TestCase):
     def test_stories_keep_their_publish_time(self):
         it = item("Volcano erupts Iceland", 2); it["ts"] = 1794585000

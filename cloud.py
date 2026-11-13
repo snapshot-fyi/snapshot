@@ -6,12 +6,17 @@ more separate stories make the cloud, boosted by how many sources carry them.
 
 Given a related(title_a, title_b) test (see embed.py), two stories only count if some pair of their headlines is about
 the same thing, so "Six" in a measles story and a film story no longer makes a repeat.
+
+Given each item's event instead (see embed.py's events()), a word only counts its stories within events where it
+turns up in two or more of them: "Huang" in a dozen headlines about his resignation is a big word, "Trump" once each in
+eight unrelated stories is none, and a word's card lists only the headlines from those events.
 """
 import re
 
 # Bump this whenever the scoring changes: scores then shift for every word, so the server restarts usual levels
-# instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source.
-RULES_VERSION = 2
+# instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source. 3: given events,
+# a word counts only the stories of events it repeats in.
+RULES_VERSION = 3
 
 STOP = set("""
 a an the and or but if of to in on at by for with from as into over under about after before up down out off
@@ -68,38 +73,45 @@ def pulls(items):
             for idx, it in enumerate(items)]
 
 
-def build(feeds, related=None):
-    """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool. Returns ranked words,
-    biggest first: {key, label, score, sources: [ids], stories: {story: pull}, titles: {story: [titles]},
-    items: [(item, source_id, pull)]}, items strongest first."""
-    terms = {}
+def build(feeds, related=None, event=None):
+    """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool; event: optional
+    item -> its event id, which replaces related. Returns ranked words, biggest first: {key, label, score,
+    sources: [ids], stories: {story: pull}, titles: {story: [titles]}, items: [(item, source_id, pull)]}, items
+    strongest first."""
+    terms = {}   # key -> {key, label, hits: [(item, source id, pull, story, event)]}
     for sid, items in feeds:
         for idx, (it, w) in enumerate(zip(items, pulls(items))):
-            story, seen = f"{sid}\n{it.get('story', idx)}", set()
+            story, ev, seen = f"{sid}\n{it.get('story', idx)}", event(it) if event else None, set()
             for raw in tokenize(it["title"]):
                 key = raw.lower()
                 if key in seen or not term_ok(raw, key):
                     continue
                 seen.add(key)
-                t = terms.get(key)
-                if t is None:
-                    t = terms[key] = {"key": key, "label": raw, "score": 0.0, "sources": [], "stories": {}, "titles": {},
-                                      "items": []}
+                t = terms.setdefault(key, {"key": key, "label": raw, "hits": []})
                 if raw[0].isupper() and not t["label"][0].isupper():
                     t["label"] = raw
-                had = t["stories"].get(story, 0)
-                if w > had:
-                    t["score"] += w - had
-                    t["stories"][story] = w
-                t["items"].append((it, sid, w))
-                t["titles"].setdefault(story, []).append(it["title"])
-                if sid not in t["sources"]:
-                    t["sources"].append(sid)
-    # keep only words that turn up in two or more separate (and, given a test, related) stories; boost by spread
-    words = [t for t in terms.values() if len(t["stories"]) >= 2 and (related is None or has_related_stories(t, related))]
-    for t in words:
-        t["score"] *= 1 + 0.5 * (len(t["sources"]) - 1)
-        t["items"].sort(key=lambda x: -x[2])
+                t["hits"].append((it, sid, w, story, ev))
+    words = []
+    for t in terms.values():
+        hits = t.pop("hits")
+        if event:   # only the events this word repeats in: two or more of its stories in one event
+            per = {}
+            for h in hits:
+                per.setdefault(h[4], set()).add(h[3])
+            hits = [h for h in hits if len(per[h[4]]) >= 2]
+        stories, titles, sources = {}, {}, []
+        for it, sid, w, story, _ in hits:
+            stories[story] = max(w, stories.get(story, 0))   # a story adds its pull once
+            titles.setdefault(story, []).append(it["title"])
+            if sid not in sources:
+                sources.append(sid)
+        t.update(stories=stories, titles=titles, sources=sources)
+        # keep only words that turn up in two or more separate (and, given a test, related) stories; boost by spread
+        if len(stories) < 2 or (related and not event and not has_related_stories(t, related)):
+            continue
+        t["score"] = sum(stories.values()) * (1 + 0.5 * (len(sources) - 1))
+        t["items"] = sorted(((it, sid, w) for it, sid, w, _, _ in hits), key=lambda x: -x[2])
+        words.append(t)
     words.sort(key=lambda t: -t["score"])
     return words[:MAX_WORDS]
 
