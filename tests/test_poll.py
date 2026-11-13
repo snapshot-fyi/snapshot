@@ -32,7 +32,7 @@ class Poller(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         server._story_seen.clear()
-        server._lingering = server.Lingering()
+        server._window = server.Window()
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
         self.extra = False
@@ -111,7 +111,9 @@ class Poller(unittest.TestCase):
             "age": {k: 0 for k in keys}, "rise": {}, "surge": {}, "recent": {},
             "growth": {"volcano": 2.0, "ash": 1.0}}
         try:
-            words = {w["key"]: w for w in server.score({"a": items("Volcano ash erupts", "Volcano ash spreads")}, 1000)[1]}
+            window = server.Window()
+            window.add("a", items("Volcano ash erupts", "Volcano ash spreads"), 1000)
+            words = {w["key"]: w for w in server.score(window, 1000)[1]}
         finally:
             server.mark_seen = real
         self.assertEqual(words["volcano"]["fresh"], 1.0)
@@ -159,13 +161,17 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1600)
         self.assertEqual(self.calls["gh"], 2)
 
-    def test_failing_source_keeps_last_items_until_stale(self):
+    def test_a_failing_sources_headlines_fade_out_over_the_window(self):
         server.poll_once(now=1000)
         self.fail_a = True
         snap = server.poll_once(now=1060)
         self.assertEqual(snap["sources"][0]["status"], "err")
         self.assertIn("volcano", {w["key"] for w in snap["words"]})   # still from a's last good items
-        snap = server.poll_once(now=1000 + server.STALE_AFTER + 61)
+        for t in range(1120, 1000 + server.WINDOW // 2 + 1, 60):
+            snap = server.poll_once(now=t)
+        pulls = self.word(snap, "volcano")
+        self.assertAlmostEqual(pulls["Volcano erupts"], 0.5, places=1)   # fading, half way through the hour
+        snap = server.poll_once(now=1000 + server.WINDOW)
         self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
 
     def word(self, snap, key):
@@ -178,13 +184,14 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1000)
         self.titles = ["Ash cloud grows", "Budget passes"]          # "Ash closes airports" rotates out
         ash = self.word(server.poll_once(now=1060), "ash")
-        self.assertEqual(ash, {"Ash cloud grows": 1.0, "Ash closes airports": 0.935})   # its last pull, in full at first
-        for t in range(1120, 1060 + server.LINGER // 2 + 1, 60):   # a poll a minute, as the server runs
+        self.assertEqual(ash["Ash cloud grows"], 1.0)
+        self.assertAlmostEqual(ash["Ash closes airports"], 0.935, places=1)      # its last pull, nearly in full at first
+        for t in range(1120, 1000 + server.WINDOW // 2 + 1, 60):   # a poll a minute, as the server runs
             ash = self.word(server.poll_once(now=t), "ash")
-        self.assertAlmostEqual(ash["Ash closes airports"], 0.935 / 2, places=2)          # half way through the hour
-        for t in range(t + 60, 1060 + server.LINGER + 1, 60):
+        self.assertAlmostEqual(ash["Ash closes airports"], 0.935 / 2, places=2)  # half way through the hour after last seen
+        for t in range(t + 60, 1000 + server.WINDOW + 1, 60):
             ash = self.word(server.poll_once(now=t), "ash")
-        self.assertIsNone(ash)                                                            # gone after an hour
+        self.assertIsNone(ash)                                                    # gone an hour after it was last seen
 
     def test_a_dropped_headline_can_keep_a_word_but_not_start_one(self):
         self.titles = ["Ash cloud grows", "Budget passes"]          # one ash story: no word
@@ -206,7 +213,7 @@ class Poller(unittest.TestCase):
         self.titles = ["Ash cloud grows", "Budget passes"]
         server.poll_once(now=1060)
         self.titles = ["Ash closes airports", "Ash cloud grows"]    # back, and now on top
-        ash = self.word(server.poll_once(now=1120 + server.LINGER), "ash")
+        ash = self.word(server.poll_once(now=1120 + server.WINDOW), "ash")
         self.assertEqual(ash, {"Ash closes airports": 1.0, "Ash cloud grows": 0.935})   # once each, at their live pulls
 
     def test_events_gate_words_and_version_the_rules(self):
@@ -259,7 +266,7 @@ class Replay(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
         server._story_seen.clear()
-        server._lingering = server.Lingering()
+        server._window = server.Window()
         server.rawlog._hour.clear()
         self._sources = server.SOURCES
         # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it

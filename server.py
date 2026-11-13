@@ -121,8 +121,7 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
 # It runs whether or not anyone has the page open, so usual levels have no gaps.
 POLL_EVERY = 60
 EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week change slowly
-STALE_AFTER = 1800      # keep a failing source's last items this long, then drop them
-_feeds = {}             # source id -> {"items", "status": ok|setup|err, "why", "ok_at", "tried_at"}
+_feeds = {}             # source id -> {"status": ok|setup|err, "why", "tried_at"}
 _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
 
@@ -165,64 +164,68 @@ def mark_stories(feeds, now):
 
 def seed_stories(now=None):
     """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new, when a
-    headline without a publish time arrived, how each one's pull has been moving, or which ones its feed dropped in the
-    last hour. Each source's first logged fetch in that span is its baseline (old and steady); anything it fetched
-    later is dated and tracked from then."""
+    headline without a publish time arrived, or how each one's pull has been moving, and refill the window from it.
+    Each source's first logged fetch in that span is its baseline (old and steady); anything it fetched later is
+    dated and tracked from then."""
     now = time.time() if now is None else now
     started = set()
     for t, sid, items in rawlog.read(RAW_DIR, since=now - STORY_FORGET):
         for it, pull in zip(items, cloud.pulls(items)):
             _track_story(it, pull, t, sid not in started)
-        _lingering.fetched(sid, items, t)
+        _window.add(sid, items, t)
         started.add(sid)
 
 
-# ---- dropped headlines: Google News and Google Trends swap out most of their top headlines within half an hour, and a
-# breaking story's words used to vanish at full size the minute two of its headlines rotated out (about 100 words an
-# hour blinked out like that, half of them back within 30 minutes). A headline that leaves its feed now keeps counting,
-# at its last pull fading to nothing over LINGER, so a story fades out of the cloud instead. Dropped headlines can only
-# keep a word that is showing, not bring a new one in: on the morning's log that left 49 blink-outs an hour instead of
-# 128 and 139 words instead of 102, where letting them bring words in too left 71 and 173.
-LINGER = 3600
+# ---- the window: the cloud is scored from the last hour of our own fetches, not just this minute's. Google News and
+# Google Trends swap out most of their top headlines within half an hour, so a breaking story's words used to vanish at
+# full size the minute two of its headlines rotated out (about 100 words an hour blinked out like that, half of them
+# back within 30 minutes). In the window a headline counts in full while its source still carries it, then fades to
+# nothing over the hour after we last saw it; so do a failing source's. Only live headlines can bring a word in; fading
+# ones can keep a word that is showing. On the morning's log that left about 50 blink-outs an hour instead of 128, and
+# about 138 words instead of 102 (letting fading headlines bring words in too left 71 and 173).
+WINDOW = 3600
 SHOWING = 600   # a word sent in the last 10 minutes is still showing: replays score every 5, and a restart takes a minute
 
 
-class Lingering:
-    """The headlines each source has dropped in the last LINGER seconds. Fed every successful fetch in order, by the
-    poller, or from the raw log by seed_stories() on a restart and by replay()."""
+class Window:
+    """Every headline fetched in the last WINDOW seconds, by source, as we last saw it. Fed every successful fetch in
+    order: by the poller, and from the raw log on a restart (seed_stories) or a replay, so all three score alike."""
 
     def __init__(self):
-        self.last, self.gone = {}, {}   # sid -> {url: (item, pull)} of its last fetch; sid -> {url: (item, pull, left_at)}
+        self.seen = {}     # sid -> {url: (item, pull, t)}: each headline at its last sighting
+        self.latest = {}   # sid -> (t, items) of its last fetch
 
-    def fetched(self, sid, items, t):
-        now = {it["url"]: (it, w) for it, w in zip(items, cloud.pulls(items))}
-        gone = self.gone.setdefault(sid, {})
-        for url, (it, w) in self.last.get(sid, {}).items():
-            if url not in now and url not in gone:
-                gone[url] = (it, w, t)
-        for url in [u for u, g in gone.items() if u in now or t - g[2] >= LINGER]:
-            del gone[url]
-        self.last[sid] = now
+    def add(self, sid, items, t):
+        heads = self.seen.setdefault(sid, {})
+        for it, w in zip(items, cloud.pulls(items)):
+            heads[it["url"]] = (it, w, t)
+        self.latest[sid] = (t, items)
 
-    def feeds(self, live, now):
-        """({source id: its live items, then the ones it dropped}, {id(item): pull}): a live headline's pull is where it
-        sits in its feed now, a dropped one's is its last pull, fading to nothing over LINGER."""
-        feeds, pull = {}, {}
-        for sid, items in live.items():
-            pull.update((id(it), w) for it, w in zip(items, cloud.pulls(items)))
-            dropped = [(it, w * (1 - (now - left) / LINGER)) for it, w, left in self.gone.get(sid, {}).values()
-                       if now - left < LINGER]
-            pull.update((id(it), w) for it, w in dropped)
-            feeds[sid] = list(items) + [it for it, _ in dropped]
-        return feeds, pull
+    def headlines(self, now):
+        """({source id: headlines}, {id(item): pull}, {source id: live headlines}). Live: its source's last fetch, if
+        that missed at most one poll, at its pulls there. The rest: each at its last pull, fading to nothing over the
+        WINDOW after we last saw it."""
+        feeds, pull, live = {}, {}, {}
+        for sid, heads in self.seen.items():
+            last, items = self.latest[sid]
+            on = now - last <= EVERY.get(sid, POLL_EVERY) + POLL_EVERY
+            if on:
+                live[sid] = items
+                pull.update((id(it), w) for it, w in zip(items, cloud.pulls(items)))
+            for url in [u for u, (_, _, t) in heads.items() if now - t >= WINDOW]:
+                del heads[url]
+            fading = [(it, w * (1 - (now - t) / WINDOW)) for it, w, t in heads.values() if not (on and t == last)]
+            pull.update((id(it), w) for it, w in fading)
+            feeds[sid] = (list(items) if on else []) + [it for it, _ in fading]
+        return feeds, pull, live
 
 
-_lingering = Lingering()
+_window = Window()
 
 
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
-    windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m+linger{LINGER // 60}m"
+    windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m+window{WINDOW // 60}m"
     return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}+events{embed.EVENT_SIMILARITY}" if _embedder else "")
 
 
@@ -255,13 +258,11 @@ def _showing(key, now):
     return bool(v) and len(v) > 1 and v[1] >= (now - SHOWING) * 1000
 
 
-def score(live, now, save=True, lingering=None):
-    """Score the cloud from {source id: items}, plus the headlines each source dropped in the last hour (from
-    lingering, by default the poller's), which can keep a word that is showing but not bring in a new one, and
-    remember its words. Returns (stories, words) for /api/cloud; with the
-    embedder, words count only within the events they repeat in, and each story carries its event so the page can
-    place its words together."""
-    items, pull = (lingering or _lingering).feeds(live, now)
+def score(window, now, save=True):
+    """Score the cloud from a Window's headlines and remember its words: live ones can bring a word in, fading ones
+    only keep a word that is showing. Returns (stories, words) for /api/cloud; with the embedder, words count only
+    within the events they repeat in, and each story carries its event so the page can place its words together."""
+    items, pull, live = window.headlines(now)
     ev = events(items)
     event = (lambda it: ev[id(it)]) if ev else None
     words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
@@ -298,21 +299,17 @@ def replay(now=None):
         _load_seen()
         if _rules == rules_version() and _seen:
             return 0
-    feeds, at, last, n, lingering = {}, None, None, 0, Lingering()   # its own: the poller's is seeded separately
-
-    def batch(t):
-        score({sid: items for sid, (ft, items) in feeds.items() if t - ft <= STALE_AFTER}, t, save=False, lingering=lingering)
-
+    window, at, last, n = Window(), None, None, 0   # its own: the poller's is refilled by seed_stories()
     for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_SPAN):
         if at is None:
             at = t
         elif t - at >= REPLAY_STEP and t != last:   # a new poll past the step: score the state up to the last one
-            batch(last)
+            score(window, last, save=False)
             n, at = n + 1, t
-        feeds[sid], last = (t, items), t
-        lingering.fetched(sid, items, t)
+        window.add(sid, items, t)
+        last = t
     if last is not None:
-        batch(last)
+        score(window, last, save=False)
         n += 1
         with _seen_lock:
             _save_seen()
@@ -327,20 +324,15 @@ def poll_once(now=None):
     with ThreadPoolExecutor(max(1, len(due))) as pool:
         results = list(pool.map(lambda d: fetch(d[1]), due))
     for (sid, _), (status, items, why) in zip(due, results):
-        f = _feeds.setdefault(sid, {"items": None, "ok_at": 0})
-        f.update(status=status, why=why, tried_at=now)
+        _feeds.setdefault(sid, {}).update(status=status, why=why, tried_at=now)
         if status == "ok":
-            f.update(items=items, ok_at=now)
-            _lingering.fetched(sid, items, now)
+            _window.add(sid, items, now)
             try:
                 rawlog.append(RAW_DIR, now, sid, items)
             except OSError as e:
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
-        elif now - f["ok_at"] > STALE_AFTER:
-            f["items"] = None
-    live = {sid: f["items"] for sid, f in _feeds.items() if f.get("items")}
-    mark_stories(live, now)
-    stories, out = score(live, now)
+    mark_stories(_window.headlines(now)[2], now)
+    stories, out = score(_window, now)
     for s in stories:
         first = _story_seen.get(s["url"], [0])[0]
         if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
