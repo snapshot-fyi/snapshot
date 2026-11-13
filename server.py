@@ -174,6 +174,10 @@ def seed_stories(now=None):
             _track_story(it, pull, t, sid not in started)
         _window.add(sid, items, t)
         started.add(sid)
+    with _seen_lock:   # and what the page last showed: the words sent in the word memory's latest batch
+        _load_seen()
+        latest = max((v[1] for v in _seen.values() if len(v) > 1), default=None)
+        _window.shown = {k for k, v in _seen.items() if len(v) > 1 and v[1] == latest}
 
 
 # ---- the window: the cloud is scored from the last hour of our own fetches, not just this minute's. Google News and
@@ -181,10 +185,9 @@ def seed_stories(now=None):
 # full size the minute two of its headlines rotated out (about 100 words an hour blinked out like that, half of them
 # back within 30 minutes). In the window a headline counts in full while its source still carries it, then fades to
 # nothing over the hour after we last saw it; so do a failing source's. Only live headlines can bring a word in; fading
-# ones can keep a word that is showing. On the morning's log that left about 50 blink-outs an hour instead of 128, and
+# ones can keep a word that was in the last cloud. On the morning's log that left about 50 blink-outs an hour instead of 128, and
 # about 138 words instead of 102 (letting fading headlines bring words in too left 71 and 173).
 WINDOW = 3600
-SHOWING = 600   # a word sent in the last 10 minutes is still showing: replays score every 5, and a restart takes a minute
 
 
 class Window:
@@ -194,6 +197,7 @@ class Window:
     def __init__(self):
         self.seen = {}     # sid -> {url: (item, pull, t)}: each headline at its last sighting
         self.latest = {}   # sid -> (t, items) of its last fetch
+        self.shown = set()  # the words of the last cloud scored from this window
 
     def add(self, sid, items, t):
         heads = self.seen.setdefault(sid, {})
@@ -250,17 +254,9 @@ def events(items):
     return {k: ids[t] for k, t in texts.items()}
 
 
-def _showing(key, now):
-    """Was this word sent in the last SHOWING seconds? From the word memory, so it holds across a restart."""
-    with _seen_lock:
-        _load_seen()
-        v = _seen.get(key)
-    return bool(v) and len(v) > 1 and v[1] >= (now - SHOWING) * 1000
-
-
 def score(window, now, save=True):
     """Score the cloud from a Window's headlines and remember its words: live ones can bring a word in, fading ones
-    only keep a word that is showing. Returns (stories, words) for /api/cloud; with the embedder, words count only
+    only keep a word that was in the window's last cloud. Returns (stories, words) for /api/cloud; with the embedder, words count only
     within the events they repeat in, and each story carries its event so the page can place its words together."""
     items, pull, live = window.headlines(now)
     ev = events(items)
@@ -268,8 +264,9 @@ def score(window, now, save=True):
     words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
                         pull=lambda it: pull[id(it)])
     live_ids = {id(it) for its in live.values() for it in its}
-    words = [w for w in words if _showing(w["key"], now) or
+    words = [w for w in words if w["key"] in window.shown or
              len({(sid, it.get("story", id(it))) for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
+    window.shown = {w["key"] for w in words}
     stories, out = cloud.payload(words, event)
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),

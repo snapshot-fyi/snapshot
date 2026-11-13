@@ -204,7 +204,9 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1000)
         self.titles = ["Ash cloud grows", "Budget passes"]
         server.poll_once(now=1060)
-        server._seen = None                                        # a restart: the word memory is read back from disk
+        server._seen, server._window = None, server.Window()      # a restart: memory is read back from disk and log
+        server._story_seen.clear()
+        server.seed_stories(now=1180)
         self.assertIsNotNone(self.word(server.poll_once(now=1180), "ash"))
 
     def test_a_headline_back_in_its_feed_counts_as_live_again(self):
