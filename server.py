@@ -91,12 +91,12 @@ EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week c
 STALE_AFTER = 1800      # keep a failing source's last items this long, then drop them
 _feeds = {}             # source id -> {"items", "status": ok|setup|err, "why", "ok_at", "tried_at"}
 _snapshot = None        # what /api/cloud serves
-_related = None         # embed.load()'s headline test, once loaded; None keeps the stdlib-only rules
+_embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
 
 
 def rules_version():
     """The scoring rules the usual levels are learned under: the relatedness test changes them too."""
-    return f"{cloud.RULES_VERSION}+{embed.NAME}" if _related else cloud.RULES_VERSION
+    return f"{cloud.RULES_VERSION}+{embed.NAME}" if _embedder else cloud.RULES_VERSION
 
 
 def fetch(fn):
@@ -125,7 +125,7 @@ def poll_once(now=None):
         elif now - f["ok_at"] > STALE_AFTER:
             f["items"] = None
     words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")],
-                        _related)
+                        _embedder and _embedder.related)
     stories, out = cloud.payload(words)
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
@@ -177,8 +177,8 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
-    _related, why = embed.load()
-    print(f"related stories: {embed.NAME}" if _related else f"related stories: off, {why}", flush=True)
+    _embedder, why = embed.load()
+    print(f"related stories: {embed.NAME}" if _embedder else f"related stories: off, {why}", flush=True)
     print(f"Snapshot on http://{host}:{port}", flush=True)
     threading.Thread(target=poll_forever, daemon=True).start()
     ThreadingHTTPServer((host, port), Handler).serve_forever()
