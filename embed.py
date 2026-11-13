@@ -13,7 +13,7 @@ import os, sys
 SOURCE = "minishlab/potion-retrieval-32M"
 DIMS = 256
 MIN_SIMILARITY = 0.25
-EVENT_SIMILARITY = 0.45   # headlines this alike on average tell one story: Huang's resignation across 5 feeds, not "AI"
+EVENT_SIMILARITY = 0.35   # headlines this alike on average tell one story: Huang's resignation across 5 feeds, not "AI"
 NAME = f"potion-retrieval-32M-int8-{DIMS}@{MIN_SIMILARITY}"   # part of the scoring rules version: change it, levels restart
 MODEL_DIR = os.environ.get("MODEL_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "model")
 CACHE_MAX = 5000   # headlines; the feeds hold a few hundred at a time
