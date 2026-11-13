@@ -94,10 +94,12 @@
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
   #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: var(--accent-deep); }
-  /* a story's dot, shaded like a word: dark gray while it is still climbing this hour, light once it plateaus,
-     vermilion for the fastest climbers of the last ~15 minutes. How strong it is shows in the card's order. */
+  /* a story's dot, shaded like a word: dark gray while it is still climbing this hour, light once it plateaus, and
+     plain vermilion for the stories climbing right now, the ones sorted first (a part-mix reads as brown at this size).
+     How strong a story is shows in the card's order. */
   #pop .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 0;
-    background: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), hsl(0 0% calc(82% - 42% * var(--recent)))); }
+    background: hsl(0 0% calc(82% - 42% * var(--recent))); }
+  #pop .dot.lit { background: var(--accent); }
   #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
 </style>
 </head>
@@ -190,8 +192,11 @@ function showPop(t, el) {
   el.setAttribute('aria-expanded', 'true');
   setFocus(t);
   pop.replaceChildren();
-  // headlines published within the last hour first, newest first; then the rest, strongest first
-  const items = [...t.items].sort((x, y) => (y.it.new === true) - (x.it.new === true) || (x.it.new ? (y.it.ts || 0) - (x.it.ts || 0) : 0));
+  // stories climbing right now (a visibly vermilion dot) first, fastest first; then ones published within the last hour,
+  // newest first; then the rest, strongest first
+  const LIT = 0.15, lit = x => (x.it.fresh || 0) >= LIT;
+  const items = [...t.items].sort((x, y) => lit(y) - lit(x) || (lit(x) ? y.it.fresh - x.it.fresh : 0)
+    || (y.it.new === true) - (x.it.new === true) || (x.it.new ? (y.it.ts || 0) - (x.it.ts || 0) : 0));
   const n = items.length, fresh = items.filter(x => x.it.new).length, shown = items.slice(0, 5);
   const head = document.createElement('div'); head.className = 'ph';
   const b = document.createElement('b'); b.textContent = t.label;
@@ -207,8 +212,8 @@ function showPop(t, el) {
     const sm = document.createElement('small');
     const src = document.createElement('b'); src.textContent = SRC_NAME[id];
     if (it.pull != null) {
-      const dot = document.createElement('span'); dot.className = 'dot';
-      dot.style.setProperty('--recent', it.recent ?? 0); dot.style.setProperty('--fresh', it.fresh ?? 0);
+      const dot = document.createElement('span'); dot.className = (it.fresh || 0) >= LIT ? 'dot lit' : 'dot';
+      dot.style.setProperty('--recent', it.recent ?? 0);
       sm.append(dot);
     }
     if (it.new) { const tag = document.createElement('i'); tag.textContent = 'New'; sm.append(tag, ' · '); }
