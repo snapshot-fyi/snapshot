@@ -37,10 +37,12 @@
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
   @keyframes breathe { to { opacity: .45; } }
-  /* --fresh (0-1, from the server each minute) is the share of a word's score that arrived in the last few minutes:
-     1 for a brand-new word, part-way for one that is spiking, fading to 0 as it holds steady. It mixes in the accent. */
+  /* two shades from the server each minute, both 0-1. --recent sets the gray: dark while a word is still climbing
+     (its growth came in the last hour), light once it has stopped. --fresh mixes orange over that: how much it grew in
+     the last ~15 minutes against the cloud's biggest mover. */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
-  .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
+  @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
+  .word { --c: hsl(0 0% calc(82% - 42% * var(--recent))); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.new { transition: none; }
@@ -102,8 +104,8 @@
     <h2>Snapshot</h2>
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
     <ul id="sources" aria-label="Sources"></ul>
-    <p>Words found in 2+ related stories. Bigger = spiking above its usual level for the last hour; orange = growing in
-      the last few minutes.</p>
+    <p>Words found in 2+ related stories. Bigger = a bigger topic today (above its last ~6 hours); darker = still growing
+      this hour, lighter = gone quiet; orange = the biggest movers of the last ~15 minutes.</p>
     <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
       see related words, tap one again for its stories.</span></p>
   </div>
@@ -235,9 +237,10 @@ function applySizes() {
   lastList.sort((a, b) => b.size - a.size || b.score - a.score);   // steady words, all at zero, keep their score order
 }
 
-// ---- the server knows how far each word is above its usual level (surge, sets its size) and how much of its score
-// arrived in the last few minutes (fresh, 0-1, tints it orange), the same for everyone who loads the page.
-const SURGE = new Map(), FRESH = new Map();
+// ---- the server knows how far each word is above its last ~6 hours (surge, sets its size), how much of that came in
+// the last hour (recent, 0-1, dark to light gray) and how much it grew in the last ~15 minutes against the biggest
+// mover (fresh, 0-1, orange), the same for everyone who loads the page.
+const SURGE = new Map(), FRESH = new Map(), RECENT = new Map();
 
 // ---- pack words into a tight cluster: biggest first, spiral out from the centre until a spot is free,
 // then scale the whole cluster to fill the space. Words are kept between draws so they glide, not jump.
@@ -317,7 +320,8 @@ function drawCloud() {
       WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
       el.style.animationDelay = (first ? i * 12 : 0) + 'ms';
     }
-    el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);   // growing words orange, new ones fully
+    el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);     // the biggest movers orange
+    el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
     const r = Math.pow(t.size / top, 0.8);
     el._t = t; el.textContent = t.label;
     el.style.fontSize = (narrow ? 13 + 46 * r : 10 + 70 * r).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
@@ -414,8 +418,8 @@ async function refresh() {
     key: w.key, label: w.label, score: w.score, sources: new Set(w.sources),
     items: w.items.map(([i, pull]) => ({ it: snap.stories[i], id: snap.stories[i].source, w: pull })),
   }));
-  SURGE.clear(); FRESH.clear();
-  for (const w of snap.words) { SURGE.set(w.key, w.surge); FRESH.set(w.key, w.fresh); }
+  SURGE.clear(); FRESH.clear(); RECENT.clear();
+  for (const w of snap.words) { SURGE.set(w.key, w.surge); FRESH.set(w.key, w.fresh); RECENT.set(w.key, w.recent); }
   summarize();
   applySizes();
   drawCloud();
