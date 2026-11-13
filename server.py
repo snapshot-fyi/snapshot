@@ -127,6 +127,10 @@ def poll_once(now=None):
     words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")],
                         _embedder and _embedder.related)
     stories, out = cloud.payload(words)
+    if _embedder:   # which headlines tell one story, so the page can place their words together
+        events = _embedder.events(s["title"] for s in stories)
+        for s in stories:
+            s["event"] = events[s["title"]]
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version())

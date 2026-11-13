@@ -90,6 +90,12 @@ class Poller(unittest.TestCase):
     def test_rules_stay_plain_without_the_test(self):
         server.poll_once(now=1000)
         self.assertEqual(server._rules, server.cloud.RULES_VERSION)
+        self.assertTrue(all("event" not in s for s in server._snapshot["stories"]))
+
+    def test_stories_carry_their_event(self):
+        server._embedder = Fake(related=True)
+        snap = server.poll_once(now=1000)
+        self.assertEqual([s["event"] for s in snap["stories"]], list(range(len(snap["stories"]))))
 
 
 if __name__ == "__main__":
