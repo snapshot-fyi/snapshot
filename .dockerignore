@@ -2,6 +2,7 @@
 !server.py
 !sources.py
 !cloud.py
+!rawlog.py
 !embed.py
 !requirements.txt
 !index.html

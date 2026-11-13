@@ -5,19 +5,21 @@ whether or not anyone has the page open. Stdlib only. The fetchers, and the
 credentials they read from the environment, live in sources.py; the scoring
 lives in cloud.py, and the optional headline relatedness test in embed.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
-     SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
+     SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume; RAW_DIR overrides the raw log's folder,
+     by default raw/ next to SEEN_FILE)
 """
 import json, math, os, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed
+import cloud, embed, rawlog
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
 # when each cloud word was first seen, and its usual level, a slow running average of its score.
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
+RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
 USUAL_TAU = 24 * 3600     # seconds; the usual level follows a word's score over about a day
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
@@ -122,6 +124,10 @@ def poll_once(now=None):
         f.update(status=status, why=why, tried_at=now)
         if status == "ok":
             f.update(items=items, ok_at=now)
+            try:
+                rawlog.append(RAW_DIR, now, sid, items)
+            except OSError as e:
+                print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
         elif now - f["ok_at"] > STALE_AFTER:
             f["items"] = None
     words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")],

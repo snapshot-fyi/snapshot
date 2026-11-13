@@ -27,6 +27,7 @@ class Poller(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
@@ -60,6 +61,14 @@ class Poller(unittest.TestCase):
         self.assertEqual(w["volcano"]["rise"], 1.0)   # first batch is the baseline
         self.assertIn("age", w["volcano"])
         self.assertTrue(all(0 <= ref[0] < len(snap["stories"]) for ref in w["volcano"]["items"]))
+
+    def test_every_good_fetch_goes_to_the_raw_log_unscored(self):
+        server.poll_once(now=1000)
+        self.fail_a = True
+        server.poll_once(now=1060)
+        log = list(server.rawlog.read(server.RAW_DIR))
+        self.assertEqual([(t, src) for t, src, _ in log], [(1000, "a"), (1000, "gh")])   # not a's failure, not the keyed one
+        self.assertEqual(log[0][2], items("Volcano erupts", "Volcano ash spreads"))
 
     def test_slow_sources_wait_their_turn(self):
         server.poll_once(now=1000)
