@@ -200,7 +200,7 @@ function showPop(t, el) {
     const sm = document.createElement('small');
     const src = document.createElement('b'); src.textContent = SRC_NAME[id];
     if (it.new) { const tag = document.createElement('i'); tag.textContent = 'New'; sm.append(tag, ' · '); }
-    sm.append(src, it.meta ? ' · ' + it.meta : '');
+    sm.append(src, it.meta ? ' · ' + it.meta : '', it.ts ? ' · ' + ago(updated / 1000 - it.ts) : '');
     a.append(title, sm); li.appendChild(a); ul.appendChild(li);
   }
   pop.append(head, ul);
@@ -208,6 +208,11 @@ function showPop(t, el) {
   pop.classList.toggle('pinned', pinned === el);
   pop.hidden = false;
   placePop(el);
+}
+// how long ago, from the server's clock (snapshot time minus publish time), so a wrong local clock can't skew it
+function ago(sec) {
+  const m = Math.max(0, sec / 60);
+  return m < 60 ? `${Math.round(m)}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 }
 function placePop(el) {
   const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
