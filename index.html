@@ -183,8 +183,8 @@ function showPop(t, el) {
   el.setAttribute('aria-expanded', 'true');
   setFocus(t);
   pop.replaceChildren();
-  // headlines that arrived within the last hour (the ones behind a surge) first, each group strongest first
-  const items = [...t.items].sort((x, y) => (y.it.new === true) - (x.it.new === true));
+  // headlines published within the last hour first, newest first; then the rest, strongest first
+  const items = [...t.items].sort((x, y) => (y.it.new === true) - (x.it.new === true) || (x.it.new ? (y.it.ts || 0) - (x.it.ts || 0) : 0));
   const n = items.length, fresh = items.filter(x => x.it.new).length, shown = items.slice(0, 5);
   const head = document.createElement('div'); head.className = 'ph';
   const b = document.createElement('b'); b.textContent = t.label;
