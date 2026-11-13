@@ -175,9 +175,49 @@ def seed_stories(now=None):
         started.add(sid)
 
 
+# ---- dropped headlines: Google News and Google Trends swap out most of their top headlines within half an hour, and a
+# breaking story's words used to vanish at full size the minute two of its headlines rotated out (about 100 words an
+# hour blinked out like that, half of them back within 30 minutes). A headline that leaves its feed now keeps counting,
+# at its last pull fading to nothing over LINGER, so a story fades out of the cloud instead.
+LINGER = 3600
+
+
+class Lingering:
+    """The headlines each source has dropped in the last LINGER seconds. Fed every successful fetch in order, by the
+    poller, or from the raw log by seed_stories() on a restart and by replay()."""
+
+    def __init__(self):
+        self.last, self.gone = {}, {}   # sid -> {url: (item, pull)} of its last fetch; sid -> {url: (item, pull, left_at)}
+
+    def fetched(self, sid, items, t):
+        now = {it["url"]: (it, w) for it, w in zip(items, cloud.pulls(items))}
+        gone = self.gone.setdefault(sid, {})
+        for url, (it, w) in self.last.get(sid, {}).items():
+            if url not in now and url not in gone:
+                gone[url] = (it, w, t)
+        for url in [u for u, g in gone.items() if u in now or t - g[2] >= LINGER]:
+            del gone[url]
+        self.last[sid] = now
+
+    def feeds(self, live, now):
+        """({source id: its live items, then the ones it dropped}, {id(item): pull}): a live headline's pull is where it
+        sits in its feed now, a dropped one's is its last pull, fading to nothing over LINGER."""
+        feeds, pull = {}, {}
+        for sid, items in live.items():
+            pull.update((id(it), w) for it, w in zip(items, cloud.pulls(items)))
+            dropped = [(it, w * (1 - (now - left) / LINGER)) for it, w, left in self.gone.get(sid, {}).values()
+                       if now - left < LINGER]
+            pull.update((id(it), w) for it, w in dropped)
+            feeds[sid] = list(items) + [it for it, _ in dropped]
+        return feeds, pull
+
+
+_lingering = Lingering()
+
+
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
-    windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m"
+    windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m+linger{LINGER // 60}m"
     return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}+events{embed.EVENT_SIMILARITY}" if _embedder else "")
 
 
@@ -202,13 +242,16 @@ def events(items):
     return {k: ids[t] for k, t in texts.items()}
 
 
-def score(items, now, save=True):
-    """Score the cloud from {source id: items} and remember its words. Returns (stories, words) for /api/cloud; with
-    the embedder, words count only within the events they repeat in, and each story carries its event so the page can
+def score(live, now, save=True, lingering=None):
+    """Score the cloud from {source id: items}, plus the headlines each source dropped in the last hour (from
+    lingering, by default the poller's), and remember its words. Returns (stories, words) for /api/cloud; with the
+    embedder, words count only within the events they repeat in, and each story carries its event so the page can
     place its words together."""
+    items, pull = (lingering or _lingering).feeds(live, now)
     ev = events(items)
     event = (lambda it: ev[id(it)]) if ev else None
-    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event)
+    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
+                        pull=lambda it: pull[id(it)])
     stories, out = cloud.payload(words, event)
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
@@ -270,6 +313,7 @@ def poll_once(now=None):
         f.update(status=status, why=why, tried_at=now)
         if status == "ok":
             f.update(items=items, ok_at=now)
+            _lingering.fetched(sid, items, now)
             try:
                 rawlog.append(RAW_DIR, now, sid, items)
             except OSError as e:

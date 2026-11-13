@@ -32,18 +32,21 @@ class Poller(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         server._story_seen.clear()
+        server._lingering = server.Lingering()
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
         self.extra = False
         self.extra_ts = {}
         self.desc = {}
         self.climb = False
+        self.titles = None      # what "a" returns instead of its volcano headlines
 
         def a():
             self.calls["a"] += 1
             if self.fail_a:
                 raise HTTPError("u", 500, "boom", {}, None)
-            out = items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
+            out = items(*self.titles) if self.titles else \
+                items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
             if self.climb:
                 out[1]["value"] = 20
             for it in out:
@@ -165,6 +168,30 @@ class Poller(unittest.TestCase):
         snap = server.poll_once(now=1000 + server.STALE_AFTER + 61)
         self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
 
+    def word(self, snap, key):
+        """{title: pull} of a word's headlines in a snapshot, or None if the word isn't in it."""
+        w = next((w for w in snap["words"] if w["key"] == key), None)
+        return w and {snap["stories"][i]["title"]: p for i, p in w["items"]}
+
+    def test_a_dropped_headline_fades_out_instead_of_vanishing(self):
+        self.titles = ["Ash cloud grows", "Ash closes airports"]
+        server.poll_once(now=1000)
+        self.titles = ["Ash cloud grows", "Budget passes"]          # "Ash closes airports" rotates out
+        ash = self.word(server.poll_once(now=1060), "ash")
+        self.assertEqual(ash, {"Ash cloud grows": 1.0, "Ash closes airports": 0.935})   # its last pull, in full at first
+        ash = self.word(server.poll_once(now=1060 + server.LINGER // 2), "ash")
+        self.assertAlmostEqual(ash["Ash closes airports"], 0.935 / 2, places=2)          # half way through the hour
+        self.assertIsNone(self.word(server.poll_once(now=1060 + server.LINGER), "ash"))  # gone after an hour
+
+    def test_a_headline_back_in_its_feed_counts_as_live_again(self):
+        self.titles = ["Ash cloud grows", "Ash closes airports"]
+        server.poll_once(now=1000)
+        self.titles = ["Ash cloud grows", "Budget passes"]
+        server.poll_once(now=1060)
+        self.titles = ["Ash closes airports", "Ash cloud grows"]    # back, and now on top
+        ash = self.word(server.poll_once(now=1120 + server.LINGER), "ash")
+        self.assertEqual(ash, {"Ash closes airports": 1.0, "Ash cloud grows": 0.935})   # once each, at their live pulls
+
     def test_events_gate_words_and_version_the_rules(self):
         server._embedder = Fake(related=False)   # every headline its own event: no word repeats within one
         snap = server.poll_once(now=1000)
@@ -215,6 +242,7 @@ class Replay(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
         server._story_seen.clear()
+        server._lingering = server.Lingering()
         server.rawlog._hour.clear()
         self._sources = server.SOURCES
         # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it
