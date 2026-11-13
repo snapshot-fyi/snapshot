@@ -29,14 +29,16 @@ class Poller(unittest.TestCase):
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
+        server._story_seen.clear()
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
+        self.extra = False
 
         def a():
             self.calls["a"] += 1
             if self.fail_a:
                 raise HTTPError("u", 500, "boom", {}, None)
-            return items("Volcano erupts", "Volcano ash spreads")
+            return items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
 
         def gh():
             self.calls["gh"] += 1
@@ -62,6 +64,21 @@ class Poller(unittest.TestCase):
         self.assertEqual(w["volcano"]["surge"], 0.0)
         self.assertIn("age", w["volcano"])
         self.assertTrue(all(0 <= ref[0] < len(snap["stories"]) for ref in w["volcano"]["items"]))
+
+    def test_headlines_from_the_first_poll_are_not_new(self):
+        snap = server.poll_once(now=1000)
+        self.assertTrue(snap["stories"])
+        self.assertFalse(any(s["new"] for s in snap["stories"]))
+
+    def test_a_headline_that_arrives_later_is_new_until_the_window_passes(self):
+        server.poll_once(now=1000)
+        self.extra = True
+        snap = server.poll_once(now=1060)
+        new = {s["title"]: s["new"] for s in snap["stories"]}
+        self.assertTrue(new["Volcano lava reaches the sea"])
+        self.assertFalse(new["Volcano erupts"])
+        snap = server.poll_once(now=1060 + server.USUAL_TAU)
+        self.assertFalse(any(s["new"] for s in snap["stories"]))
 
     def test_every_good_fetch_goes_to_the_raw_log_unscored(self):
         server.poll_once(now=1000)
@@ -118,6 +135,7 @@ class Replay(unittest.TestCase):
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
+        server._story_seen.clear()
         server.rawlog._hour.clear()
         self._sources = server.SOURCES
         # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it

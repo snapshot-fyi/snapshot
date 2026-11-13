@@ -111,6 +111,24 @@ _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
 
 
+# ---- headline memory: when each headline (by URL) was first fetched, from any source, cloud or not, so the page can
+# mark what arrived within the usual-level window: the headlines behind a word's surge.
+_story_seen = {}        # url -> [first_seen_s, last_seen_s]
+STORY_FORGET = 86400    # drop a headline a day after it was last fetched
+
+
+def mark_stories(feeds, now):
+    """Record every headline in {source id: items}. The first call on an empty memory is the baseline: those
+    headlines count as old, so a fresh start doesn't mark everything new."""
+    baseline = not _story_seen
+    for items in feeds.values():
+        for it in items:
+            v = _story_seen.setdefault(it["url"], [0 if baseline else now, now])
+            v[1] = now
+    for u in [u for u, v in _story_seen.items() if now - v[1] > STORY_FORGET]:
+        del _story_seen[u]
+
+
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
     return f"{cloud.RULES_VERSION}+usual{USUAL_TAU // 60}m" + (f"+{embed.NAME}" if _embedder else "")
@@ -190,7 +208,12 @@ def poll_once(now=None):
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
         elif now - f["ok_at"] > STALE_AFTER:
             f["items"] = None
-    stories, out = score({sid: f["items"] for sid, f in _feeds.items() if f.get("items")}, now)
+    live = {sid: f["items"] for sid, f in _feeds.items() if f.get("items")}
+    mark_stories(live, now)
+    stories, out = score(live, now)
+    for s in stories:   # new: first fetched within the usual-level window, so likely behind a word's surge
+        first = _story_seen.get(s["url"], [0])[0]
+        s["new"] = bool(first) and now - first < USUAL_TAU
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:
