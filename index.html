@@ -40,7 +40,7 @@
      Words already part-way through are started late with a negative animation-delay (see drawCloud). */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
   :root { --fresh-time: 300s; }
-  .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
+  .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.fresh { animation: word-in .6s var(--ease) backwards, fresh var(--fresh-time) linear forwards; }
@@ -48,8 +48,8 @@
   .word.new { transition: none; }
   .word.out { opacity: 0; pointer-events: none; }
   .word:focus-visible { outline: none; }
-  /* a word still in its new-word tint keeps it on hover/open; the dimming of the others is what marks it */
-  .word:not(.fresh):hover, .word:not(.fresh):focus-visible, .word:not(.fresh)[aria-expanded="true"] { color: var(--ink); }
+  /* hover/open: gray goes to near-black, and a new word's orange goes to a deeper orange, fading to black with the tint */
+  .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
