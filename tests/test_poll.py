@@ -33,12 +33,17 @@ class Poller(unittest.TestCase):
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
         self.extra = False
+        self.extra_ts = {}
 
         def a():
             self.calls["a"] += 1
             if self.fail_a:
                 raise HTTPError("u", 500, "boom", {}, None)
-            return items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
+            out = items("Volcano erupts", "Volcano ash spreads", *(["Volcano lava reaches the sea"] if self.extra else []))
+            for it in out:
+                if it["title"] in self.extra_ts:
+                    it["ts"] = self.extra_ts[it["title"]]
+            return out
 
         def gh():
             self.calls["gh"] += 1
@@ -79,6 +84,13 @@ class Poller(unittest.TestCase):
         self.assertFalse(new["Volcano erupts"])
         snap = server.poll_once(now=1060 + server.USUAL_TAU)
         self.assertFalse(any(s["new"] for s in snap["stories"]))
+
+    def test_new_means_recently_published_not_just_new_to_a_feed(self):
+        self.extra_ts = {"Volcano erupts": 1000 - 16 * 3600, "Volcano ash spreads": 1000 - 600}
+        snap = server.poll_once(now=1000)
+        new = {s["title"]: s["new"] for s in snap["stories"]}
+        self.assertFalse(new["Volcano erupts"])        # 16h old, however recently it reached the feed
+        self.assertTrue(new["Volcano ash spreads"])    # 10 minutes old, even in the very first poll
 
     def test_a_headline_without_a_publish_time_is_dated_when_first_fetched(self):
         server.poll_once(now=1000)

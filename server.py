@@ -111,8 +111,8 @@ _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
 
 
-# ---- headline memory: when each headline (by URL) was first fetched, from any source, cloud or not, so the page can
-# mark what arrived within the usual-level window: the headlines behind a word's surge.
+# ---- headline memory: when each headline (by URL) was first fetched, from any source, cloud or not, so headlines
+# whose source gives no publish time can still be dated and marked new.
 _story_seen = {}        # url -> [first_seen_s, last_seen_s]
 STORY_FORGET = 86400    # drop a headline a day after it was last fetched
 
@@ -224,11 +224,13 @@ def poll_once(now=None):
     live = {sid: f["items"] for sid, f in _feeds.items() if f.get("items")}
     mark_stories(live, now)
     stories, out = score(live, now)
-    for s in stories:   # new: first fetched within the usual-level window, so likely behind a word's surge
+    for s in stories:
         first = _story_seen.get(s["url"], [0])[0]
-        s["new"] = bool(first) and now - first < USUAL_TAU
         if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
             s["ts"] = first
+        # new: published (or first fetched) within the usual-level window, not just new to a feed: a 16-hour-old
+        # article that only now reached Google News's top stories isn't news you haven't seen
+        s["new"] = bool(s["ts"]) and now - s["ts"] < USUAL_TAU
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:
