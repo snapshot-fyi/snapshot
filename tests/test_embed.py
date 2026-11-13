@@ -30,6 +30,41 @@ class Load(unittest.TestCase):
         self.assertEqual(ev["Jensen Huang resigns as Nvidia CEO"], 0)    # ids follow first appearance
         self.assertEqual(ev["Global Microsoft outage hits Outlook"], ev["Microsoft 365 outage continues"])
 
+    @unittest.skipUnless(EMBEDDER, WHY)
+    def test_descriptions_join_one_story_told_in_different_words(self):
+        kyiv = ("Russia strikes hospital in central Kyiv after SpaceX system falters again",
+                "Volodymyr Zelenskyy says speed restrictions on Starshield made it harder for Ukraine to shoot down drones")
+        shield = ("Starshield speed restrictions return, hampering efforts to intercept Russian drones",
+                  "This is helping the Russians carry out more accurate strikes against Ukraine, President Volodymyr Zelensky said")
+        apart = EMBEDDER.events([kyiv[0], shield[0]])
+        self.assertNotEqual(apart[kyiv[0]], apart[shield[0]])           # the headlines alone: two stories
+        a, b = embed.text(*kyiv), embed.text(*shield)
+        joined = EMBEDDER.events([a, b, "Rust 1.100 released"])
+        self.assertEqual(joined[a], joined[b])
+        self.assertEqual(len(set(joined.values())), 2)
+
+    @unittest.skipUnless(EMBEDDER, WHY)
+    def test_descriptions_split_headlines_that_only_share_a_piece_of_a_word(self):
+        wm, ice = "IceWM", "Congress debates ICE overhaul"
+        together = EMBEDDER.events([wm, ice])
+        self.assertEqual(together[wm], together[ice])                   # the headlines alone: wrongly one story
+        b = embed.text(ice, "Lawmakers in both chambers split on overhauling or abolishing the immigration agency.")
+        apart = EMBEDDER.events([wm, b])
+        self.assertNotEqual(apart[wm], apart[b])
+
+
+class Text(unittest.TestCase):
+    def test_a_headline_without_a_description_is_just_the_headline(self):
+        for none in (None, ""):
+            self.assertEqual(embed.text("Volcano erupts", none), "Volcano erupts")
+
+    def test_a_description_follows_the_headline(self):
+        self.assertEqual(embed.text("Volcano erupts", "Lava reached the coast."), "Volcano erupts. Lava reached the coast.")
+
+    def test_a_long_description_is_cut_so_it_cannot_drown_the_headline(self):
+        t = embed.text("Volcano erupts", "lava " * 500)
+        self.assertEqual(len(t), len("Volcano erupts. ") + embed.DESC_MAX)
+
 
 try:
     import numpy as np
