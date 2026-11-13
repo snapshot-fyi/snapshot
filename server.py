@@ -21,8 +21,8 @@ from sources import SOURCES, NotConfigured
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
-USUAL_TAU = 3 * 3600      # seconds; the usual level follows a word's score over about 3 hours, so a story that
-                          # breaks this morning rises within minutes instead of having to beat a whole day's average
+USUAL_TAU = 3600          # seconds; the usual level follows a word's score over about an hour, so a story that
+                          # keeps trending at a steady pace fades within the hour and only a fresh spike stands out
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
 _seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual]
 _rules = None             # the cloud.RULES_VERSION the usual levels were learned under
