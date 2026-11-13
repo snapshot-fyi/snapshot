@@ -1,6 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /app
+COPY requirements.txt embed.py ./
+# the model is fetched and quantised at build time, so the running app never calls Hugging Face
+RUN pip install --no-cache-dir -r requirements.txt && python3 embed.py --fetch && rm -rf /root/.cache
 COPY server.py sources.py cloud.py index.html ./
-ENV HOST=0.0.0.0 PORT=8080 PYTHONUNBUFFERED=1
+ENV HOST=0.0.0.0 PORT=8080 PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1
 EXPOSE 8080
 CMD ["python3", "server.py"]
