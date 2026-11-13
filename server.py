@@ -21,12 +21,12 @@ from sources import SOURCES, NotConfigured
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
-USUAL_TAU = 3600          # seconds; the usual level follows a word's score over about an hour, so a story that
-                          # keeps trending at a steady pace fades within the hour and only a fresh spike stands out
-QUICK_TAU = 5 * 60        # seconds; a second, fast level that follows the score over about 5 minutes: how much of a
-                          # score is still above it says how much arrived just now, so the page can tint what is growing
+# Three running averages of each word's score, one per question the page answers (all in seconds):
+USUAL_TAU = 6 * 3600      # size: how far above its last ~6 hours, so a big story stays big for the day
+RECENT_TAU = 3600         # gray: how much of that growth came in the last hour; a story that stopped growing goes light
+QUICK_TAU = 15 * 60       # orange: how much it grew in the last ~15 minutes, against the cloud's biggest mover
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
-_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual, quick]
+_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual, quick, recent]
 _rules = None             # the cloud.RULES_VERSION the usual levels were learned under
 _last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
@@ -65,10 +65,12 @@ def _follow(level, score, gap, absent, tau):
 
 
 def mark_seen(keys, scores=None, now=None, rules=None, save=True):
-    """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise and
-    surge against its usual level before this sample, and how fresh it is against its quick level: {"age": {...},
-    "rise": {key: (score + k) / (usual + k)}, "surge": {key: how far score is above usual, 0 if not},
-    "fresh": {key: the share of score above quick, 0-1: 1 for a brand-new word, 0 once steady for a few minutes}}.
+    """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also, against each word's
+    levels before this sample: {"age": {...}, "rise": {key: (score + k) / (usual + k)},
+    "surge": {key: how far score is above usual (6h), 0 if not},
+    "growth": {key: how far score is above quick (15m), 0 if not: a brand-new word's whole score},
+    "recent": {key: the share of its surge that came in the last hour (score above recent, over score above usual),
+               0-1: 1 while it is still climbing, falling toward 0 once it stops, 0 with no surge}}.
 
     The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
     usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
@@ -86,13 +88,13 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
                 del v[2:]         # no usual level: the next score becomes it
             _rules = rules
         baseline = not _seen
-        rise, surge, fresh = {}, {}, {}
+        rise, surge, growth, recent = {}, {}, {}, {}
         for k in keys:
             score = scores.get(k)
             v = _seen.get(k)
             if v is None:
-                v = _seen[k] = [0 if baseline else now, now] + [score if baseline else 0.0] * 2
-            while len(v) < 4:
+                v = _seen[k] = [0 if baseline else now, now] + [score if baseline else 0.0] * 3
+            while len(v) < 5:
                 v.append(score)   # stored before this level existed: take today's score as it, not as a spike
             if score is None:
                 v[1] = now
@@ -100,17 +102,19 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
             gap, absent = now - v[1], v[1] < _last_batch
             usual, v[2] = _follow(v[2], score, gap, absent, USUAL_TAU)
             quick, v[3] = _follow(v[3], score, gap, absent, QUICK_TAU)
+            hour, v[4] = _follow(v[4], score, gap, absent, RECENT_TAU)
             v[1] = now
             rise[k] = round((score + RISE_K) / (usual + RISE_K), 3)
             surge[k] = round(max(0.0, score - usual), 3)
-            fresh[k] = round(max(0.0, score - quick) / score, 3) if score > 0 else 0.0
+            growth[k] = round(max(0.0, score - quick), 3)
+            recent[k] = round(min(1.0, max(0.0, (score - hour) / (score - usual))), 3) if score > usual else 0.0
         _last_batch = now
         for k in [k for k, v in _seen.items() if now - v[1] > SEEN_FORGET * 1000]:
             del _seen[k]
         if save:
             _save_seen()
         ages = {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
-        return {"age": ages, "rise": rise, "surge": surge, "fresh": fresh} if scores else ages
+        return {"age": ages, "rise": rise, "surge": surge, "growth": growth, "recent": recent} if scores else ages
 
 
 # ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
@@ -156,7 +160,8 @@ def seed_stories(now=None):
 
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
-    return f"{cloud.RULES_VERSION}+usual{USUAL_TAU // 60}m" + (f"+{embed.NAME}" if _embedder else "")
+    windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m"
+    return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}" if _embedder else "")
 
 
 def fetch(fn):
@@ -179,7 +184,12 @@ def score(items, now, save=True):
                         rules=rules_version(), save=save)
         for w in out:
             w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
-            w["surge"], w["fresh"] = mem["surge"].get(w["key"], 0.0), mem["fresh"].get(w["key"], 0.0)
+            w["surge"], w["recent"] = mem["surge"].get(w["key"], 0.0), mem["recent"].get(w["key"], 0.0)
+        # orange: each word's growth in the last ~15 minutes against the biggest mover's, so only real movers glow
+        # and a small word that just entered the cloud barely tints
+        top = max(mem["growth"].values(), default=0) or 1
+        for w in out:
+            w["fresh"] = round(mem["growth"].get(w["key"], 0.0) / top, 3)
     return stories, out
 
 
@@ -241,9 +251,9 @@ def poll_once(now=None):
         first = _story_seen.get(s["url"], [0])[0]
         if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
             s["ts"] = first
-        # new: published (or first fetched) within the usual-level window, not just new to a feed: a 16-hour-old
+        # new: published (or first fetched) within the last hour, not just new to a feed: a 16-hour-old
         # article that only now reached Google News's top stories isn't news you haven't seen
-        s["new"] = bool(s["ts"]) and now - s["ts"] < USUAL_TAU
+        s["new"] = bool(s["ts"]) and now - s["ts"] < RECENT_TAU
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:

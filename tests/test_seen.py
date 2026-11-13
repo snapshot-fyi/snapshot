@@ -38,24 +38,40 @@ class WordMemory(unittest.TestCase):
         r = self.batch({"a": 0.5, "b": 3.0}, 3 * H)
         self.assertEqual(r["surge"]["a"], 0.0)          # below usual is no surge, not a negative one
 
-    def test_fresh_is_the_share_of_score_that_arrived_in_the_last_few_minutes(self):
+    def test_growth_is_how_far_a_word_is_above_its_last_quarter_hour(self):
         M = 60 * 1000
+        Q = server.QUICK_TAU // 60                     # the quick window in minutes
         self.batch({"a": 2.0}, 0)                      # baseline: steady
         r = self.batch({"a": 2.0, "b": 3.0}, M)
-        self.assertEqual(r["fresh"]["a"], 0.0)          # steady word: no tint
-        self.assertEqual(r["fresh"]["b"], 1.0)          # brand new: all of it just arrived
-        for i in range(2, 8):                            # b holds steady: at 7M its quick level is 5 minutes old
+        self.assertEqual(r["growth"]["a"], 0.0)         # steady word: not growing
+        self.assertEqual(r["growth"]["b"], 3.0)         # brand new: all of it is growth
+        for i in range(2, Q + 3):                       # b holds steady: at (Q+2)M its quick level is Q minutes old
             r = self.batch({"a": 2.0, "b": 3.0}, i * M)
-        self.assertAlmostEqual(r["fresh"]["b"], math.exp(-1), delta=0.03)   # ~37% left after one quick window
-        for i in range(8, 60):
+        self.assertAlmostEqual(r["growth"]["b"], 3.0 * math.exp(-1), delta=0.1)
+        for i in range(Q + 3, 8 * Q):
             self.batch({"a": 2.0, "b": 3.0}, i * M)
-        r = self.batch({"a": 4.0, "b": 3.0}, 60 * M)    # a doubles in a minute: half of it is fresh
-        self.assertAlmostEqual(r["fresh"]["a"], 0.5, delta=0.01)
-        self.assertLess(r["fresh"]["b"], 0.01)
+        r = self.batch({"a": 4.0, "b": 3.0}, 8 * Q * M)   # a doubles in a minute
+        self.assertAlmostEqual(r["growth"]["a"], 2.0, delta=0.02)
+        self.assertLess(r["growth"]["b"], 0.01)
 
-    def test_entries_from_before_quick_levels_start_untinted(self):
-        server._seen = {"a": [0, 0, 2.0]}               # stored with a usual level but no quick one
-        self.assertEqual(self.batch({"a": 3.0}, H)["fresh"]["a"], 0.0)
+    def test_recent_is_the_share_of_the_surge_from_the_last_hour(self):
+        M = 60 * 1000
+        self.batch({"a": 1.0, "b": 1.0}, 0)            # baseline: both steady at 1
+        for i in range(1, 181):                        # a jumps to 5 and holds for 3 hours
+            r = self.batch({"a": 5.0, "b": 1.0}, i * M)
+        self.assertGreater(r["surge"]["a"], 1.0)        # still big for the day
+        self.assertLess(r["recent"]["a"], 0.1)          # but it stopped growing long ago: light gray
+        for i in range(181, 191):                      # b jumps to 5 in the last 10 minutes
+            r = self.batch({"a": 5.0, "b": 5.0}, i * M)
+        self.assertGreater(r["recent"]["b"], 0.8)       # still climbing: dark
+        r = self.batch({"a": 2.0, "b": 5.0}, 191 * M)  # a falls back below its last hour
+        self.assertEqual(r["recent"]["a"], 0.0)
+
+    def test_entries_from_before_newer_levels_start_steady(self):
+        server._seen = {"a": [0, 0, 2.0]}               # stored with a usual level only
+        r = self.batch({"a": 3.0}, H)
+        self.assertEqual(r["growth"]["a"], 0.0)
+        self.assertEqual(len(server._seen["a"]), 5)
 
     def test_new_word_rises_by_score_over_k(self):
         self.batch({"a": 2.0}, 0)
@@ -90,7 +106,7 @@ class WordMemory(unittest.TestCase):
         server._seen = {"a": [0, 0]}                   # old two-field format
         r = self.batch({"a": 3.0}, H)
         self.assertEqual(r["rise"]["a"], 1.0)
-        self.assertEqual(len(server._seen["a"]), 4)   # first, last, usual, quick
+        self.assertEqual(len(server._seen["a"]), 5)   # first, last, usual, quick, recent
 
     def test_new_scoring_rules_restart_usual_levels(self):
         self.batch({"a": 1.0, "b": 1.0}, 0)

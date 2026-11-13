@@ -82,8 +82,17 @@ class Poller(unittest.TestCase):
         new = {s["title"]: s["new"] for s in snap["stories"]}
         self.assertTrue(new["Volcano lava reaches the sea"])
         self.assertFalse(new["Volcano erupts"])
-        snap = server.poll_once(now=1060 + server.USUAL_TAU)
+        snap = server.poll_once(now=1060 + server.RECENT_TAU)
         self.assertFalse(any(s["new"] for s in snap["stories"]))
+
+    def test_orange_is_growth_against_the_biggest_mover(self):
+        server.poll_once(now=1000)                         # baseline: nothing growing
+        self.extra = True
+        snap = server.poll_once(now=1060)                  # lava arrives, and volcano gains a story
+        fresh = {w["key"]: w["fresh"] for w in snap["words"]}
+        self.assertEqual(max(fresh.values()), 1.0)         # the biggest mover is fully orange
+        self.assertTrue(all(0 <= f <= 1 for f in fresh.values()))
+        self.assertTrue(all("recent" in w for w in snap["words"]))
 
     def test_new_means_recently_published_not_just_new_to_a_feed(self):
         self.extra_ts = {"Volcano erupts": 1000 - 16 * 3600, "Volcano ash spreads": 1000 - 600}
