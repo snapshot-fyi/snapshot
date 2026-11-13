@@ -116,9 +116,9 @@ def build(feeds, related=None, event=None):
     return words[:MAX_WORDS]
 
 
-def payload(words):
+def payload(words, event=None):
     """JSON-ready (stories, words). Items become indexes into one shared stories list, so the page can tell which words
-    share a story."""
+    share a story. Given event (item -> event id), each story carries its event."""
     stories, index, out = [], {}, []
     for t in words:
         refs = []
@@ -127,6 +127,8 @@ def payload(words):
             if n is None:
                 n = index[id(it)] = len(stories)
                 stories.append({"title": it["title"], "url": it["url"], "meta": it.get("meta", ""), "source": sid, "ts": it.get("ts")})
+                if event:
+                    stories[-1]["event"] = event(it)
             refs.append([n, round(w, 3)])
         out.append({"key": t["key"], "label": t["label"], "score": round(t["score"], 3), "sources": t["sources"], "items": refs})
     return stories, out

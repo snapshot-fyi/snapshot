@@ -178,7 +178,7 @@ def seed_stories(now=None):
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
     windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m"
-    return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}" if _embedder else "")
+    return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}+events{embed.EVENT_SIMILARITY}" if _embedder else "")
 
 
 def fetch(fn):
@@ -192,10 +192,24 @@ def fetch(fn):
         return "err", None, f"upstream failed: {type(e).__name__}"
 
 
+def events(items):
+    """{id(item): event id} for every headline in {source id: items}, grouped on the headline plus what its source says
+    about the story (which the cloud itself never shows or scores). Empty without the embedder."""
+    if not _embedder:
+        return {}
+    texts = {id(it): embed.text(it["title"], it.get("desc")) for its in items.values() for it in its}
+    ids = _embedder.events(texts.values())
+    return {k: ids[t] for k, t in texts.items()}
+
+
 def score(items, now, save=True):
-    """Score the cloud from {source id: items} and remember its words. Returns (stories, words) for /api/cloud."""
-    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], _embedder and _embedder.related)
-    stories, out = cloud.payload(words)
+    """Score the cloud from {source id: items} and remember its words. Returns (stories, words) for /api/cloud; with
+    the embedder, words count only within the events they repeat in, and each story carries its event so the page can
+    place its words together."""
+    ev = events(items)
+    event = (lambda it: ev[id(it)]) if ev else None
+    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event)
+    stories, out = cloud.payload(words, event)
     if out:
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version(), save=save)
@@ -280,13 +294,6 @@ def poll_once(now=None):
         ok = v and len(v) > 7
         s["pull"], s["recent"] = (v[7], v[6]) if ok else (None, 0.0)
         s["fresh"] = round((v[5] / top) ** 2, 3) if ok else 0.0
-    if _embedder:   # which headlines tell one story, so the page can place their words together: grouped on each
-        # headline plus what its source says about the story, which the cloud itself never shows or scores
-        desc = {it["url"]: it.get("desc") for items in live.values() for it in items}
-        texts = [embed.text(s["title"], desc.get(s["url"])) for s in stories]
-        events = _embedder.events(texts)
-        for s, t in zip(stories, texts):
-            s["event"] = events[t]
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}

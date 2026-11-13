@@ -12,18 +12,17 @@ def items(*titles):
 
 
 class Fake:
-    """Stands in for embed.Embedder: every pair of headlines is related, or none is; each headline is its own event.
-    It remembers the headlines it was asked about (asked) and the texts it was given to group (given)."""
-    def __init__(self, related):
-        self.answer, self.asked, self.given = related, set(), []
+    """Stands in for embed.Embedder: every headline tells one story (related), or each its own; or group(text) names
+    each one's event. It remembers the texts it was given to group (given)."""
+    def __init__(self, related, group=None):
+        self.answer, self.group, self.given = related, group, []
 
     def related(self, a, b):
-        self.asked.update((a, b))
         return self.answer
 
     def events(self, texts):
         self.given = list(dict.fromkeys(texts))
-        return {t: i for i, t in enumerate(self.given)}
+        return {t: self.group(t) if self.group else 0 if self.answer else i for i, t in enumerate(self.given)}
 
 
 class Poller(unittest.TestCase):
@@ -166,8 +165,8 @@ class Poller(unittest.TestCase):
         snap = server.poll_once(now=1000 + server.STALE_AFTER + 61)
         self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
 
-    def test_relatedness_test_gates_words_and_versions_the_rules(self):
-        server._embedder = Fake(related=False)   # nothing is related: no word has two related stories
+    def test_events_gate_words_and_version_the_rules(self):
+        server._embedder = Fake(related=False)   # every headline its own event: no word repeats within one
         snap = server.poll_once(now=1000)
         self.assertEqual(snap["words"], [])
         server._embedder = Fake(related=True)
@@ -183,9 +182,18 @@ class Poller(unittest.TestCase):
         self.assertTrue(all("event" not in s for s in server._snapshot["stories"]))
 
     def test_stories_carry_their_event(self):
-        server._embedder = Fake(related=True)
+        server._embedder = Fake(related=True, group=lambda t: "gh" if "sim" in t else "a")
+        self.extra = True
         snap = server.poll_once(now=1000)
-        self.assertEqual([s["event"] for s in snap["stories"]], list(range(len(snap["stories"]))))
+        self.assertEqual([s["event"] for s in snap["stories"]], ["a", "a", "a"])
+
+    def test_a_word_counts_only_the_events_it_repeats_in(self):
+        # "a" has three volcano headlines in one event; GitHub's lone volcano repo is another event, so it adds nothing
+        server._embedder = Fake(related=True, group=lambda t: "gh" if "sim" in t else "a")
+        self.extra = True
+        w = {w["key"]: w for w in server.poll_once(now=1000)["words"]}["volcano"]
+        self.assertEqual(w["sources"], ["a"])
+        self.assertEqual(len(w["items"]), 3)
 
     def test_events_are_grouped_on_each_headline_with_its_description(self):
         fake = server._embedder = Fake(related=True)
@@ -193,10 +201,8 @@ class Poller(unittest.TestCase):
         snap = server.poll_once(now=1000)
         self.assertEqual(sorted(fake.given), ["Volcano ash spreads", "Volcano erupts. Lava reached the coast overnight.",
                                               "volcano-sim — Volcano simulator"])
-        self.assertEqual(sorted(s["event"] for s in snap["stories"]), [0, 1, 2])
-        self.assertIn("Volcano erupts", fake.asked)                      # the word gate still reads bare headlines
-        self.assertFalse(any("Lava" in t for t in fake.asked))
-        self.assertTrue(all("desc" not in s for s in snap["stories"]))   # and the page is not sent descriptions
+        self.assertEqual([s["event"] for s in snap["stories"]], [0, 0, 0])
+        self.assertTrue(all("desc" not in s for s in snap["stories"]))   # the page is not sent descriptions
 
 
 class Replay(unittest.TestCase):
