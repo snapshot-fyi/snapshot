@@ -1,5 +1,5 @@
 """The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
-import os, sys, tempfile, unittest
+import json, os, sys, tempfile, unittest
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -105,6 +105,58 @@ class Poller(unittest.TestCase):
         server._embedder = Fake(related=True)
         snap = server.poll_once(now=1000)
         self.assertEqual([s["event"] for s in snap["stories"]], list(range(len(snap["stories"]))))
+
+
+class Replay(unittest.TestCase):
+    """After a deploy with new rules, usual levels are relearned from the raw log instead of restarting at today."""
+    NOW = 1794528000
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        server.RAW_DIR = os.path.join(self.dir.name, "raw")
+        server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
+        server.rawlog._hour.clear()
+        self._sources = server.SOURCES
+        # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it
+        server.SOURCES = [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads")),
+                          ("gh", "GitHub", lambda: items("volcano-sim — Volcano simulator"))]
+        with open(server.SEEN_FILE, "w") as f:   # learned under rules that no longer apply
+            json.dump({"rules": "old", "words": {"volcano": [0, self.NOW - 60_000, 9.9]}}, f)
+
+    def tearDown(self):
+        server.SOURCES = self._sources
+        self.dir.cleanup()
+
+    def log_history(self, days=2):
+        for t in range(self.NOW - days * 86400, self.NOW, 60):   # two days of "a" alone
+            server.rawlog.append(server.RAW_DIR, t, "a", items("Volcano erupts", "Volcano ash spreads"))
+
+    def rise_now(self):
+        return {w["key"]: w for w in server.poll_once(now=self.NOW)["words"]}["volcano"]["rise"]
+
+    def test_new_rules_relearn_from_the_log_so_a_rise_still_shows(self):
+        self.log_history()
+        self.assertGreater(server.replay(now=self.NOW), 500)
+        self.assertGreater(self.rise_now(), 1.2)
+
+    def test_without_a_log_new_rules_restart_levels_as_before(self):
+        self.assertEqual(server.replay(now=self.NOW), 0)
+        self.assertEqual(self.rise_now(), 1.0)
+
+    def test_unchanged_rules_skip_the_replay(self):
+        self.log_history()
+        with open(server.SEEN_FILE, "w") as f:
+            json.dump({"rules": server.rules_version(), "words": {"volcano": [0, self.NOW - 60_000, 2.0]}}, f)
+        self.assertEqual(server.replay(now=self.NOW), 0)
+
+    def test_replay_keeps_first_seen_times_and_saves(self):
+        self.log_history()
+        server.replay(now=self.NOW)
+        with open(server.SEEN_FILE) as f:
+            stored = json.load(f)
+        self.assertEqual(stored["rules"], server.rules_version())
+        self.assertEqual(stored["words"]["volcano"][0], 0)
 
 
 if __name__ == "__main__":

@@ -28,29 +28,45 @@ _rules = None             # the cloud.RULES_VERSION the usual levels were learne
 _last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
 
-def mark_seen(keys, scores=None, now=None, rules=None):
+def _load_seen():
+    global _seen, _rules
+    if _seen is not None:
+        return
+    try:
+        with open(SEEN_FILE) as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        stored = {}
+    if "words" in stored:
+        _seen, _rules = stored["words"], stored.get("rules")
+    else:                 # the older file was just the words, before usual levels were versioned
+        _seen, _rules = stored, None
+
+
+def _save_seen():
+    try:
+        with open(SEEN_FILE + ".tmp", "w") as f:
+            json.dump({"rules": _rules, "words": _seen}, f)
+        os.replace(SEEN_FILE + ".tmp", SEEN_FILE)
+    except OSError:
+        pass   # in-memory tracking still works if the disk doesn't
+
+
+def mark_seen(keys, scores=None, now=None, rules=None, save=True):
     """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise:
     {"age": {...}, "rise": {key: (score + k) / (usual + k)}}, against its usual level before this sample.
 
     The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
     usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
     previous batch was out of the cloud (score 0) since it was last seen, so its usual level decays for that time.
-    When the scoring rules change, every usual level restarts from the word's next score; first-seen times stay."""
+    When the scoring rules change, every usual level restarts from the word's next score; first-seen times stay
+    (replay() then relearns them from the raw log). save=False keeps it in memory, for replays."""
     global _seen, _last_batch, _rules
     now = int(time.time() * 1000) if now is None else now
     rules = cloud.RULES_VERSION if rules is None else rules
     scores = scores or {}
     with _seen_lock:
-        if _seen is None:
-            try:
-                with open(SEEN_FILE) as f:
-                    stored = json.load(f)
-            except (OSError, ValueError):
-                stored = {}
-            if "words" in stored:
-                _seen, _rules = stored["words"], stored.get("rules")
-            else:                 # the older file was just the words, before usual levels were versioned
-                _seen, _rules = stored, None
+        _load_seen()
         if scores and _rules != rules:
             for v in _seen.values():
                 del v[2:]         # no usual level: the next score becomes it
@@ -76,12 +92,8 @@ def mark_seen(keys, scores=None, now=None, rules=None):
         _last_batch = now
         for k in [k for k, v in _seen.items() if now - v[1] > SEEN_FORGET * 1000]:
             del _seen[k]
-        try:
-            with open(SEEN_FILE + ".tmp", "w") as f:
-                json.dump({"rules": _rules, "words": _seen}, f)
-            os.replace(SEEN_FILE + ".tmp", SEEN_FILE)
-        except OSError:
-            pass   # in-memory tracking still works if the disk doesn't
+        if save:
+            _save_seen()
         ages = {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
         return {"age": ages, "rise": rise} if scores else ages
 
@@ -112,6 +124,51 @@ def fetch(fn):
         return "err", None, f"upstream failed: {type(e).__name__}"
 
 
+def score(items, now, save=True):
+    """Score the cloud from {source id: items} and remember its words. Returns (stories, words) for /api/cloud."""
+    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], _embedder and _embedder.related)
+    stories, out = cloud.payload(words)
+    if out:
+        mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
+                        rules=rules_version(), save=save)
+        for w in out:
+            w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
+    return stories, out
+
+
+REPLAY_DAYS = 3      # usual levels follow about a day, so three days of log rebuild them
+REPLAY_STEP = 300    # one batch per 5 minutes of log, not per minute: much the same levels, a fifth of the work
+
+
+def replay(now=None):
+    """If the scoring rules changed since seen.json was written (a deploy with new rules), relearn every usual level
+    by running the last few days of the raw log through the current rules, so rises don't all restart from zero.
+    Returns how many batches it replayed: 0 when the rules are unchanged or there is no log yet."""
+    now = time.time() if now is None else now
+    with _seen_lock:
+        _load_seen()
+        if _rules == rules_version() and _seen:
+            return 0
+    feeds, at, last, n = {}, None, None, 0
+
+    def batch(t):
+        score({sid: items for sid, (ft, items) in feeds.items() if t - ft <= STALE_AFTER}, t, save=False)
+
+    for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_DAYS * 86400):
+        if at is None:
+            at = t
+        elif t - at >= REPLAY_STEP and t != last:   # a new poll past the step: score the state up to the last one
+            batch(last)
+            n, at = n + 1, t
+        feeds[sid], last = (t, items), t
+    if last is not None:
+        batch(last)
+        n += 1
+        with _seen_lock:
+            _save_seen()
+    return n
+
+
 def poll_once(now=None):
     global _snapshot
     now = time.time() if now is None else now
@@ -130,18 +187,11 @@ def poll_once(now=None):
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
         elif now - f["ok_at"] > STALE_AFTER:
             f["items"] = None
-    words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")],
-                        _embedder and _embedder.related)
-    stories, out = cloud.payload(words)
+    stories, out = score({sid: f["items"] for sid, f in _feeds.items() if f.get("items")}, now)
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:
             s["event"] = events[s["title"]]
-    if out:
-        mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
-                        rules=rules_version())
-        for w in out:
-            w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}
@@ -153,6 +203,13 @@ def poll_once(now=None):
 
 
 def poll_forever():
+    try:
+        started = time.time()
+        n = replay()
+        if n:
+            print(f"replayed {n} batches of the raw log under the new rules in {time.time() - started:.1f}s", flush=True)
+    except Exception as e:   # a bad replay must not stop polling: the usual levels just restart as before
+        print(f"replay failed: {type(e).__name__}: {e}", flush=True)
     while True:
         started = time.time()
         try:
