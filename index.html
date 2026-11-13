@@ -36,26 +36,21 @@
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
   @keyframes breathe { to { opacity: .45; } }
-  /* --fresh runs 1 -> 0 over --fresh-time from a word's first sighting: full accent colour, fading to the usual gray.
-     Words already part-way through are started late with a negative animation-delay (see drawCloud). */
+  /* --fresh (0-1, from the server each minute) is the share of a word's score that arrived in the last few minutes:
+     1 for a brand-new word, part-way for one that is spiking, fading to 0 as it holds steady. It mixes in the accent. */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
-  :root { --fresh-time: 300s; }
   .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
-  .word.fresh { animation: word-in .6s var(--ease) backwards, fresh var(--fresh-time) linear forwards;
-    transition: transform .7s var(--ease), opacity .25s; }   /* no colour transition: the fade already moves the colour every frame, and a transition on top makes hover lag behind it */
-  @keyframes fresh { from { --fresh: 1; } to { --fresh: 0; } }
   .word.new { transition: none; }
   .word.out { opacity: 0; pointer-events: none; }
   .word:focus-visible { outline: none; }
-  /* hover/open: gray goes to near-black, and a new word's orange goes to a deeper orange, fading to black with the tint */
+  /* hover/open: gray goes to near-black, and a growing word's orange goes to a deeper orange, as much as it is tinted */
   .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
-  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; }
-    .word.fresh { animation: fresh var(--fresh-time) linear forwards !important; } }   /* a colour fade isn't motion: keep it */
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
   footer { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; padding: 12px 0 20px; color: var(--ink2); font-size: 12px; }
   #sources { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; }
@@ -239,10 +234,9 @@ function applySizes() {
   lastList.sort((a, b) => b.size - a.size || b.score - a.score);   // steady words, all at zero, keep their score order
 }
 
-// ---- new words: the server knows when each word first showed up (age, ms) and how far it is above its usual level
-// (surge, 0 = steady), so a word is "new" for FRESH_MS after it first trended, however many people load the page.
-const FRESH_MS = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fresh-time')) * 1000;
-const SEEN = new Map(), SURGE = new Map();
+// ---- the server knows how far each word is above its usual level (surge, sets its size) and how much of its score
+// arrived in the last few minutes (fresh, 0-1, tints it orange), the same for everyone who loads the page.
+const SURGE = new Map(), FRESH = new Map();
 
 // ---- pack words into a tight cluster: biggest first, spiral out from the centre until a spot is free,
 // then scale the whole cluster to fill the space. Words are kept between draws so they glide, not jump.
@@ -320,13 +314,9 @@ function drawCloud() {
     let el = WORDS.get(t.key);
     if (!el) {
       WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
-      const delay = (first ? i * 12 : 0) + 'ms', age = SEEN.get(t.key) ?? Infinity;
-      if (age < FRESH_MS) {   // first seen recently: tinted, and the fade starts `age` ms in, not from zero
-        el.classList.add('fresh');
-        el.style.animationDelay = `${delay}, ${-age}ms`;
-        el.addEventListener('animationend', e => { if (e.animationName === 'fresh') el.classList.remove('fresh'); });
-      } else el.style.animationDelay = delay;
+      el.style.animationDelay = (first ? i * 12 : 0) + 'ms';
     }
+    el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);   // growing words orange, new ones fully
     const r = Math.pow(t.size / top, 0.8);
     el._t = t; el.textContent = t.label;
     el.style.fontSize = (narrow ? 13 + 46 * r : 10 + 70 * r).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
@@ -413,8 +403,8 @@ async function refresh() {
     key: w.key, label: w.label, score: w.score, sources: new Set(w.sources),
     items: w.items.map(([i, pull]) => ({ it: snap.stories[i], id: snap.stories[i].source, w: pull })),
   }));
-  SEEN.clear(); SURGE.clear();
-  for (const w of snap.words) { SEEN.set(w.key, w.age); SURGE.set(w.key, w.surge); }
+  SURGE.clear(); FRESH.clear();
+  for (const w of snap.words) { SURGE.set(w.key, w.surge); FRESH.set(w.key, w.fresh); }
   summarize();
   applySizes();
   drawCloud();
