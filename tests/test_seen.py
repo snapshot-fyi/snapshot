@@ -28,6 +28,16 @@ class WordMemory(unittest.TestCase):
         r = self.batch({"a": 3.0, "b": 1.0}, 0)
         self.assertEqual(r["rise"], {"a": 1.0, "b": 1.0})
 
+    def test_surge_is_how_far_a_word_is_above_its_usual_level(self):
+        self.batch({"a": 2.0}, 0)                      # baseline: usual 2
+        r = self.batch({"a": 2.0, "b": 3.0}, H)
+        self.assertEqual(r["surge"]["a"], 0.0)          # steady: nothing new
+        self.assertEqual(r["surge"]["b"], 3.0)          # brand new: all of it is surge
+        r = self.batch({"a": 5.0, "b": 3.0}, 2 * H)
+        self.assertGreater(r["surge"]["a"], 2.0)        # a spikes past its usual 2
+        r = self.batch({"a": 0.5, "b": 3.0}, 3 * H)
+        self.assertEqual(r["surge"]["a"], 0.0)          # below usual is no surge, not a negative one
+
     def test_new_word_rises_by_score_over_k(self):
         self.batch({"a": 2.0}, 0)
         r = self.batch({"a": 2.0, "b": 3.0}, H)

@@ -59,6 +59,7 @@ class Poller(unittest.TestCase):
         w = {w["key"]: w for w in snap["words"]}
         self.assertIn("volcano", w)
         self.assertEqual(w["volcano"]["rise"], 1.0)   # first batch is the baseline
+        self.assertEqual(w["volcano"]["surge"], 0.0)
         self.assertIn("age", w["volcano"])
         self.assertTrue(all(0 <= ref[0] < len(snap["stories"]) for ref in w["volcano"]["items"]))
 

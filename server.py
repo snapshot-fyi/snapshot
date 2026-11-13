@@ -54,8 +54,9 @@ def _save_seen():
 
 
 def mark_seen(keys, scores=None, now=None, rules=None, save=True):
-    """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise:
-    {"age": {...}, "rise": {key: (score + k) / (usual + k)}}, against its usual level before this sample.
+    """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also each word's rise and
+    surge against its usual level before this sample: {"age": {...}, "rise": {key: (score + k) / (usual + k)},
+    "surge": {key: how far score is above usual, 0 if not}}.
 
     The very first batch on an empty store is the baseline: those words count as first seen at time 0 and as at their
     usual level, otherwise a fresh install would paint the whole cloud as new and rising. A word that missed the
@@ -73,7 +74,7 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
                 del v[2:]         # no usual level: the next score becomes it
             _rules = rules
         baseline = not _seen
-        rise = {}
+        rise, surge = {}, {}
         for k in keys:
             score = scores.get(k)
             v = _seen.get(k)
@@ -88,6 +89,7 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
             if v[1] < _last_batch:
                 usual *= math.exp(-(now - v[1]) / 1000 / USUAL_TAU)
             rise[k] = round((score + RISE_K) / (usual + RISE_K), 3)
+            surge[k] = round(max(0.0, score - usual), 3)
             step = 1 - math.exp(-max(0, now - v[1]) / 1000 / USUAL_TAU)
             v[1], v[2] = now, round(usual + (score - usual) * step, 4)
         _last_batch = now
@@ -96,7 +98,7 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
         if save:
             _save_seen()
         ages = {k: now - _seen[k][0] for k in keys}   # ages, so browser clock skew can't matter
-        return {"age": ages, "rise": rise} if scores else ages
+        return {"age": ages, "rise": rise, "surge": surge} if scores else ages
 
 
 # ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
@@ -133,7 +135,7 @@ def score(items, now, save=True):
         mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version(), save=save)
         for w in out:
-            w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
+            w["age"], w["rise"], w["surge"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0), mem["surge"].get(w["key"], 0.0)
     return stories, out
 
 
