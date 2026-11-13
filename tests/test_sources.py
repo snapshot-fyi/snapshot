@@ -1,10 +1,70 @@
-"""Source helpers that don't touch the network: publish-time parsing. Run: python3 -m unittest discover tests"""
-import os, sys, unittest
+"""Sources without the network: publish-time parsing, and the story descriptions fetchers keep, from canned
+responses. Run: python3 -m unittest discover tests"""
+import html, io, os, sys, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import sources
 
 T = 1794585000   # 2026-11-13T15:50:00Z
+
+
+def gnews_rss(*stories):
+    """A Google News feed: each story is (headline, publisher, [other publishers' headlines])."""
+    out = ""
+    for title, src, others in stories:
+        links = [f'<a href="https://news.example/a">{html.escape(h)}</a>&nbsp;&nbsp;<font color="#6f6f6f">Pub</font>' for h in [title] + others]
+        desc = "<ol>" + "".join(f"<li>{a}</li>" for a in links) + "</ol>" if others else links[0]
+        out += (f"<item><title>{html.escape(title)} - {src}</title><link>https://news.example/{len(out)}</link>"
+                f"<source>{src}</source><description>{html.escape(desc)}</description></item>")
+    return f"<rss><channel>{out}</channel></rss>".encode()
+
+
+def trends_rss(trend, *heads):
+    news = "".join(f"<ht:news_item><ht:news_item_title>{h}</ht:news_item_title><ht:news_item_url>https://news.example/{i}</ht:news_item_url>"
+                   f"<ht:news_item_source>Pub</ht:news_item_source></ht:news_item>" for i, h in enumerate(heads))
+    return (f'<rss xmlns:ht="https://trends.google.com/trending/rss"><channel><item><title>{trend}</title>'
+            f"<ht:approx_traffic>2000+</ht:approx_traffic>{news}</item></channel></rss>").encode()
+
+
+class Descriptions(unittest.TestCase):
+    """Fetchers keep what a source says about a story as desc, so headlines can be grouped into events."""
+
+    def test_google_news_story_is_described_by_other_publishers_headlines(self):
+        rss = gnews_rss(("Volcano erupts in Iceland", "The Post", ["Lava reaches the coast & the town", "Ash closes airports"]),
+                        ("Only one paper has this", "The Post", []))
+        with mock.patch.object(sources, "urlopen", return_value=io.BytesIO(rss)):
+            a, b = sources.google_news()
+        self.assertEqual(a["title"], "Volcano erupts in Iceland")
+        self.assertEqual(a["desc"], "Lava reaches the coast & the town Ash closes airports")   # not its own headline again
+        self.assertEqual(b["desc"], "")
+
+    def test_google_trend_is_described_by_its_headlines_and_each_headline_by_the_trend(self):
+        rss = trends_rss("volcano", "Volcano erupts in Iceland", "Vulkanausbruch auf Island", "Lava reaches the coast",
+                         "Ash closes airports for a third day")
+        with mock.patch.object(sources, "urlopen", return_value=io.BytesIO(rss)):
+            trend, *heads = sources.google_trends()
+        # every English headline describes the trend, though only two become items of their own
+        self.assertEqual(trend["desc"], "Volcano erupts in Iceland Lava reaches the coast Ash closes airports for a third day")
+        self.assertEqual([h["title"] for h in heads], ["Volcano erupts in Iceland", "Lava reaches the coast"])
+        self.assertEqual([h["desc"] for h in heads], ["volcano", "volcano"])
+        self.assertEqual({h["story"] for h in heads}, {trend["story"]})
+
+    def test_a_trend_without_headlines_has_no_description(self):
+        with mock.patch.object(sources, "urlopen", return_value=io.BytesIO(trends_rss("volcano"))):
+            self.assertEqual([t["desc"] for t in sources.google_trends()], [""])
+
+    def test_mastodon_link_keeps_its_summary(self):
+        link = {"title": "Volcano erupts", "url": "https://news.example/1", "history": [{"uses": "5"}, {"uses": "2"}]}
+        pages = [[{**link, "description": " Lava reached the coast overnight. "}, link], []]
+        with mock.patch.object(sources, "http_json", side_effect=pages):
+            self.assertEqual([it["desc"] for it in sources.mastodon()], ["Lava reached the coast overnight.", ""])
+
+    def test_bluesky_trend_keeps_its_explanation(self):
+        trends = {"trends": [{"displayName": "Volcano", "link": "/x", "description": "Posts about the eruption in Iceland."},
+                             {"displayName": "Quiet one", "link": "/y"}]}
+        with mock.patch.object(sources, "http_json", return_value=trends):
+            self.assertEqual([it["desc"] for it in sources.bluesky()], ["Posts about the eruption in Iceland.", ""])
 
 
 class Times(unittest.TestCase):
