@@ -92,6 +92,7 @@ class Poller(unittest.TestCase):
         fresh = {w["key"]: w["fresh"] for w in snap["words"]}
         self.assertEqual(max(fresh.values()), 1.0)         # the biggest mover is fully orange
         self.assertTrue(all(0 <= f <= 1 for f in fresh.values()))
+        self.assertTrue(all("recent" in w for w in snap["words"]))
 
     def test_orange_is_squared_so_half_the_top_growth_tints_a_quarter(self):
         real = server.mark_seen
@@ -104,7 +105,6 @@ class Poller(unittest.TestCase):
             server.mark_seen = real
         self.assertEqual(words["volcano"]["fresh"], 1.0)
         self.assertEqual(words["ash"]["fresh"], 0.25)
-        self.assertTrue(all("recent" in w for w in snap["words"]))
 
     def test_new_means_recently_published_not_just_new_to_a_feed(self):
         self.extra_ts = {"Volcano erupts": 1000 - 16 * 3600, "Volcano ash spreads": 1000 - 600}
