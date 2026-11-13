@@ -5,7 +5,7 @@ xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAY
 """
 import glob, json, lzma, os, time
 
-KEEP_DAYS = 90
+KEEP_DAYS = 30   # at a pessimistic ~15MB a day that is under half the 1GB Fly volume
 _hour = {}   # dir -> the hour file last written, so tidying runs once an hour, not every fetch
 
 
