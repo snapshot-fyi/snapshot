@@ -63,7 +63,8 @@
   #sources li.err { text-decoration: line-through; }
   .hint { margin: 0; color: var(--ink3); }
   .for-touch { display: none; }
-  @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; } }
+  @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
+    #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
   /* phones: give the cloud the room. One header row (no tagline), and a footer of just the live sources and the tap hint */
   @media (max-width: 600px) {
     header { flex-wrap: nowrap; padding-top: 14px; }
@@ -104,7 +105,7 @@
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <footer>
     <ul id="sources" aria-label="Sources"></ul>
-    <p class="hint"><span class="about">Words found in 2+ stories · bigger = mentioned more, and further above its usual level · </span><span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">tap a word to see related ones, tap again for its stories</span></p>
+    <p class="hint"><span class="about">Words found in 2+ stories · bigger = mentioned more, and further above its usual level · </span><span class="for-mouse">hover a word to see related ones, click for its stories</span><span class="for-touch">touch and drag to see related words, tap one again for its stories</span></p>
   </footer>
 </div>
 
@@ -121,6 +122,36 @@ let hideTimer = null, leaveTimer = null, pinned = null;
 // touch has no hover, so the first tap on a word highlights it (and its related words) and a second tap opens its card
 let touched = null, lastPointer = 'mouse';
 document.addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
+
+// touch drag: slide a finger over the cloud and the word under it lights up with its related words; lift, and a tap
+// on that word opens its stories. The click a finger leaves behind at the end of a drag is ignored.
+let dragging = false, dragMoved = false, dragFrom = null, dragWord = null, dragEnded = 0;
+const cloudEl = document.getElementById('cloud');
+const wordAt = (x, y) => document.elementFromPoint(x, y)?.closest('.word') ?? null;
+const justDragged = () => performance.now() - dragEnded < 400;
+cloudEl.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  dragging = true; dragMoved = false; dragFrom = { x: e.clientX, y: e.clientY };
+  dragWord = wordAt(e.clientX, e.clientY);
+  if (dragWord) setFocus(dragWord._t);
+});
+cloudEl.addEventListener('pointermove', e => {
+  if (!dragging || e.pointerType !== 'touch') return;
+  if (!dragMoved) {
+    if (Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) < 8) return;   // still a tap
+    dragMoved = true; pinned = null; hidePop(true);                              // a drag closes any open card
+    if (dragWord) setFocus(dragWord._t);
+  }
+  const w = wordAt(e.clientX, e.clientY);       // over a gap, the last word stays lit
+  if (w && w !== dragWord) { dragWord = w; setFocus(w._t); }
+});
+const endDrag = () => {
+  if (!dragging) return;
+  dragging = false;
+  if (dragMoved) { dragEnded = performance.now(); touched = dragWord; }   // the lit word is now the one a tap opens
+};
+cloudEl.addEventListener('pointerup', endDrag);
+cloudEl.addEventListener('pointercancel', endDrag);
 
 function hidePop(force) {
   if (pinned && !force) return;
@@ -178,7 +209,7 @@ function placePop(el) {
   if (y + ph > innerHeight - 8) y = Math.max(8, r.top - ph - 8);
   pop.style.left = x + 'px'; pop.style.top = y + 'px';
 }
-document.addEventListener('click', e => { if (!pop.contains(e.target)) { pinned = null; hidePop(true); } });
+document.addEventListener('click', e => { if (justDragged()) return; if (!pop.contains(e.target)) { pinned = null; hidePop(true); } });
 addEventListener('scroll', () => { pinned = null; hidePop(true); }, { passive: true });
 // a word can still be gliding when its card opens: follow it once it lands
 document.getElementById('layer').addEventListener('transitionend', e => {
@@ -213,6 +244,7 @@ function wordEl(t) {
   el.addEventListener('mouseleave', () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(restoreFocus, 140); });
   el.addEventListener('click', e => {
     e.stopPropagation();
+    if (justDragged()) return;
     if (lastPointer === 'touch' && touched !== el && pinned !== el) {
       pinned = null; hidePop(true);
       touched = el; setFocus(el._t);
@@ -347,7 +379,7 @@ async function refresh() {
     return;
   }
   await fontReady;
-  if (!pop.hidden || touched) return;    // don't yank the cloud out from under a hover or tap; next minute will do
+  if (!pop.hidden || touched || dragging) return;    // don't yank the cloud out from under a hover or tap; next minute will do
   updated = snap.updated;
   SOURCES = snap.sources;
   SRC_NAME = Object.fromEntries(SOURCES.map(s => [s.id, s.name]));
