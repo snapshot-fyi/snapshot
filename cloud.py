@@ -110,7 +110,7 @@ def payload(words):
             n = index.get(id(it))
             if n is None:
                 n = index[id(it)] = len(stories)
-                stories.append({"title": it["title"], "url": it["url"], "meta": it.get("meta", ""), "source": sid})
+                stories.append({"title": it["title"], "url": it["url"], "meta": it.get("meta", ""), "source": sid, "ts": it.get("ts")})
             refs.append([n, round(w, 3)])
         out.append({"key": t["key"], "label": t["label"], "score": round(t["score"], 3), "sources": t["sources"], "items": refs})
     return stories, out

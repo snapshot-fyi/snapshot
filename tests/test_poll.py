@@ -80,6 +80,13 @@ class Poller(unittest.TestCase):
         snap = server.poll_once(now=1060 + server.USUAL_TAU)
         self.assertFalse(any(s["new"] for s in snap["stories"]))
 
+    def test_a_headline_without_a_publish_time_is_dated_when_first_fetched(self):
+        server.poll_once(now=1000)
+        self.extra = True
+        ts = {s["title"]: s["ts"] for s in server.poll_once(now=1060)["stories"]}
+        self.assertEqual(ts["Volcano lava reaches the sea"], 1060)
+        self.assertIsNone(ts["Volcano erupts"])   # in the baseline poll: when it arrived is unknown
+
     def test_every_good_fetch_goes_to_the_raw_log_unscored(self):
         server.poll_once(now=1000)
         self.fail_a = True

@@ -100,6 +100,11 @@ class Related(unittest.TestCase):
 
 
 class Payload(unittest.TestCase):
+    def test_stories_keep_their_publish_time(self):
+        it = item("Volcano erupts Iceland", 2); it["ts"] = 1794585000
+        stories, _ = cloud.payload(cloud.build([("hn", [it, item("Volcano Iceland ash", 1)])]))
+        self.assertEqual(sorted(s["ts"] or 0 for s in stories), [0, 1794585000])
+
     def test_shared_stories_are_listed_once(self):
         ws = cloud.build([("hn", [item("Volcano erupts Iceland", 2), item("Volcano Iceland ash", 1)])])
         stories, out = cloud.payload(ws)

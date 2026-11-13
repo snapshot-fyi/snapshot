@@ -130,11 +130,12 @@ def mark_stories(feeds, now):
 
 
 def seed_stories(now=None):
-    """Rebuild the headline memory from the raw log's last two windows, so a restart doesn't forget what is new. Each
-    source's first logged fetch in that span is its baseline (old); anything it fetched later is dated then."""
+    """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new or when a
+    headline without a publish time arrived. Each source's first logged fetch in that span is its baseline (age
+    unknown); anything it fetched later is dated then."""
     now = time.time() if now is None else now
     started = set()
-    for t, sid, items in rawlog.read(RAW_DIR, since=now - 2 * USUAL_TAU):
+    for t, sid, items in rawlog.read(RAW_DIR, since=now - STORY_FORGET):
         for it in items:
             v = _story_seen.setdefault(it["url"], [t if sid in started else 0, t])
             v[1] = max(v[1], t)
@@ -226,6 +227,8 @@ def poll_once(now=None):
     for s in stories:   # new: first fetched within the usual-level window, so likely behind a word's surge
         first = _story_seen.get(s["url"], [0])[0]
         s["new"] = bool(first) and now - first < USUAL_TAU
+        if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
+            s["ts"] = first
     if _embedder:   # which headlines tell one story, so the page can place their words together
         events = _embedder.events(s["title"] for s in stories)
         for s in stories:
