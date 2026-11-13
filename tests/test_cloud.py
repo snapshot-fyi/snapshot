@@ -60,6 +60,13 @@ class Build(unittest.TestCase):
         w = words([("bsky", [item("Volcano erupts"), item("Volcano ash")])])
         self.assertAlmostEqual(w["volcano"]["score"], 1.0 + 0.675, places=6)   # ranks 0 and 1 of 2
 
+    def test_given_pulls_replace_the_feeds_own(self):
+        a, b = item("Volcano erupts", 100), item("Volcano ash", 50)
+        given = {id(a): 0.5, id(b): 0.25}
+        w = {t["key"]: t for t in cloud.build([("hn", [a, b])], pull=lambda it: given[id(it)])}
+        self.assertAlmostEqual(w["volcano"]["score"], 0.75, places=6)
+        self.assertEqual([p for _, _, p in w["volcano"]["items"]], [0.5, 0.25])
+
     def test_spread_boosts_words_carried_by_more_sources(self):
         one = words([("hn", [item("Volcano erupts", 1), item("Volcano ash", 1)])])["volcano"]["score"]
         two = words([("hn", [item("Volcano erupts", 1)]), ("wiki", [item("Volcano", 1)])])["volcano"]["score"]

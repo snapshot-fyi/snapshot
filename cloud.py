@@ -73,14 +73,14 @@ def pulls(items):
             for idx, it in enumerate(items)]
 
 
-def build(feeds, related=None, event=None):
+def build(feeds, related=None, event=None, pull=None):
     """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool; event: optional
-    item -> its event id, which replaces related. Returns ranked words, biggest first: {key, label, score,
-    sources: [ids], stories: {story: pull}, titles: {story: [titles]}, items: [(item, source_id, pull)]}, items
-    strongest first."""
+    item -> its event id, which replaces related; pull: optional item -> its pull, in place of pulls() of its feed.
+    Returns ranked words, biggest first: {key, label, score, sources: [ids], stories: {story: pull},
+    titles: {story: [titles]}, items: [(item, source_id, pull)]}, items strongest first."""
     terms = {}   # key -> {key, label, hits: [(item, source id, pull, story, event)]}
     for sid, items in feeds:
-        for idx, (it, w) in enumerate(zip(items, pulls(items))):
+        for idx, (it, w) in enumerate(zip(items, map(pull, items) if pull else pulls(items))):
             story, ev, seen = f"{sid}\n{it.get('story', idx)}", event(it) if event else None, set()
             for raw in tokenize(it["title"]):
                 key = raw.lower()
