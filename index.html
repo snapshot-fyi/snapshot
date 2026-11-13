@@ -52,6 +52,9 @@
   .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
+  /* while a word is focused its related words all go dark (orange stays), so a quiet light-gray one isn't mistaken
+     for a faded one; their grays come back when the focus ends */
+  #cloud.focus .word.rel { --c: hsl(0 0% 30%); }
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
