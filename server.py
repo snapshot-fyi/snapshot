@@ -185,11 +185,12 @@ def score(items, now, save=True):
         for w in out:
             w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
             w["surge"], w["recent"] = mem["surge"].get(w["key"], 0.0), mem["recent"].get(w["key"], 0.0)
-        # orange: each word's growth in the last ~15 minutes against the biggest mover's, so only real movers glow
-        # and a small word that just entered the cloud barely tints
+        # orange: each word's growth in the last ~15 minutes against the biggest mover's, squared, so only the few real
+        # movers glow (half the top growth tints a quarter) and a small word that just entered the cloud barely does.
+        # On a replay of production's log this leaves 2-12 orange words a minute, not 19-29.
         top = max(mem["growth"].values(), default=0) or 1
         for w in out:
-            w["fresh"] = round(mem["growth"].get(w["key"], 0.0) / top, 3)
+            w["fresh"] = round((mem["growth"].get(w["key"], 0.0) / top) ** 2, 3)
     return stories, out
 
 
