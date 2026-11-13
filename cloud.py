@@ -3,6 +3,9 @@
 A word's pull from one item is that item's share of its feed's biggest count (or its rank, when the feed has no counts),
 between 0.35 and 1. A story adds its pull once, however many of its items repeat the word. Only words found in two or
 more separate stories make the cloud, boosted by how many sources carry them.
+
+Given a related(title_a, title_b) test (see embed.py), two stories only count if some pair of their headlines is about
+the same thing, so "Six" in a measles story and a film story no longer makes a repeat.
 """
 import re
 
@@ -48,9 +51,20 @@ def term_ok(raw, key):
     return key not in STOP and not re.fullmatch(r"\d+", key) and (3 <= len(raw) <= 24 or raw in ACRONYMS)
 
 
-def build(feeds):
-    """feeds: [(source_id, items)] in display order. Returns ranked words, biggest first:
-    {key, label, score, sources: [ids], stories: {story: pull}, items: [(item, source_id, pull)]}, items strongest first."""
+def has_related_stories(t, related):
+    """True if headlines from two of this word's stories are related."""
+    stories = list(t["titles"].values())
+    for i, a in enumerate(stories):
+        for b in stories[i + 1:]:
+            if any(related(x, y) for x in a for y in b):
+                return True
+    return False
+
+
+def build(feeds, related=None):
+    """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool. Returns ranked words,
+    biggest first: {key, label, score, sources: [ids], stories: {story: pull}, titles: {story: [titles]},
+    items: [(item, source_id, pull)]}, items strongest first."""
     terms = {}
     for sid, items in feeds:
         top = max([i.get("value") or 0 for i in items], default=0)
@@ -65,7 +79,8 @@ def build(feeds):
                 seen.add(key)
                 t = terms.get(key)
                 if t is None:
-                    t = terms[key] = {"key": key, "label": raw, "score": 0.0, "sources": [], "stories": {}, "items": []}
+                    t = terms[key] = {"key": key, "label": raw, "score": 0.0, "sources": [], "stories": {}, "titles": {},
+                                      "items": []}
                 if raw[0].isupper() and not t["label"][0].isupper():
                     t["label"] = raw
                 had = t["stories"].get(story, 0)
@@ -73,10 +88,11 @@ def build(feeds):
                     t["score"] += w - had
                     t["stories"][story] = w
                 t["items"].append((it, sid, w))
+                t["titles"].setdefault(story, []).append(it["title"])
                 if sid not in t["sources"]:
                     t["sources"].append(sid)
-    # keep only words that turn up in two or more separate stories; boost by spread
-    words = [t for t in terms.values() if len(t["stories"]) >= 2]
+    # keep only words that turn up in two or more separate (and, given a test, related) stories; boost by spread
+    words = [t for t in terms.values() if len(t["stories"]) >= 2 and (related is None or has_related_stories(t, related))]
     for t in words:
         t["score"] *= 1 + 0.5 * (len(t["sources"]) - 1)
         t["items"].sort(key=lambda x: -x[2])

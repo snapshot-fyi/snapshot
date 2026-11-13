@@ -71,6 +71,34 @@ class Build(unittest.TestCase):
         self.assertEqual(w["volcano"]["label"], "Volcano")
 
 
+class Related(unittest.TestCase):
+    # a stand-in for embeddings: headlines are related when they share a word other than the one being tested
+    @staticmethod
+    def related(a, b):
+        return len(set(a.lower().split()) & set(b.lower().split())) >= 2
+
+    def test_word_in_unrelated_stories_is_dropped(self):
+        feeds = [("gnews", [item("Six measles deaths reported", 2), item("Films watched six times", 1)])]
+        self.assertNotIn("six", {t["key"] for t in cloud.build(feeds, self.related)})
+
+    def test_word_in_related_stories_is_kept(self):
+        feeds = [("gnews", [item("Volcano erupts in Iceland", 2)]), ("bsky", [item("Iceland volcano erupts", 1)])]
+        self.assertIn("volcano", {t["key"] for t in cloud.build(feeds, self.related)})
+
+    def test_one_related_pair_is_enough(self):
+        feeds = [("gnews", [item("Volcano erupts in Iceland", 3), item("Volcano cake recipe", 2), item("Iceland volcano erupts", 1)])]
+        self.assertIn("volcano", {t["key"] for t in cloud.build(feeds, self.related)})
+
+    def test_headlines_within_one_story_are_not_compared(self):
+        # a Google trend and its headline are one story: their being related doesn't make a repeat
+        trend = [item("volcano erupts", 1000, story="v"), item("Volcano erupts in Iceland", 600, story="v"), item("Volcano cake", 5)]
+        self.assertNotIn("volcano", {t["key"] for t in cloud.build([("gtrends", trend)], self.related)})
+
+    def test_no_test_keeps_the_old_rule(self):
+        feeds = [("gnews", [item("Six measles deaths reported", 2), item("Films watched six times", 1)])]
+        self.assertIn("six", {t["key"] for t in cloud.build(feeds)})
+
+
 class Payload(unittest.TestCase):
     def test_shared_stories_are_listed_once(self):
         ws = cloud.build([("hn", [item("Volcano erupts Iceland", 2), item("Volcano Iceland ash", 1)])])
