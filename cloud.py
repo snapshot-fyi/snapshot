@@ -61,16 +61,20 @@ def has_related_stories(t, related):
     return False
 
 
+def pulls(items):
+    """Each item's pull, 0.35-1: its share of its feed's biggest count, or its rank when the feed has no counts."""
+    top = max([i.get("value") or 0 for i in items], default=0)
+    return [0.35 + 0.65 * (it["value"] / top if top > 0 and it.get("value") else 1 - idx / len(items))
+            for idx, it in enumerate(items)]
+
+
 def build(feeds, related=None):
     """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool. Returns ranked words,
     biggest first: {key, label, score, sources: [ids], stories: {story: pull}, titles: {story: [titles]},
     items: [(item, source_id, pull)]}, items strongest first."""
     terms = {}
     for sid, items in feeds:
-        top = max([i.get("value") or 0 for i in items], default=0)
-        for idx, it in enumerate(items):
-            # an item's pull: share of the feed's biggest value, or its rank when the feed has no counts
-            w = 0.35 + 0.65 * (it["value"] / top if top > 0 and it.get("value") else 1 - idx / len(items))
+        for idx, (it, w) in enumerate(zip(items, pulls(items))):
             story, seen = f"{sid}\n{it.get('story', idx)}", set()
             for raw in tokenize(it["title"]):
                 key = raw.lower()

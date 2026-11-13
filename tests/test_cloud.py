@@ -51,6 +51,11 @@ class Build(unittest.TestCase):
         # 0.35 + 0.65 * 1 for the top story, 0.35 + 0.65 * 0.5 for the other
         self.assertAlmostEqual(w["volcano"]["score"], 1.0 + 0.675, places=6)
 
+    def test_pulls_are_shares_of_the_top_count_or_ranks(self):
+        self.assertEqual(cloud.pulls([item("a", 100), item("b", 50)]), [1.0, 0.675])
+        self.assertEqual(cloud.pulls([item("a"), item("b")]), [1.0, 0.675])   # no counts: ranks 0 and 1 of 2
+        self.assertEqual(cloud.pulls([]), [])
+
     def test_rank_stands_in_when_a_feed_has_no_counts(self):
         w = words([("bsky", [item("Volcano erupts"), item("Volcano ash")])])
         self.assertAlmostEqual(w["volcano"]["score"], 1.0 + 0.675, places=6)   # ranks 0 and 1 of 2
