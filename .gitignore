@@ -3,3 +3,4 @@ __pycache__/
 .claude/
 seen.json
 seen.json.tmp
+model/

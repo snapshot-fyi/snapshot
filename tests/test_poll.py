@@ -15,7 +15,7 @@ class Poller(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
-        server._seen, server._last_batch, server._feeds, server._snapshot = None, 0, {}, None
+        server._seen, server._last_batch, server._feeds, server._snapshot, server._related = None, 0, {}, None, None
         self.calls = {"a": 0, "gh": 0}
         self.fail_a = False
 
@@ -64,6 +64,20 @@ class Poller(unittest.TestCase):
         self.assertIn("volcano", {w["key"] for w in snap["words"]})   # still from a's last good items
         snap = server.poll_once(now=1000 + server.STALE_AFTER + 61)
         self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
+
+    def test_relatedness_test_gates_words_and_versions_the_rules(self):
+        server._related = lambda a, b: False   # nothing is related: no word has two related stories
+        snap = server.poll_once(now=1000)
+        self.assertEqual(snap["words"], [])
+        server._related = lambda a, b: True
+        snap = server.poll_once(now=1060)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertEqual(server._rules, server.rules_version())
+        self.assertIn(server.embed.NAME, str(server._rules))
+
+    def test_rules_stay_plain_without_the_test(self):
+        server.poll_once(now=1000)
+        self.assertEqual(server._rules, server.cloud.RULES_VERSION)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 each word, and serves the result at /api/cloud next to index.html. It runs
 whether or not anyone has the page open. Stdlib only. The fetchers, and the
 credentials they read from the environment, live in sources.py; the scoring
-lives in cloud.py.
+lives in cloud.py, and the optional headline relatedness test in embed.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume)
 """
@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud
+import cloud, embed
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
@@ -91,6 +91,12 @@ EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week c
 STALE_AFTER = 1800      # keep a failing source's last items this long, then drop them
 _feeds = {}             # source id -> {"items", "status": ok|setup|err, "why", "ok_at", "tried_at"}
 _snapshot = None        # what /api/cloud serves
+_related = None         # embed.load()'s headline test, once loaded; None keeps the stdlib-only rules
+
+
+def rules_version():
+    """The scoring rules the usual levels are learned under: the relatedness test changes them too."""
+    return f"{cloud.RULES_VERSION}+{embed.NAME}" if _related else cloud.RULES_VERSION
 
 
 def fetch(fn):
@@ -118,10 +124,12 @@ def poll_once(now=None):
             f.update(items=items, ok_at=now)
         elif now - f["ok_at"] > STALE_AFTER:
             f["items"] = None
-    words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")])
+    words = cloud.build([(sid, _feeds[sid]["items"]) for sid, _, _ in SOURCES if _feeds.get(sid, {}).get("items")],
+                        _related)
     stories, out = cloud.payload(words)
     if out:
-        mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000))
+        mem = mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
+                        rules=rules_version())
         for w in out:
             w["age"], w["rise"] = mem["age"][w["key"]], mem["rise"].get(w["key"], 1.0)
     _snapshot = {
@@ -169,6 +177,8 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
+    _related, why = embed.load()
+    print(f"related stories: {embed.NAME}" if _related else f"related stories: off, {why}", flush=True)
     print(f"Snapshot on http://{host}:{port}", flush=True)
     threading.Thread(target=poll_forever, daemon=True).start()
     ThreadingHTTPServer((host, port), Handler).serve_forever()
