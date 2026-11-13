@@ -1,0 +1,34 @@
+Snapshot Personal Use License
+
+Copyright (c) 2026 Sam Trouy. All rights reserved except as granted below.
+
+Snapshot (https://snapshot.fyi), including its source code, data, design and
+documentation (together, "the Software"), is owned by Sam Trouy ("the Owner").
+
+1. Personal versions. If you have received the Software from the Owner, you
+   may run it, change it and host your own version of it, for your own
+   personal, non-commercial use.
+
+2. Credit. Every version you run or host, changed or not, must show the
+   credit "Based on Snapshot by Sam Trouy", with "Snapshot" linking to
+   https://snapshot.fyi and "Sam Trouy" linking to https://github.com/smltr,
+   somewhere visible to anyone who uses it (for example in its footer or
+   about panel). Keep this license with any copy of the source code.
+
+3. Not permitted. Without the Owner's written permission you may not:
+   a. sell the Software or any version of it, or use it to make money
+      (including ads, paid access or paid services);
+   b. publish or share its source code, or any version of it, with anyone
+      else;
+   c. remove or hide the credit in section 2.
+
+4. Your changes. Changes you make for your own version are yours. Anything
+   you send back to the Owner to include in Snapshot (code, data, designs or
+   ideas) you assign to the Owner, so the Owner can use it without
+   restriction.
+
+5. Ending this license. If you break these terms, your rights under this
+   license end, and you must take down your version and delete your copies.
+
+6. No warranty. The Software is provided "as is", without warranty of any
+   kind. The Owner is not liable for any damage arising from its use.
