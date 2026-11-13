@@ -93,7 +93,8 @@
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
-  #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: var(--accent-deep); }
+  #pop li small i { font-style: normal; }
+  #pop li small i.new { color: var(--ink); font-weight: 600; }   /* published within the hour; vermilion stays for "moving now" */
   /* a story's dot, shaded like a word: dark gray while it is still climbing this hour, light once it plateaus, and
      plain vermilion for the stories climbing right now, the ones sorted first (a part-mix reads as brown at this size).
      How strong a story is shows in the card's order. */
@@ -216,8 +217,13 @@ function showPop(t, el) {
       dot.style.setProperty('--recent', it.recent ?? 0);
       sm.append(dot);
     }
-    if (it.new) { const tag = document.createElement('i'); tag.textContent = 'New'; sm.append(tag, ' · '); }
-    sm.append(src, it.meta ? ' · ' + it.meta : '', it.ts ? ' · ' + ago(updated / 1000 - it.ts) : '');
+    sm.append(src, it.meta ? ' · ' + it.meta : '');
+    if (it.ts) {
+      // a new story (published within the hour) says so through its age, set dark, not a tag of its own
+      const age = document.createElement('i'); age.textContent = ago(updated / 1000 - it.ts) + (it.new ? ' ago' : '');
+      if (it.new) age.className = 'new';
+      sm.append(' · ', age);
+    }
     a.append(title, sm); li.appendChild(a); ul.appendChild(li);
   }
   pop.append(head, ul);
