@@ -43,7 +43,8 @@
   .word { --c: hsl(0 0% 58%); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
-  .word.fresh { animation: word-in .6s var(--ease) backwards, fresh var(--fresh-time) linear forwards; }
+  .word.fresh { animation: word-in .6s var(--ease) backwards, fresh var(--fresh-time) linear forwards;
+    transition: transform .7s var(--ease), opacity .25s; }   /* no colour transition: the fade already moves the colour every frame, and a transition on top makes hover lag behind it */
   @keyframes fresh { from { --fresh: 1; } to { --fresh: 0; } }
   .word.new { transition: none; }
   .word.out { opacity: 0; pointer-events: none; }
