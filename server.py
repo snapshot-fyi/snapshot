@@ -165,13 +165,15 @@ def mark_stories(feeds, now):
 
 def seed_stories(now=None):
     """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new, when a
-    headline without a publish time arrived, or how each one's pull has been moving. Each source's first logged fetch
-    in that span is its baseline (old and steady); anything it fetched later is dated and tracked from then."""
+    headline without a publish time arrived, how each one's pull has been moving, or which ones its feed dropped in the
+    last hour. Each source's first logged fetch in that span is its baseline (old and steady); anything it fetched
+    later is dated and tracked from then."""
     now = time.time() if now is None else now
     started = set()
     for t, sid, items in rawlog.read(RAW_DIR, since=now - STORY_FORGET):
         for it, pull in zip(items, cloud.pulls(items)):
             _track_story(it, pull, t, sid not in started)
+        _lingering.fetched(sid, items, t)
         started.add(sid)
 
 
@@ -281,10 +283,10 @@ def replay(now=None):
         _load_seen()
         if _rules == rules_version() and _seen:
             return 0
-    feeds, at, last, n = {}, None, None, 0
+    feeds, at, last, n, lingering = {}, None, None, 0, Lingering()   # its own: the poller's is seeded separately
 
     def batch(t):
-        score({sid: items for sid, (ft, items) in feeds.items() if t - ft <= STALE_AFTER}, t, save=False)
+        score({sid: items for sid, (ft, items) in feeds.items() if t - ft <= STALE_AFTER}, t, save=False, lingering=lingering)
 
     for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_SPAN):
         if at is None:
@@ -293,6 +295,7 @@ def replay(now=None):
             batch(last)
             n, at = n + 1, t
         feeds[sid], last = (t, items), t
+        lingering.fetched(sid, items, t)
     if last is not None:
         batch(last)
         n += 1

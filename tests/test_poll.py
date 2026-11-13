@@ -289,6 +289,23 @@ class Replay(unittest.TestCase):
         self.assertEqual(len(server._story_seen["https://example.com/Volcano-ash-spreads"]), 8)
         self.assertGreater(server._story_seen["https://example.com/Volcano-ash-spreads"][6], 0.5)
 
+    def test_a_restart_remembers_the_headlines_feeds_dropped(self):
+        log = server.rawlog.append
+        log(server.RAW_DIR, self.NOW - 600, "a", items("Ash cloud grows", "Ash closes airports"))
+        log(server.RAW_DIR, self.NOW - 300, "a", items("Ash cloud grows", "Budget passes"))   # it rotates out
+        server.seed_stories(now=self.NOW)
+        server.SOURCES = [("a", "A", lambda: items("Ash cloud grows", "Budget passes"))]
+        ash = next(w for w in server.poll_once(now=self.NOW)["words"] if w["key"] == "ash")
+        self.assertEqual(len(ash["items"]), 2)                     # still counted after the restart
+
+    def test_replay_counts_dropped_headlines_too(self):
+        # an hour with both ash headlines, then an hour with one: the cloud keeps "ash" while the dropped one fades
+        for t in range(self.NOW - 7200, self.NOW, 60):
+            heads = ("Ash cloud grows", "Ash closes airports") if t < self.NOW - 3600 else ("Ash cloud grows", "Budget passes")
+            server.rawlog.append(server.RAW_DIR, t, "a", items(*heads))
+        server.replay(now=self.NOW)
+        self.assertGreater(server._seen["ash"][1], (self.NOW - 1800) * 1000)   # last in the cloud well after the drop
+
     def test_replay_keeps_first_seen_times_and_saves(self):
         self.log_history()
         server.replay(now=self.NOW)
