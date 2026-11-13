@@ -47,7 +47,9 @@
   @keyframes fresh { from { --fresh: 1; } to { --fresh: 0; } }
   .word.new { transition: none; }
   .word.out { opacity: 0; pointer-events: none; }
-  .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: var(--ink); outline: none; }
+  .word:focus-visible { outline: none; }
+  /* a word still in its new-word tint keeps it on hover/open; the dimming of the others is what marks it */
+  .word:not(.fresh):hover, .word:not(.fresh):focus-visible, .word:not(.fresh)[aria-expanded="true"] { color: var(--ink); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
