@@ -260,9 +260,11 @@ function wordEl(t) {
   });
   return el;
 }
-// Greedy clusters, biggest word first: a word joins the cluster whose head shares most of its stories
-// (at least half), else it starts its own. Clusters are capped so the cloud keeps several centres of size.
+// Clusters, biggest word first. When the server groups headlines into events, a word sits with the event that gives
+// it the most pull, so each cluster reads like one story. Otherwise a word joins the cluster whose head shares most
+// of its stories (at least half), else it starts its own. Clusters are capped so the cloud keeps several centres.
 function groupTerms(list, cap = 14) {
+  if (list.every(t => t.items.every(x => x.it.event != null))) return groupByEvent(list, cap);
   const heads = [];
   for (const t of list) {
     const stories = new Set(t.items.map(x => x.it));
@@ -278,6 +280,18 @@ function groupTerms(list, cap = 14) {
     else { const h = [t]; h.stories = stories; heads.push(h); }
   }
   return heads;
+}
+function groupByEvent(list, cap) {
+  const byEvent = new Map(), out = [];
+  for (const t of list) {
+    const pull = new Map();
+    for (const x of t.items) pull.set(x.it.event, (pull.get(x.it.event) || 0) + x.w);
+    const ev = [...pull].reduce((a, b) => b[1] > a[1] ? b : a)[0];
+    let c = byEvent.get(ev);
+    if (!c || c.length > cap) { byEvent.set(ev, c = []); out.push(c); }   // a full cluster: the rest start a new one
+    c.push(t);
+  }
+  return out;
 }
 function drawCloud() {
   const cloud = document.getElementById('cloud'), layer = document.getElementById('layer');
