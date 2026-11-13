@@ -19,18 +19,17 @@
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
-  /* the page is the cloud: just a logo ring top-left, a live dot top-right and an info button bottom-right, floating
-     over it. Everything else (name, sources, how to read it) is in the info panel. */
+  /* the page is the cloud: just the logo and name top-left and an info button top-right, floating over it. The logo
+     ring is the live signal; everything else (sources, how to read it) is in the info panel. */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  header, footer { position: fixed; z-index: 5; display: flex; align-items: center; pointer-events: none; }
-  header > *, footer > * { pointer-events: auto; }
-  header { top: 0; left: 0; right: 0; justify-content: space-between; padding: 20px clamp(16px, 3vw, 40px); }
-  footer { right: 0; bottom: 0; padding: 0 clamp(16px, 3vw, 40px) 18px; }
-  h1 { margin: 0; width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--ink); }
-  .status { display: grid; place-items: center; width: 16px; height: 16px; }
-  .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }   /* grey: no source reachable */
-  .status.live i { background: var(--ink); animation: pulse 2.4s ease-out infinite; }
-  .status.down i { background: hsl(0 70% 50%); }                                           /* red: server unreachable */
+  header { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 20px clamp(16px, 3vw, 40px); pointer-events: none; }
+  header > * { pointer-events: auto; }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .ring { width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--ink3); }   /* grey: no source reachable */
+  .brand.live .ring { border-color: var(--ink); animation: pulse 2.4s ease-out infinite; }
+  .brand.down .ring { border-color: hsl(0 70% 50%); }                                          /* red: server unreachable */
+  h1 { margin: 0; color: var(--ink2); font: 600 15px/1 var(--display); letter-spacing: -.02em; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
@@ -54,10 +53,10 @@
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
-  #info-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink3);
+  #info-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid #dcdcdc; background: #fff; color: #8c8c8c;
     font: italic 600 12px/1 Georgia, serif; cursor: pointer; transition: color .15s, border-color .15s; }
   #info-btn:hover, #info-btn:focus-visible, #info-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink3); outline: none; }
-  #info { position: fixed; z-index: 10; right: clamp(16px, 3vw, 40px); bottom: 52px; width: 340px; max-width: calc(100vw - 32px); background: #fff;
+  #info { position: fixed; z-index: 10; right: clamp(16px, 3vw, 40px); top: 54px; width: 340px; max-width: calc(100vw - 32px); background: #fff;
     border: 1px solid rgba(0,0,0,.08); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2);
     padding: 16px; color: var(--ink2); font-size: 12px; animation: pop-in .16s var(--ease); }
   #info[hidden] { display: none; }
@@ -73,7 +72,7 @@
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
     #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
-  @media (max-width: 600px) { header { padding-top: 14px; } footer { padding-bottom: 12px; } }
+  @media (max-width: 600px) { header { padding-top: 14px; } #info { top: 46px; } }
 
   #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px;
     box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease); }
@@ -95,13 +94,10 @@
 <body>
 <div class="wrap">
   <header>
-    <h1 title="Snapshot"><span class="sr">Snapshot</span></h1>
-    <div id="status" class="status" role="status" title="Connecting…"><i></i><span class="sr">Connecting…</span></div>
+    <div id="status" class="brand" role="status" title="Connecting…"><i class="ring"></i><h1>Snapshot</h1><span class="sr">Connecting…</span></div>
+    <button id="info-btn" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
   </header>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
-  <footer>
-    <button id="info-btn" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
-  </footer>
   <div id="info" role="dialog" aria-label="About Snapshot" hidden>
     <h2>Snapshot</h2>
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
@@ -382,7 +378,7 @@ function summarize() {
     : `updated ${at} · ${live} of ${SOURCES.length} sources live`;
 }
 
-// ---- the info panel: opens from the button bottom-right, closes on a click elsewhere or Escape
+// ---- the info panel: opens from the button top-right, closes on a click elsewhere or Escape
 const infoBtn = document.getElementById('info-btn'), info = document.getElementById('info');
 function setInfo(open) { info.hidden = !open; infoBtn.setAttribute('aria-expanded', open); }
 infoBtn.addEventListener('click', e => { e.stopPropagation(); setInfo(info.hidden); });
