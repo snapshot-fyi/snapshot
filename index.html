@@ -14,6 +14,7 @@
     --ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --display: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --ease: cubic-bezier(.2, .7, .2, 1);
+    --accent: hsl(5 78% 52%); --accent-deep: hsl(5 78% 38%);   /* vermilion: what is moving right now */
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -42,13 +43,13 @@
      the last ~15 minutes against the cloud's biggest mover. */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
   @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
-  .word { --c: hsl(0 0% calc(82% - 42% * var(--recent))); --accent: hsl(14 90% 52%); --accent-deep: hsl(14 90% 38%); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
+  .word { --c: hsl(0 0% calc(82% - 42% * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.new { transition: none; }
   .word.out { opacity: 0; pointer-events: none; }
   .word:focus-visible { outline: none; }
-  /* hover/open: gray goes to near-black, and a growing word's orange goes to a deeper orange, as much as it is tinted */
+  /* hover/open: gray goes to near-black, and a growing word's vermilion goes deeper, as much as it is tinted */
   .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
@@ -92,7 +93,7 @@
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
-  #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: hsl(14 90% 38%); }   /* the deep orange new words turn on hover */
+  #pop li small i { font-style: normal; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; color: var(--accent-deep); }
   #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
 </style>
 </head>
