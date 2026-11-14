@@ -57,7 +57,7 @@ def frames(raw_dir, since, until, step=60, embedder=None):
     window, last, at = server.Window(), None, None
     server.events = events
     try:
-        for t, sid, items in rawlog.read(raw_dir, since=since - server.WINDOW):
+        for t, sid, items in server.logged(since - server.WINDOW, raw_dir):
             if t > until:
                 break
             if last is not None and t != last and last >= since and (at is None or last - at >= step - 5):

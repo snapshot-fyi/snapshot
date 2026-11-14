@@ -8,8 +8,8 @@ represents. Presence, filtered views and other UI features come later; they sit 
  sources ──► Phase 1: INGEST ──────► Phase 2: MEANING ───────► Phase 3: SNAPSHOT
              upstream bodies         persistent events         now:   top events + cloud
              Item schema v1          lineage (merge/split)     today: events by day's surge
-             SQLite: polls, items,   event scores (6h/1h/15m)  event cards: title timeline
-             sightings               AI titles, versioned      snapshots stored, API v2
+             SQLite facts: items,    event scores (6h/1h/15m)  event cards: title timeline
+             fetches                 AI titles, versioned      snapshots stored, API v2
 
  Phase 0: MEASURE ── replay the stored log and report metrics after every change ──────────►
 ```
@@ -29,18 +29,78 @@ is judged against real data:
 
 ## Phase 1: ingest and storage
 
-One normalized shape for every source, and the ability to re-parse.
+### Principle: keep what we saw apart from what we concluded
 
-- **Item schema v1**, which every fetcher converts to:
-  `source, url (ID), title, rank, value?, published_ts?, desc?, group?, extra{}`, with the
-  schema version on every record.
-- **Upstream responses kept:** compressed hourly files of raw response bodies, so parsing changes
-  (publisher stripping, language filter, caps) can be replayed.
-- **Normalized data in SQLite** on the Fly volume:
-  - `polls(t, source, status, error)`
-  - `items(url, source, title, desc, published_ts, first_seen, last_seen)`
-  - `sightings(poll_t, url, rank, value)`, replacing a full feed rewrite every minute
-- **Backfill** from the existing 30-day raw log; replay and restart seeding read from the database.
+```
+ RAW          exact upstream responses                        14 days    re-parse a source differently
+ FACTS        what each poll returned, never edited           forever    items, fetches
+ CONCLUSIONS  what an algorithm made of the facts             rebuild    events, scores, titles, canonical URLs
+ VIEWS        what the page (and one day an API) serves       stored     snapshots
+```
+
+- Facts are only ever appended. A wrong number is a bug in a conclusion, never in the record.
+- Every conclusion is tagged with the rules version that produced it, so it can be dropped and rebuilt, and two
+  algorithms can be run side by side over the same months of facts (the main reason to keep facts forever).
+- Every row carries its time (UTC unix seconds), so "what did we know at T" has one answer.
+- Anything a later algorithm might do differently (URL canonicalisation, language filters, publisher stripping)
+  is a conclusion, not baked into the facts.
+
+### Database: SQLite
+
+One file on the Fly volume, stdlib `sqlite3`, WAL mode, the poller as its only writer. It fits a single always-on
+machine, needs no extra service, and the whole history is one file to copy down for local replays. Heavy analysis
+over months can read that file with DuckDB without migrating anything. Postgres only earns its keep with several
+machines writing or a public API under real load; the facts layout moves over unchanged if that day comes.
+Backups are new work: today the volume is the only copy (see open decisions).
+
+### Item schema v1: one observation of news
+
+At time *t*, source *s* showed text *x*, pointing to thing *u*, at position *r*, perhaps with a count *v*.
+
+| | Field | Stored on | Why it is in the core |
+|---|---|---|---|
+| always | `url` | item | identity: "the same thing again" |
+| always | `title` | item | meaning: the words a reader sees, exactly as the source gave them |
+| always | position | fetch | attention as an order: every list has one |
+| optional | `value` | fetch | attention as a count, in the source's own unit |
+| optional | `about` | item | more meaning: the source's own extra words |
+| optional | `since` | item | when it was published or started trending |
+| catch-all | `extra` | item | everything else the source sent, raw |
+
+- **Units cancel.** Scoring uses a count only as a share of the biggest count in the same list, and position when
+  there is none, so a new source with an unfamiliar metric needs no special handling.
+- **Promotion rule.** A field joins the core only once the algorithm needs it from two or more sources; until then
+  it lives in `extra`, where source-specific scoring rules may read it. So `by` (publisher, channel) and Google
+  Trends' `group` start in `extra`.
+- **No conclusions in facts.** Today's fetchers mix some in; v1 moves them to scoring: display `meta` is rebuilt
+  from `value` and `extra`, Trends headlines store real searches (the ×0.6 moves to scoring), YouTube titles keep
+  their "(Official Video)", and Trends' `desc` (its headlines joined) is built at scoring time.
+- **A new source** is one function returning an ordered list of `{url, title}`, plus `value`/`about`/`since` when
+  it has them and the rest in `extra`.
+
+### Facts tables
+
+- `items(id, source, url, title, about, since, extra, first_seen)`: what a source said about a
+  headline, stored once. If a source rewords a headline, that is a new item with the same URL, so a replay sees
+  exactly the text each poll had.
+- `fetches(id, t, source, status, error, items, same_as)`: one row per source per poll, failures included. `items`
+  is the ordered list the source returned, `[[item id, value], ...]`, so rank is position and counts are
+  kept every minute, as the scorer uses them. A list identical to the source's previous fetch (43% of them) stores
+  `same_as` that fetch instead.
+- Measured on production's first 10 hours: ~4.3MB a day, ~1.6GB a year (fetch lists ~3MB/day after `same_as`,
+  item text ~1.2MB/day). The 1GB volume holds about 7 months; grow it or archive finished months before then.
+
+### Steps
+
+1. **Item schema v1**: every fetcher returns the shape above, with the schema version recorded; scoring and the
+   page take over the conclusions the fetchers used to make. Cloud output must not change (check with
+   `metrics.py`), except where a conclusion moving is the point.
+2. **Store**: `store.py` creates and writes the tables; the poller writes each fetch as it lands. The raw log keeps
+   being written alongside until step 4 checks out.
+3. **Backfill** the database from the raw log.
+4. **Read from the database**: replay, restart seeding and `metrics.py`. Acceptance: `metrics.py` over the database
+   reports exactly the baseline it reports over the raw log.
+5. **Upstream bodies**: compressed hourly files of each response, kept 14 days.
 
 ## Phase 2: meaning (persistent events)
 
@@ -71,25 +131,32 @@ An event becomes a real object with an identity, a history and relationships.
 
 1. Do words keep their own scoring, or come entirely from events? (Leaning: from events.)
 2. How much membership change triggers a new title?
-3. Retention: 30 days of upstream bodies; normalized data forever?
+3. Retention: upstream bodies 14 days (measured ~30MB/day, ~420MB of the 904MB free; Reddit and X would add
+   about half again), facts forever (~1.6GB a year), conclusions rebuildable.
 4. "Today": rolling 24 hours, or since midnight (in which time zone)?
+5. Backups for the database: where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
+   `VACUUM INTO` copy is simplest; Litestream streams every change).
 
 ## Status
 
 - [x] Phase 0: replay metrics — `metrics.py` (event id churn, blink-outs, top-word visibility; titles wait for
       Phase 2). Baseline below; re-run on a longer log once production has a few days of it.
+- [ ] Phase 1: schema v1, SQLite facts store, backfill, read from the database, upstream bodies
+  - [x] Step 1, item schema v1 (`schema.py`). Checked on production's log: every one of 173,149 old items reads
+        back as the scorer saw it except two fields from older fetchers (HN meta with an age, 15:19-16:10; Trends
+        headlines with no desc, 15:19-21:51), and on the span after that `metrics.py` gives identical numbers
+        before and after. The baseline below is re-run with today's rules applied to the whole log.
+- [ ] Phase 2: event matching, lineage, scoring, titles
+- [ ] Phase 3: snapshot v2, Today view, event cards
 
-### Baseline (2026-11-13, rules 3 + embeddings)
+### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)
 
 Production's log, 2026-11-13 15:19 to 2026-11-14 01:16 UTC (9.9h, 584 polls; the log only started that day):
 
 | Metric | Value |
 |---|---|
-| Cloud size | 139 words, 86 events (2+ headlines) a poll |
-| Event id churn | 38% of continuing events change id (1,886/h of 5,019/h), though their headlines barely change (median overlap 1.0) |
-| Events born / ended | 49/h / 45/h |
-| Blink-outs | 28/h back within 1h (median 6m gone), of 68 exits/h |
-| Top-10 word visibility | median 188m unbroken, none under 15m; only 7 complete runs, 35 cut by the short span |
-- [ ] Phase 1: schema, SQLite store, upstream bodies, backfill
-- [ ] Phase 2: event matching, lineage, scoring, titles
-- [ ] Phase 3: snapshot v2, Today view, event cards
+| Cloud size | 138 words, 86 events (2+ headlines) a poll |
+| Event id churn | 37% of continuing events change id (1,846/h of 5,005/h), though their headlines barely change (median overlap 1.0) |
+| Events born / ended | 48/h / 44/h |
+| Blink-outs | 28/h back within 1h (median 5m gone), of 68 exits/h |
+| Top-10 word visibility | median 324m unbroken, none under 15m; only 5 complete runs, 35 cut by the short span (too few to trust) |

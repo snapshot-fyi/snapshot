@@ -8,7 +8,7 @@ from sources import NotConfigured
 
 
 def items(*titles):
-    return [{"title": t, "url": "https://example.com/" + t.replace(" ", "-"), "meta": "", "value": 10 - i} for i, t in enumerate(titles)]
+    return [{"title": t, "url": "https://example.com/" + t.replace(" ", "-"), "value": 10 - i} for i, t in enumerate(titles)]
 
 
 class Fake:
@@ -51,9 +51,9 @@ class Poller(unittest.TestCase):
                 out[1]["value"] = 20
             for it in out:
                 if it["title"] in self.extra_ts:
-                    it["ts"] = self.extra_ts[it["title"]]
+                    it["since"] = self.extra_ts[it["title"]]
                 if it["title"] in self.desc:
-                    it["desc"] = self.desc[it["title"]]
+                    it["about"] = self.desc[it["title"]]
             return out
 
         def gh():

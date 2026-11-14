@@ -1,0 +1,82 @@
+"""Item schema v1: the working view made from it, and raw-log lines from before v1 read back alike.
+Run: python3 -m unittest discover tests"""
+import os, sys, unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import schema
+
+# Fetches as the fetchers returned them before v1: what the old raw log holds, and so what view() must rebuild.
+OLD = {
+    "hn": [{"title": "FAA issues ground stop", "url": "https://n.example/1", "meta": "1089 pts", "value": 1089, "ts": 1794603953}],
+    "gh": [{"title": "a/sim — Volcano simulator", "url": "https://github.com/a/sim", "meta": "★ 1.2k", "value": 1234, "ts": 1794600000},
+           {"title": "b/bare", "url": "https://github.com/b/bare", "meta": "★ 12", "value": 12, "ts": None}],
+    "reddit": [{"title": "Volcano!", "url": "https://reddit.com/r/news/1", "meta": "r/news · 5000", "value": 5000, "ts": 1794600000}],
+    "x": [{"title": "#Volcano", "url": "https://x.com/search?q=%23Volcano", "meta": "", "value": 0},
+          {"title": "Lava", "url": "https://x.com/search?q=Lava", "meta": "1200 posts", "value": 1200}],
+    "gtrends": [
+        {"title": "volcano", "url": "https://www.google.com/search?q=volcano", "meta": "2000+ searches", "value": 2000,
+         "story": "volcano", "ts": 1794600000, "desc": "Volcano erupts in Iceland Lava reaches the coast"},
+        {"title": "Volcano erupts in Iceland", "url": "https://n.example/2", "meta": "The Post · trending: volcano",
+         "value": 2000 * 0.6, "story": "volcano", "ts": 1794600000, "desc": "volcano"},
+        {"title": "Lava reaches the coast", "url": "https://n.example/3", "meta": "trending: volcano",
+         "value": 2000 * 0.6, "story": "volcano", "ts": 1794600000, "desc": "volcano"},
+        {"title": "quiet", "url": "https://www.google.com/search?q=quiet", "meta": "", "value": 0, "story": "quiet",
+         "ts": None, "desc": ""}],
+    "gnews": [{"title": "Volcano erupts", "url": "https://n.example/4", "meta": "The Post", "ts": 1794600000,
+               "desc": "Lava reaches the coast"}],
+    "yt": [{"title": "Song", "url": "https://www.youtube.com/watch?v=1", "meta": "Band · 1,234,567 views",
+            "value": 1234567, "ts": 1794600000}],
+    "masto": [{"title": "Volcano erupts", "url": "https://n.example/5", "meta": "7 posts", "value": 7, "ts": None, "desc": ""}],
+    "bsky": [{"title": "Volcano", "url": "https://bsky.app/x", "meta": "", "ts": 1794600000, "desc": "Posts about it."}],
+    "wiki": [{"title": "Volcano", "url": "https://en.wikipedia.org/wiki/Volcano", "meta": "12.3k views", "value": 12345}],
+}
+
+FIELDS = ("title", "url", "meta", "value", "ts", "desc", "story")
+
+
+def working(it):
+    """An old item as the scorer read it: missing fields as the scorer defaulted them."""
+    return {"title": it["title"], "url": it["url"], "meta": it.get("meta", ""), "value": it.get("value") or 0,
+            "ts": it.get("ts"), "desc": it.get("desc") or "", "story": it.get("story")}
+
+
+class Upgrade(unittest.TestCase):
+    def test_old_lines_read_back_as_the_scorer_saw_them(self):
+        for sid, old in OLD.items():
+            with self.subTest(sid):
+                got = [working(w) for w in schema.view(sid, schema.upgrade(sid, old))]
+                self.assertEqual(got, [working(it) for it in old])
+
+    def test_v1_lines_are_left_alone(self):
+        items = [{"title": "a", "url": "u"}]
+        self.assertIs(schema.upgrade("hn", items, schema.SCHEMA), items)
+
+    def test_upgraded_items_hold_only_facts(self):
+        for sid, old in OLD.items():
+            for it in schema.upgrade(sid, old):
+                self.assertLessEqual(set(it), {"title", "url", "value", "about", "since", "extra"}, sid)
+        trend, head, *_ = schema.upgrade("gtrends", OLD["gtrends"])
+        self.assertNotIn("value", head)   # its count was the trend's, scaled
+        gh = schema.upgrade("gh", OLD["gh"])[0]
+        self.assertEqual((gh["title"], gh["about"]), ("a/sim", "Volcano simulator"))
+
+
+class View(unittest.TestCase):
+    def test_a_new_source_needs_only_url_and_title(self):
+        w = schema.view("new", [{"url": "u", "title": "Volcano erupts"}])[0]
+        self.assertEqual(w, {"title": "Volcano erupts", "url": "u", "meta": "", "value": None, "ts": None, "desc": ""})
+
+    def test_youtube_titles_lose_their_brackets_in_the_view_only(self):
+        it = {"url": "u", "title": "Song (Official Video) [4K]", "value": 5, "extra": {"channel": "Band"}}
+        self.assertEqual(schema.view("yt", [it])[0]["title"], "Song")
+        self.assertEqual(schema.view("yt", [{**it, "title": "(Live)"}])[0]["title"], "(Live)")   # nothing left: keep it
+
+    def test_a_headline_pulls_with_a_share_of_its_own_trends_searches(self):
+        items = [{"url": "a", "title": "volcano", "value": 1000, "extra": {"trend": "volcano", "headlines": []}},
+                 {"url": "b", "title": "storm", "value": 50, "extra": {"trend": "storm", "headlines": []}},
+                 {"url": "c", "title": "Volcano erupts", "extra": {"trend": "volcano"}}]
+        self.assertEqual(schema.view("gtrends", items)[2]["value"], 1000 * schema.HEADLINE_SHARE)
+
+
+if __name__ == "__main__":
+    unittest.main()

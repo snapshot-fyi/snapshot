@@ -1,0 +1,122 @@
+"""Snapshot's item schema: what one observation of news is, and the working view scoring and the page draw from it.
+
+Item schema v1 (what every fetcher in sources.py returns, and what the raw log stores). At time t, source s showed
+text x, pointing to thing u, at position r, perhaps with a count v:
+    url     always    identity: "the same thing again"
+    title   always    the words a reader sees, exactly as the source gave them
+    value   optional  attention as a count, in the source's own unit (position in the list is the other measure)
+    about   optional  the source's own extra words about it
+    since   optional  when it was published or started trending, unix seconds
+    extra   optional  everything else worth keeping, raw, under the source's own names
+A field joins the core only once the algorithm needs it from two or more sources; until then it lives in extra.
+Nothing derived goes in: no display text, no weights, no cleaned-up titles. Those are conclusions, made by view().
+
+view(sid, items) turns a fetch into the working items cloud.py and server.py score and the page shows:
+{title, url, meta, value, ts, desc, story?}. Units never matter there: a count only counts as a share of the
+biggest one in the same list. upgrade() reads raw-log lines written before v1, so old logs replay alike.
+"""
+import re
+
+from sources import fmt
+
+SCHEMA = 1
+
+_BRACKETS = re.compile(r"\s*[(\[][^)\]]*[)\]]")
+HEADLINE_SHARE = 0.6   # a Google trend's headlines pull with this share of the trend's searches
+
+
+def _meta(sid, it, x):
+    v = it.get("value")
+    if sid == "hn":
+        return f"{v or 0} pts"
+    if sid == "gh":
+        return "★ " + fmt(v or 0)
+    if sid == "reddit":
+        return f"r/{x.get('subreddit', '')} · {v or 0}"
+    if sid == "x":
+        return f"{v} posts" if v else ""
+    if sid == "gtrends":
+        if "trend" in x and "headlines" not in x:   # one of a trend's headlines
+            return f"{x['publisher']} · trending: {x['trend']}" if x.get("publisher") else f"trending: {x['trend']}"
+        return f"{x['traffic']} searches" if x.get("traffic") else ""
+    if sid == "gnews":
+        return x.get("publisher", "")
+    if sid == "yt":
+        return f"{x.get('channel', '')} · {v or 0:,} views"
+    if sid == "masto":
+        return fmt(v or 0) + " posts"
+    if sid == "wiki":
+        return fmt(v or 0) + " views"
+    return ""
+
+
+def _title(sid, it, x):
+    t = it["title"]
+    if sid == "gh" and it.get("about"):
+        return f"{t} — {it['about']}"   # a repo's name says little; its description says what it is
+    if sid == "gnews" and x.get("publisher") and t.endswith(" - " + x["publisher"]):
+        return t[: -len(x["publisher"]) - 3].strip()   # publisher names would pile up in the cloud
+    if sid == "yt":
+        return _BRACKETS.sub("", t).strip() or t      # "(Official Video)", "[4K]": noise in the cloud
+    return t
+
+
+def view(sid, items):
+    """The working items for one fetch of source sid, in the same order."""
+    searches = {it["extra"]["trend"]: it.get("value") or 0 for it in items
+                if sid == "gtrends" and "headlines" in (it.get("extra") or {})}   # each trend's own count
+    out = []
+    for it in items:
+        x = it.get("extra") or {}
+        w = {"title": _title(sid, it, x), "url": it["url"], "meta": _meta(sid, it, x), "value": it.get("value"),
+             "ts": it.get("since"), "desc": it.get("about") or ""}
+        if sid == "gh":
+            w["desc"] = ""   # its description is already in the title
+        if sid == "gtrends" and "trend" in x:
+            w["story"] = x["trend"]   # a trend and its headlines are one story
+            if "headlines" in x:
+                w["desc"] = " ".join(x.get("headlines", []))   # the trend is described by its headlines,
+            else:
+                w["desc"] = x["trend"]                          # and each headline by the trend it came with
+                w["value"] = searches.get(x["trend"], 0) * HEADLINE_SHARE
+        out.append(w)
+    return out
+
+
+def upgrade(sid, items, v=None):
+    """Raw-log items written under schema v (None: before schema v1) as v1 items."""
+    if v == SCHEMA:
+        return items
+    out = []
+    for it in items:
+        meta, x = it.get("meta") or "", {}
+        n = {"title": it["title"], "url": it["url"]}
+        if it.get("value") is not None:
+            n["value"] = it["value"]
+        if it.get("ts") is not None:
+            n["since"] = it["ts"]
+        if it.get("desc"):
+            n["about"] = it["desc"]
+        if sid == "gh" and " — " in it["title"]:
+            n["title"], n["about"] = it["title"].split(" — ", 1)
+        elif sid == "reddit" and meta.startswith("r/"):
+            x["subreddit"] = meta[2:].rsplit(" · ", 1)[0]
+        elif sid == "gnews" and meta:
+            x["publisher"] = meta
+        elif sid == "yt" and " · " in meta:
+            x["channel"] = meta.rsplit(" · ", 1)[0]
+        elif sid == "gtrends" and it.get("story"):
+            x["trend"] = it["story"]
+            n.pop("about", None)
+            if it["story"] == it["title"]:
+                x["headlines"] = [it["desc"]] if it.get("desc") else []
+                if meta.endswith(" searches"):
+                    x["traffic"] = meta[: -len(" searches")]
+            else:
+                n.pop("value", None)   # a headline's count was the trend's, scaled: view() makes it again
+                if " · trending: " in meta:
+                    x["publisher"] = meta.split(" · trending: ", 1)[0]
+        if x:
+            n["extra"] = x
+        out.append(n)
+    return out

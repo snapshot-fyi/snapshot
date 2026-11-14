@@ -1,5 +1,6 @@
 """Snapshot's raw log: every successful fetch, as the fetcher returned it, one JSON line each:
-{"t": unix seconds, "src": source id, "items": [...]}. Nothing derived (scores, embeddings, events) goes in, so any
+{"t": unix seconds, "src": source id, "v": item schema version, "items": [...]} (lines from before item schema v1 have
+no "v"). Nothing derived (scores, embeddings, events) goes in, so any
 change to the rules can be replayed over it. Lines go to a plain file per UTC hour; once the hour is over it is
 xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAYS are dropped.
 """
@@ -13,11 +14,12 @@ def _name(t):
     return time.strftime("%Y-%m-%dT%H", time.gmtime(t))
 
 
-def append(log_dir, t, src, items):
+def append(log_dir, t, src, items, v=None):
     os.makedirs(log_dir, exist_ok=True)
     name = _name(t)
     with open(os.path.join(log_dir, name + ".jsonl"), "a") as f:
-        f.write(json.dumps({"t": round(t, 3), "src": src, "items": items}, ensure_ascii=False) + "\n")
+        line = {"t": round(t, 3), "src": src, **({"v": v} if v is not None else {}), "items": items}
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
     if _hour.get(log_dir) != name:
         _hour[log_dir] = name
         tidy(log_dir, t)
@@ -37,8 +39,9 @@ def tidy(log_dir, now):
             os.remove(path)
 
 
-def read(log_dir, since=0):
-    """Yields (t, src, items) for fetches at or after `since`, oldest first. A line cut short by a crash is skipped."""
+def read(log_dir, since=0, upgrade=None):
+    """Yields (t, src, items) for fetches at or after `since`, oldest first. A line cut short by a crash is skipped.
+    upgrade(src, items, v), if given, turns each line's items into the current schema (v: the line's, or None)."""
     files = {}   # hour -> its file; if a crash left both copies, the compressed one is complete
     for path in glob.glob(os.path.join(log_dir, "*.jsonl")) + glob.glob(os.path.join(log_dir, "*.jsonl.xz")):
         name = os.path.basename(path)[:13]
@@ -56,4 +59,4 @@ def read(log_dir, since=0):
                 except ValueError:
                     continue
                 if e["t"] >= since:
-                    yield e["t"], e["src"], e["items"]
+                    yield e["t"], e["src"], upgrade(e["src"], e["items"], e.get("v")) if upgrade else e["items"]

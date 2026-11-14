@@ -1,6 +1,7 @@
 *
 !server.py
 !sources.py
+!schema.py
 !cloud.py
 !rawlog.py
 !embed.py

@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, rawlog
+import cloud, embed, rawlog, schema
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
@@ -169,7 +169,7 @@ def seed_stories(now=None):
     dated and tracked from then."""
     now = time.time() if now is None else now
     started = set()
-    for t, sid, items in rawlog.read(RAW_DIR, since=now - STORY_FORGET):
+    for t, sid, items in logged(since=now - STORY_FORGET):
         for it, pull in zip(items, cloud.pulls(items)):
             _track_story(it, pull, t, sid not in started)
         _window.add(sid, items, t)
@@ -225,6 +225,13 @@ class Window:
 
 
 _window = Window()
+
+
+def logged(since, raw_dir=None):
+    """The raw log from `since` on, as (t, source id, working items): every line read as item schema v1, whatever it
+    was written under, then through schema.view(), as the poller does with each fetch."""
+    for t, sid, items in rawlog.read(raw_dir or RAW_DIR, since=since, upgrade=schema.upgrade):
+        yield t, sid, schema.view(sid, items)
 
 
 def rules_version():
@@ -297,7 +304,7 @@ def replay(now=None):
         if _rules == rules_version() and _seen:
             return 0
     window, at, last, n = Window(), None, None, 0   # its own: the poller's is refilled by seed_stories()
-    for t, sid, items in rawlog.read(RAW_DIR, since=now - REPLAY_SPAN):
+    for t, sid, items in logged(since=now - REPLAY_SPAN):
         if at is None:
             at = t
         elif t - at >= REPLAY_STEP and t != last:   # a new poll past the step: score the state up to the last one
@@ -323,9 +330,9 @@ def poll_once(now=None):
     for (sid, _), (status, items, why) in zip(due, results):
         _feeds.setdefault(sid, {}).update(status=status, why=why, tried_at=now)
         if status == "ok":
-            _window.add(sid, items, now)
+            _window.add(sid, schema.view(sid, items), now)
             try:
-                rawlog.append(RAW_DIR, now, sid, items)
+                rawlog.append(RAW_DIR, now, sid, items, v=schema.SCHEMA)   # the facts, not the view
             except OSError as e:
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
     mark_stories(_window.headlines(now)[2], now)

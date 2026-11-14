@@ -1,8 +1,8 @@
-"""Snapshot's sources: each fetcher returns [{title, url, meta, value?, story?, ts?, desc?}]. value (optional) is the
-popularity count; items that share a story id (a Google trend and its headlines) count as one story; ts (optional) is
-when the item was published or started trending, in unix seconds; desc (optional) is the source's own words about the
-story (a link's summary, a trend's explanation, other publishers' headlines), kept where it tells what happened rather
-than what the thing is, so headlines can be grouped into events (see embed.py).
+"""Snapshot's sources: each fetcher returns its list, in the source's own order, as item schema v1 (see schema.py):
+[{url, title, value?, about?, since?, extra?}]. Fetchers record what the source said and nothing they concluded:
+display text, weights and cleaned-up titles are made from these by schema.view(). They may choose which items to
+keep (a language filter, a cap). about is kept where it tells what happened rather than what the thing is (a link's
+summary, a trend's explanation, other publishers' headlines), so headlines can be grouped into events (see embed.py).
 
 Credentials come from the environment:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
@@ -70,8 +70,8 @@ def reddit():
         headers={"Authorization": f"Bearer {_reddit_token['value']}"},
     )
     return [
-        {"title": p["title"], "url": "https://reddit.com" + p["permalink"], "meta": f"r/{p['subreddit']} · {p['ups']}", "value": p["ups"],
-         "ts": p.get("created_utc")}
+        {"title": p["title"], "url": "https://reddit.com" + p["permalink"], "value": p["ups"],
+         "since": p.get("created_utc"), "extra": {"subreddit": p["subreddit"]}}
         for p in (c["data"] for c in d["data"]["children"])
     ]
 
@@ -85,8 +85,7 @@ def x_trends():
         {
             "title": t["trend_name"],
             "url": "https://x.com/search?q=" + t["trend_name"].replace("#", "%23").replace(" ", "%20"),
-            "meta": f"{t['tweet_count']} posts" if t.get("tweet_count") else "",
-            "value": t.get("tweet_count") or 0,
+            "value": t.get("tweet_count"),
         }
         for t in d.get("data", [])[:50]
     ]
@@ -99,7 +98,7 @@ def google_trends():
     # Google has no public Trends API; this is the "Daily Search Trends" RSS feed that powers trends.google.com/trending.
     # A trend is a bare search phrase ("microsoft ceo"), so each one also brings its top headlines: they carry the
     # names and context (who, what happened) that tie it to stories in the other feeds. The trend and its headlines
-    # share a "story" id, so the page counts them as one story, not three.
+    # name the trend in extra.trend, so they count as one story, not three (see schema.view).
     geo = re.sub(r"[^A-Za-z-]", "", os.environ.get("GTRENDS_GEO", "US")) or "US"
     req = Request(f"https://trends.google.com/trending/rss?geo={geo}", headers={"User-Agent": "Mozilla/5.0 " + UA})
     with urlopen(req, timeout=10) as r:
@@ -113,7 +112,7 @@ def google_trends():
         raw = (it.findtext("ht:approx_traffic", namespaces=ns) or "").strip()
         m = re.match(r"(\d+)\s*([KM]?)", raw.replace(",", ""), re.I)
         n = int(m.group(1)) * {"": 1, "K": 1000, "M": 1000000}[m.group(2).upper()] if m else 0
-        ts = rfc822(it.findtext("pubDate"))   # when the trend started; its headlines carry no date of their own
+        since = rfc822(it.findtext("pubDate"))   # when the trend started; its headlines carry no date of their own
         heads = []
         for ni in it.findall("ht:news_item", ns):
             head = (ni.findtext("ht:news_item_title", namespaces=ns) or "").strip()
@@ -121,19 +120,11 @@ def google_trends():
             if not head or not link.startswith("http") or not _EN.search(head):
                 continue   # skip headlines in other languages: their words would just be noise
             heads.append((head, link, (ni.findtext("ht:news_item_source", namespaces=ns) or "").strip()))
-        # the trend is described by its headlines, and each headline by the trend it came with
-        items.append({
-            "title": title,
-            "url": "https://www.google.com/search?q=" + quote(title),
-            "meta": f"{raw} searches" if raw else "",
-            "value": n,
-            "story": title,
-            "ts": ts,
-            "desc": " ".join(head for head, _, _ in heads),
-        })
+        # a headline has no count of its own: it pulls with a share of its trend's searches (see schema.view)
+        items.append({"title": title, "url": "https://www.google.com/search?q=" + quote(title), "value": n, "since": since,
+                      "extra": {"trend": title, "traffic": raw, "headlines": [head for head, _, _ in heads]}})
         for head, link, src in heads[:2]:
-            items.append({"title": head, "url": link, "meta": f"{src} · trending: {title}" if src else f"trending: {title}", "value": n * 0.6, "story": title,
-                          "ts": ts, "desc": title})
+            items.append({"title": head, "url": link, "since": since, "extra": {"trend": title, "publisher": src}})
     return items[:60]
 
 
@@ -145,9 +136,9 @@ def related_headlines(description, title):
 
 
 def google_news():
-    # Google News "Top stories" RSS: no key, but no CORS either. Titles end in " - <publisher>", which we strip
-    # so publisher names don't pile up in the cloud. No popularity counts: feed order is the ranking. Each story
-    # lists the same story's headlines from other publishers: they are its description.
+    # Google News "Top stories" RSS: no key, but no CORS either. Titles end in " - <publisher>" (schema.view strips
+    # it). No popularity counts: feed order is the ranking. Each story lists the same story's headlines from other
+    # publishers: they are its about.
     req = Request("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", headers={"User-Agent": "Mozilla/5.0 " + UA})
     with urlopen(req, timeout=10) as r:
         root = ET.fromstring(r.read())
@@ -155,17 +146,15 @@ def google_news():
     for it in root.iterfind(".//item"):
         title, link = (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
         src = (it.findtext("source") or "").strip()
-        if src and title.endswith(" - " + src):
-            title = title[: -len(src) - 3].strip()
-        if title and link.startswith("http"):
-            items.append({"title": title, "url": link, "meta": src, "ts": rfc822(it.findtext("pubDate")),
-                          "desc": " ".join(related_headlines(it.findtext("description"), title))})
+        own = title[: -len(src) - 3].strip() if src and title.endswith(" - " + src) else title
+        if own and link.startswith("http"):
+            items.append({"title": title, "url": link, "since": rfc822(it.findtext("pubDate")),
+                          "about": " ".join(related_headlines(it.findtext("description"), own)), "extra": {"publisher": src}})
     return items
 
 
 def youtube():
     # chart=mostPopular: since YouTube dropped its Trending page (July 2025) this is trending music, movies and gaming.
-    # Bracketed bits ("(Official Video)", "[4K]") are dropped from titles: they'd only be noise in the cloud.
     key = os.environ.get("YOUTUBE_API_KEY")
     if not key:
         raise NotConfigured("Set YOUTUBE_API_KEY to enable YouTube")
@@ -173,14 +162,12 @@ def youtube():
     d = http_json("https://www.googleapis.com/youtube/v3/videos?" + q)
     items = []
     for v in d.get("items", []):
-        title = re.sub(r"\s*[(\[][^)\]]*[)\]]", "", v["snippet"]["title"]).strip()
-        views = int(v.get("statistics", {}).get("viewCount", 0))
         items.append({
-            "title": title or v["snippet"]["title"],
+            "title": v["snippet"]["title"],
             "url": "https://www.youtube.com/watch?v=" + v["id"],
-            "meta": f"{v['snippet']['channelTitle']} · {views:,} views",
-            "value": views,
-            "ts": iso(v["snippet"].get("publishedAt")),
+            "value": int(v.get("statistics", {}).get("viewCount", 0)),
+            "since": iso(v["snippet"].get("publishedAt")),
+            "extra": {"channel": v["snippet"]["channelTitle"]},
         })
     return items
 
@@ -191,7 +178,7 @@ def hacker_news():
         stories = list(pool.map(lambda i: http_json(f"https://hacker-news.firebaseio.com/v0/item/{i}.json"), ids))
     return [
         {"title": s["title"], "url": s.get("url") or f"https://news.ycombinator.com/item?id={s['id']}",
-         "meta": f"{s.get('score', 0)} pts", "value": s.get("score", 0), "ts": s.get("time")}
+         "value": s.get("score", 0), "since": s.get("time")}
         for s in stories if s and s.get("title")
     ]
 
@@ -205,8 +192,8 @@ def github():
     d = http_json(f"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&per_page=50",
                   headers=headers)
     return [
-        {"title": r["full_name"] + (" — " + r["description"] if r.get("description") else ""), "url": r["html_url"],
-         "meta": "★ " + fmt(r["stargazers_count"]), "value": r["stargazers_count"], "ts": iso(r.get("created_at"))}
+        {"title": r["full_name"], "url": r["html_url"], "value": r["stargazers_count"], "since": iso(r.get("created_at")),
+         **({"about": r["description"]} if r.get("description") else {})}
         for r in d["items"]
     ]
 
@@ -217,8 +204,8 @@ def mastodon():
     links += http_json("https://mastodon.social/api/v1/trends/links?limit=20&offset=20")
     for link in links:
         n = sum(int(h["uses"]) for h in link.get("history", [])[:2])
-        out.append({"title": link.get("title") or link["url"], "url": link["url"], "meta": fmt(n) + " posts", "value": n,
-                    "ts": iso(link.get("published_at")), "desc": (link.get("description") or "").strip()})
+        out.append({"title": link.get("title") or link["url"], "url": link["url"], "value": n,
+                    "since": iso(link.get("published_at")), "about": (link.get("description") or "").strip()})
     return out
 
 
@@ -226,8 +213,8 @@ def bluesky():
     # getTrends: the same list as getTrendingTopics, plus when each trend started
     d = http_json("https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25")   # 25 is the API's max
     return [
-        {"title": t["displayName"], "url": t["link"] if t["link"].startswith("http") else "https://bsky.app" + t["link"], "meta": "",
-         "ts": iso(t.get("startedAt")), "desc": (t.get("description") or "").strip()}
+        {"title": t["displayName"], "url": t["link"] if t["link"].startswith("http") else "https://bsky.app" + t["link"],
+         "since": iso(t.get("startedAt")), "about": (t.get("description") or "").strip()}
         for t in d["trends"]
     ]
 
@@ -238,7 +225,7 @@ def wikipedia():
     arts = [a for a in d["items"][0]["articles"] if not re.match(r"(Main_Page|Special:|Wikipedia:|Portal:|-)", a["article"])]
     return [
         {"title": a["article"].replace("_", " "), "url": "https://en.wikipedia.org/wiki/" + quote(a["article"], safe="-_.!~*'()"),
-         "meta": fmt(a["views"]) + " views", "value": a["views"]}
+         "value": a["views"]}
         for a in arts[:60]
     ]
 

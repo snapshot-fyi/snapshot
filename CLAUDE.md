@@ -31,18 +31,20 @@ dependencies are fine where they help. No frontend build step.
 | File | Role |
 |---|---|
 | `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/` (index.html only) and `/api/cloud`. |
-| `sources.py` | One fetcher per source, each returning `[{title, url, meta, value?, story?, ts?, desc?}]`. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. |
+| `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. |
+| `schema.py` | Item schema v1 (`SCHEMA`). `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
-| `rawlog.py` | Append-only log of every successful fetch (unscored) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
+| `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
 | `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the raw log through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--json]`. |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
 | `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_embed`, `test_metrics`). |
 
 ### Data flow (each minute, `server.poll_once`)
 
-1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result
-   is appended to the raw log and added to the `Window`.
+1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result's v1
+   facts are appended to the raw log, and its `schema.view()` is added to the `Window`. Restart seeding, replays
+   and `metrics.py` read the log the same way (`server.logged()`).
 2. `mark_stories` updates per-headline memory (`_story_seen`, by URL): first-seen time and running averages of pull.
 3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
    carries count in full ("live"); dropped ones fade linearly over `WINDOW` (1h). Only live headlines can bring a
@@ -56,6 +58,9 @@ dependencies are fine where they help. No frontend build step.
 
 ### Invariants worth knowing
 
+- **Facts vs conclusions:** fetchers return only what the source said (item schema v1); anything derived (display
+  text, weights, cleaned titles) lives in `schema.view()` or later. A field joins the v1 core only once the algorithm
+  needs it from two or more sources; until then it goes in `extra` under the source's own name.
 - **Baselines:** the first batch on an empty memory (words or headlines) counts as old and steady, so a fresh
   start doesn't paint everything as new.
 - **Rules version:** `server.rules_version()` combines `cloud.RULES_VERSION`, the tau/window settings, and the
