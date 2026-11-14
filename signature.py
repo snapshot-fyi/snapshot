@@ -1,5 +1,5 @@
 """Event signatures: the few words that pin down what an event is about and set it apart from the other events, shown
-beside the cloud as each event's anchor ("Jake Bauers · Brewers · Red Sox · deal"). Not a sentence, and not a title:
+beside the cloud as each event's anchor ("Jake Bauers × Brewers × Red Sox × deal"). Not a sentence, and not a title:
 the headlines say what happened; the signature says what it is about.
 
 Class-based TF-IDF (as BERTopic names its topics): a word's weight in an event is the share of the event's headlines

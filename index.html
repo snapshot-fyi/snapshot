@@ -18,7 +18,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  .wrap { margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
   /* the page is the cloud: just the logo and name top-left and an info button top-right, floating over it. The logo
      ring is the live signal; everything else (sources, how to read it) is in the info panel. */
@@ -34,22 +34,34 @@
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
   /* the cloud, and beside it the events behind it, each named by its signature (the words its headlines share that
-     set it apart). Hovering one lights up the other: a word's events, an event's words. Phones: the list below. */
+     set it apart), flush right under the info button. Hovering one lights up the other: a word's events, an event's
+     words. Phones: the list below. */
   .main { flex: 1; display: flex; min-height: 0; }
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
-  #events { width: 300px; flex: none; padding: 64px 0 24px 8px; }
+  #events { width: clamp(220px, 21vw, 320px); flex: none; padding: 60px 0 24px; }
+  /* side by side, the cloud stops short of the list instead of running under it */
+  @media (min-width: 900px) { #cloud { margin-right: clamp(16px, 2vw, 32px); } }
   #events[hidden] { display: none; }
   #evlist { list-style: none; margin: 0; padding: 0; }
-  /* shaded as the cloud's words are: dark gray while still climbing this hour, light once it stops, vermilion for the
-     biggest movers of the last ~15 minutes; hover darkens it the same way */
-  .ev { --c: hsl(0 0% calc(82% - 42% * var(--recent))); display: block; width: 100%; margin: 0; padding: 7px 10px; border: 0; border-radius: 8px;
-    background: none; text-align: left; cursor: pointer; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c));
-    font: 600 15px/1.3 var(--display); letter-spacing: -.01em; transition: background .12s, opacity .15s, color .15s; -webkit-tap-highlight-color: transparent; }
-  .ev i { color: var(--ink3); font-style: normal; font-weight: 500; opacity: .6; }
-  .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { background: #f5f5f5; outline: none;
-    color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
+  /* quiet light gray, so the cloud carries the color; dark gray when it is the one hovered, open, or behind the word
+     hovered in the cloud. One line each, right-aligned with its dot at the edge: terms that don't fit are left off
+     (fitEvents), the full signature heads its card. */
+  .ev { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 8px; width: 100%; margin: 0; padding: 5px 0; border: 0; background: none;
+    text-align: right; cursor: pointer; color: #b4b4b4; font: 400 15px/1.35 var(--display); letter-spacing: -.003em;
+    transition: opacity .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+  .ev .sig { min-width: 0; overflow: hidden; white-space: nowrap; }
+  /* × between terms: these words meet in one event (as in a collaboration), not a sentence */
+  .ev i { margin: 0 .1em; color: #d4d4d4; font-style: normal; font-weight: 300; }
+  .ev b { font-weight: inherit; }
+  /* its dot, as a story's in a card: dark gray while still climbing this hour, light once it stops, and plain vermilion
+     for the biggest movers of the last ~15 minutes, so the text can stay quiet */
+  .ev .dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: hsl(0 0% calc(82% - 42% * var(--recent))); }
+  .ev .dot.lit { background: var(--accent); }
+  .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { color: #3a3a3a; outline: none; }
   #events.focus .ev:not(.rel):not([aria-expanded="true"]) { opacity: .35; }
-  @media (max-width: 899px) { .main { flex-direction: column; } #cloud { min-height: 72vh; } #events { width: auto; padding: 8px 0 32px; } }
+  /* phones: the list below, all of it on the first screen; the cloud takes what is left */
+  @media (max-width: 899px) { .wrap { height: 100vh; height: 100dvh; min-height: 0; } .main { flex-direction: column; }
+    #cloud { min-height: 280px; } #events { width: auto; padding: 4px 0 calc(14px + env(safe-area-inset-bottom)); } .ev { padding: 4px 0; } }
   #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
@@ -138,7 +150,7 @@
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
     <p>Beside it, the events behind the cloud with the biggest surge, each named by the words its headlines share that set
-      it apart from the rest, and shaded as the words are.</p>
+      it apart from the rest. Its dot is shaded as a story's.</p>
     <p><span class="for-mouse">Hover a word to see related ones and its events, or an event to see its words; click either
       for its stories.</span><span class="for-touch">Touch and drag to see related words, tap one again for its stories; tap an
       event to see its words, again for its stories.</span></p>
@@ -337,15 +349,32 @@ function drawEvents(events, stories) {
       .map(it => ({ it, id: it.source, w: it.pull ?? 0 }));
     const el = linked(document.createElement('button'));
     el.className = 'ev'; el.type = 'button'; el._ev = e.id;
-    el._t = { key: 'ev' + e.id, label: e.signature.join(' · '), sources: new Set(items.map(x => x.id)), items };
-    el.style.setProperty('--fresh', e.fresh ?? 0);     // the biggest movers vermilion
-    el.style.setProperty('--recent', e.recent ?? 0);   // still-climbing events dark, stopped ones light
-    e.signature.forEach((w, i) => { if (i) { const dot = document.createElement('i'); dot.textContent = ' · '; el.append(dot); } el.append(w); });
+    el._t = { key: 'ev' + e.id, label: e.signature.join(' × '), sources: new Set(items.map(x => x.id)), items };
+    const dot = document.createElement('span');
+    dot.className = (e.fresh ?? 0) >= 0.15 ? 'dot lit' : 'dot';   // the cards' cut for "climbing right now"
+    dot.style.setProperty('--recent', e.recent ?? 0);
+    const sig = document.createElement('span'); sig.className = 'sig';
+    e.signature.forEach((w, i) => {   // each term in its own span (with the × before it), so fitEvents can drop whole terms
+      const t = document.createElement('span');
+      if (i) { const x = document.createElement('i'); x.textContent = '×'; t.append(' ', x, ' '); }
+      const term = document.createElement('b'); term.textContent = w; t.append(term);
+      sig.append(t);
+    });
+    el.append(dot, sig);
     const li = document.createElement('li'); li.append(el);
     return li;
   });
   evList.replaceChildren(...rows);
+  lastEvents = [events, stories];
+  fitEvents();
 }
+// one line each: a signature too long for the column loses its last terms (its weakest-placed words) until it fits
+function fitEvents() {
+  for (const sig of evList.querySelectorAll('.sig')) {
+    while (sig.children.length > 1 && sig.scrollWidth > sig.clientWidth + 1) sig.lastElementChild.remove();
+  }
+}
+let lastEvents = null;
 // Clusters, biggest word first. When the server groups headlines into events, a word sits with the event that gives
 // it the most pull, so each cluster reads like one story. Otherwise a word joins the cluster whose head shares most
 // of its stories (at least half), else it starts its own. Clusters are capped so the cloud keeps several centres.
@@ -439,7 +468,11 @@ function drawCloud() {
   layer.style.transition = '';
 }
 let resizeTimer;
-addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (pop.hidden) drawCloud(); }, 200); });
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
+  if (!pop.hidden) return;
+  if (lastEvents) drawEvents(...lastEvents);   // the column's width changed: fit the signatures again
+  drawCloud();
+}, 200); });
 
 const LABEL = { ok: 'Live', setup: 'Needs setup', err: 'Failing' };
 function summarize() {
@@ -501,8 +534,8 @@ async function refresh() {
   for (const w of snap.words) { SURGE.set(w.key, w.surge); FRESH.set(w.key, w.fresh); RECENT.set(w.key, w.recent); }
   summarize();
   applySizes();
+  drawEvents(snap.events || [], snap.stories);   // first: the list takes its width, then the cloud fits what is left
   drawCloud();
-  drawEvents(snap.events || [], snap.stories);
   if (!lastList.length) document.getElementById('msg').textContent = 'Nothing to show yet · retrying in a minute';
 }
 refresh();
