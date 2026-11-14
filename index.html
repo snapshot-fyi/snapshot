@@ -18,15 +18,13 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  :root { --gutter: clamp(16px, 3vw, 40px); --hdr: 20px; }
-  @media (max-width: 600px) { :root { --hdr: 14px; } }
-  .wrap { margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
   /* the page is the cloud: just the logo and name top-left and an info button top-right, floating over it. The logo
      ring is the live signal; everything else (sources, how to read it) is in the info panel. */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
-    padding: var(--hdr) var(--gutter); pointer-events: none; }
+    padding: 20px clamp(16px, 3vw, 40px); pointer-events: none; }
   header > * { pointer-events: auto; }
   .brand { display: flex; align-items: center; gap: 8px; }
   .ring { width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--ink3); }   /* grey: no source reachable */
@@ -35,53 +33,7 @@
   h1 { margin: 0; color: var(--ink2); font: 600 15px/1 var(--display); letter-spacing: -.02em; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
-  /* the cloud, and the events behind it, each named by its signature (the words its headlines share that set it
-     apart), in one scrolling line at the top. Hovering one lights up the other: a word's events, an event's words. */
-  .main { flex: 1; display: flex; min-height: 0; }
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
-  #events { width: clamp(220px, 21vw, 320px); flex: none; padding: 60px 0 24px; }
-  #events[hidden] { display: none; }
-  #evlist { list-style: none; margin: 0; padding: 0; }
-  /* quiet light gray, so the cloud carries the color; dark gray when it is the one hovered, open, or behind the word
-     hovered in the cloud. One line each, right-aligned with its dot at the edge: terms that don't fit are left off
-     (fitEvents), the full signature heads its card. */
-  .ev { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 8px; width: 100%; margin: 0; padding: 5px 0; border: 0; background: none;
-    text-align: right; cursor: pointer; color: #b4b4b4; font: 400 15px/1.35 var(--display); letter-spacing: -.003em;
-    transition: opacity .15s, color .15s; -webkit-tap-highlight-color: transparent; }
-  .ev .sig { min-width: 0; overflow: hidden; white-space: nowrap; }
-  /* × between terms: these words meet in one event (as in a collaboration), not a sentence */
-  .ev i { margin: 0 .1em; color: #d4d4d4; font-style: normal; font-weight: 300; }
-  .ev b { font-weight: inherit; }
-  /* its dot, as a story's in a card: dark gray while still climbing this hour, light once it stops, and plain vermilion
-     for the biggest movers of the last ~15 minutes, so the text can stay quiet */
-  .ev .dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: hsl(0 0% calc(82% - 42% * var(--recent))); }
-  .ev .dot.lit { background: var(--accent); }
-  .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { color: #3a3a3a; outline: none; }
-  #events.focus .ev:not(.rel):not([aria-expanded="true"]) { opacity: .35; }
-  /* one line across the top, scrolling sideways when it runs long (centred when it fits); the cloud keeps the whole
-     width below it, centred on the page. Wide screens: in the header's row, between the name and the info button;
-     phones: a row of its own under it, edge to edge, swiped. */
-  .wrap { height: 100vh; height: 100dvh; min-height: 0; }
-  .main { padding-top: 52px; }
-  #cloud { min-height: 260px; }
-  /* the header's row: --hdr in, 24px tall (the info button), so the strip shares its centre with the name; 1px
-     lower than that, since smaller, lighter text centred on the same line reads as sitting high */
-  #events { position: fixed; z-index: 6; top: calc(var(--hdr) + 1px); height: 24px; display: flex; align-items: center;
-    left: calc(var(--gutter) + 128px); right: calc(var(--gutter) + 44px); width: auto; padding: 0; }
-  #evlist { flex: 1; min-width: 0; display: flex; gap: 30px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent); }
-  #evlist::-webkit-scrollbar { display: none; }
-  #evlist li { flex: none; }
-  #evlist li:first-child { margin-left: auto; } #evlist li:last-child { margin-right: auto; }
-  .ev { flex-direction: row; width: auto; text-align: left; font-size: 14px; line-height: 1; padding: 4px 0; }
-  @media (max-width: 899px) {
-    .main { padding-top: calc(var(--hdr) + 64px); }
-    #events { top: calc(var(--hdr) + 32px); left: 0; right: 0; }
-    #evlist { padding: 2px var(--gutter); gap: 24px;
-      -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 40px), transparent);
-      mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 40px), transparent); }
-  }
   #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
@@ -126,15 +78,21 @@
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
     #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
-  @media (max-width: 600px) { #info { top: 46px; } }
+  @media (max-width: 600px) { header { padding-top: 14px; } #info { top: 46px; } }
 
   #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease); }
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease);
+    max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
   #pop[hidden] { display: none; }
   #pop.pinned { border-color: rgba(0,0,0,.22); }
   @keyframes pop-in { from { opacity: 0; translate: 0 4px; } }
   #pop .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 8px 8px; color: var(--ink2); font-size: 12px; white-space: nowrap; }
   #pop .ph b { color: var(--ink); font: 600 18px/1.2 var(--display); letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere; }
+  #pop .ph span { margin-left: auto; }
+  /* close: a card can fill a phone's screen, leaving nowhere to tap outside it. A 32px target, drawn smaller. */
+  #pop .x { flex: none; align-self: center; width: 32px; height: 32px; margin: -8px -6px -8px -4px; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: var(--ink3); font: 300 22px/1 var(--ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #pop .x:hover, #pop .x:focus-visible { color: var(--ink); background: #f2f2f2; outline: none; }
   #pop ul { list-style: none; margin: 0; padding: 0; }
   #pop li a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; transition: background .12s; }
   #pop li a:hover, #pop li a:focus-visible { background: #f5f5f5; outline: none; }
@@ -158,10 +116,7 @@
     <div id="status" class="brand" role="status" title="Connecting…"><i class="ring"></i><h1>Snapshot</h1><span class="sr">Connecting…</span></div>
     <button id="info-btn" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
   </header>
-  <div class="main">
-    <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
-    <aside id="events" aria-label="Top events" hidden><ol id="evlist"></ol></aside>
-  </div>
+  <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <div id="info" role="dialog" aria-label="About Snapshot" hidden>
     <h2>Snapshot</h2>
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
@@ -169,11 +124,8 @@
     <p>Words repeated across 2+ headlines about one story. Bigger = a bigger topic today (above its last ~6 hours); darker = still growing
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
-    <p>Beside it, the events behind the cloud with the biggest surge, each named by the words its headlines share that set
-      it apart from the rest. Its dot is shaded as a story's.</p>
-    <p><span class="for-mouse">Hover a word to see related ones and its events, or an event to see its words; click either
-      for its stories.</span><span class="for-touch">Touch and drag to see related words, tap one again for its stories; tap an
-      event to see its words, again for its stories.</span></p>
+    <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
+      see related words, tap one again for its stories.</span></p>
   </div>
 </div>
 
@@ -225,33 +177,27 @@ function hidePop(force) {
   if (pinned && !force) return;
   touched = null;
   pop.hidden = true;
-  clearFocus();
-  document.querySelectorAll('.word[aria-expanded="true"], .ev[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
+  dropEntry();
+  if (resized) { resized = false; drawCloud(); }
+  document.getElementById('cloud').classList.remove('focus');
+  document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
 }
-// fade the rest of the cloud, keeping words that share a story with this one (a word, or an event: its stories), and
-// fade the event list, keeping the events those stories belong to
+// fade the rest of the cloud, keeping words that share a story with this one
 function setFocus(t) {
   const stories = new Set(t.items.map(x => x.it));
   for (const w of WORDS.values()) w.classList.toggle('rel', w._t.items.some(x => stories.has(x.it)));
-  const events = new Set(t.items.map(x => x.it.event));
-  for (const r of evList.children) r.firstChild.classList.toggle('rel', events.has(r.firstChild._ev));
   document.getElementById('cloud').classList.add('focus');
-  evAside.classList.add('focus');
-}
-function clearFocus() {
-  document.getElementById('cloud').classList.remove('focus');
-  evAside.classList.remove('focus');
 }
 // hover ends: back to the open card's words, or the plain cloud
 function restoreFocus() {
-  const open = document.querySelector('.word[aria-expanded="true"], .ev[aria-expanded="true"]');
+  const open = document.querySelector('.word[aria-expanded="true"]');
   if (open && !pop.hidden) setFocus(open._t);
   else if (touched) setFocus(touched._t);
-  else clearFocus();
+  else document.getElementById('cloud').classList.remove('focus');
 }
 function showPop(t, el) {
   clearTimeout(hideTimer);
-  document.querySelectorAll('.word[aria-expanded="true"], .ev[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
+  document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
   el.setAttribute('aria-expanded', 'true');
   setFocus(t);
   pop.replaceChildren();
@@ -265,7 +211,10 @@ function showPop(t, el) {
   const b = document.createElement('b'); b.textContent = t.label;
   const count = document.createElement('span');
   count.textContent = `${n} mention${n > 1 ? 's' : ''}${fresh ? ` · ${fresh} new` : ''} · ${t.sources.size} source${t.sources.size > 1 ? 's' : ''}`;
-  head.append(b, count);
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'x'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+  x.addEventListener('click', e => { e.stopPropagation(); pinned = null; hidePop(true); });
+  head.append(b, count, x);
   const ul = document.createElement('ul');
   for (const { it, id } of shown) {
     const li = document.createElement('li');
@@ -292,8 +241,17 @@ function showPop(t, el) {
   if (n > shown.length) { const more = document.createElement('div'); more.className = 'more'; more.textContent = `+ ${n - shown.length} more`; pop.appendChild(more); }
   pop.classList.toggle('pinned', pinned === el);
   pop.hidden = false;
+  pop.scrollTop = 0;
   placePop(el);
+  if (pinned === el) openEntry();
 }
+// the browser's back button closes an open card: opening one adds a history entry (one, however many cards are opened
+// in turn), and closing it any other way takes that entry back, so back then leaves the page as usual
+let cardEntry = false;
+function openEntry() { if (!cardEntry) { history.pushState({ card: true }, ''); cardEntry = true; } }
+function dropEntry() { if (cardEntry) { cardEntry = false; history.back(); } }
+addEventListener('popstate', () => { if (cardEntry) { cardEntry = false; pinned = null; hidePop(true); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { pinned = null; hidePop(true); } });
 // how long ago, from the server's clock (snapshot time minus publish time), so a wrong local clock can't skew it
 function ago(sec) {
   const m = Math.max(0, sec / 60);
@@ -335,11 +293,6 @@ const WORDS = new Map();   // term key -> its button
 function wordEl(t) {
   const el = document.createElement('button');
   el.className = 'word new'; el.type = 'button';
-  return linked(el);
-}
-// hover (or a first tap) lights up what is related; a click (or a second tap) opens its stories. Shared by the cloud's
-// words and the event list, whose element carries its term (el._t: label, sources, items) the same way.
-function linked(el) {
   el.setAttribute('aria-expanded', 'false');
   // leaving waits a beat, so gliding onto a neighbour hands the fade straight over instead of flashing back to normal
   el.addEventListener('mouseenter', () => { clearTimeout(leaveTimer); setFocus(el._t); });
@@ -359,47 +312,6 @@ function linked(el) {
   });
   return el;
 }
-// ---- the event list: each event as a term of its own (its signature, its stories), so hover, tap and its card work
-// exactly as a word's do
-const evAside = document.getElementById('events'), evList = document.getElementById('evlist');
-// a mouse wheel scrolls the one-line strip sideways
-evList.addEventListener('wheel', e => {
-  if (evList.scrollWidth <= evList.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  e.preventDefault(); evList.scrollLeft += e.deltaY;
-}, { passive: false });
-function drawEvents(events, stories) {
-  evAside.hidden = !events.length;
-  const rows = events.map(e => {
-    const items = stories.filter(s => s.event === e.id).sort((a, b) => (b.pull ?? 0) - (a.pull ?? 0))
-      .map(it => ({ it, id: it.source, w: it.pull ?? 0 }));
-    const el = linked(document.createElement('button'));
-    el.className = 'ev'; el.type = 'button'; el._ev = e.id;
-    el._t = { key: 'ev' + e.id, label: e.signature.join(' × '), sources: new Set(items.map(x => x.id)), items };
-    const dot = document.createElement('span');
-    dot.className = (e.fresh ?? 0) >= 0.15 ? 'dot lit' : 'dot';   // the cards' cut for "climbing right now"
-    dot.style.setProperty('--recent', e.recent ?? 0);
-    const sig = document.createElement('span'); sig.className = 'sig';
-    e.signature.forEach((w, i) => {   // each term in its own span (with the × before it), so fitEvents can drop whole terms
-      const t = document.createElement('span');
-      if (i) { const x = document.createElement('i'); x.textContent = '×'; t.append(' ', x, ' '); }
-      const term = document.createElement('b'); term.textContent = w; t.append(term);
-      sig.append(t);
-    });
-    el.append(dot, sig);
-    const li = document.createElement('li'); li.append(el);
-    return li;
-  });
-  evList.replaceChildren(...rows);
-  lastEvents = [events, stories];
-  fitEvents();
-}
-// one line each: a signature too long for the column loses its last terms (its weakest-placed words) until it fits
-function fitEvents() {
-  for (const sig of evList.querySelectorAll('.sig')) {
-    while (sig.children.length > 1 && sig.scrollWidth > sig.clientWidth + 1) sig.lastElementChild.remove();
-  }
-}
-let lastEvents = null;
 // Clusters, biggest word first. When the server groups headlines into events, a word sits with the event that gives
 // it the most pull, so each cluster reads like one story. Otherwise a word joins the cluster whose head shares most
 // of its stories (at least half), else it starts its own. Clusters are capped so the cloud keeps several centres.
@@ -492,11 +404,9 @@ function drawCloud() {
   for (const el of els) el.classList.remove('new');
   layer.style.transition = '';
 }
-let resizeTimer;
+let resizeTimer, resized = false;   // a resize while a card is open waits for it to close, so the card doesn't jump
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
-  if (!pop.hidden) return;
-  if (lastEvents) drawEvents(...lastEvents);   // the column's width changed: fit the signatures again
-  drawCloud();
+  if (pop.hidden) drawCloud(); else resized = true;
 }, 200); });
 
 const LABEL = { ok: 'Live', setup: 'Needs setup', err: 'Failing' };
@@ -559,7 +469,6 @@ async function refresh() {
   for (const w of snap.words) { SURGE.set(w.key, w.surge); FRESH.set(w.key, w.fresh); RECENT.set(w.key, w.recent); }
   summarize();
   applySizes();
-  drawEvents(snap.events || [], snap.stories);   // first: the list takes its width, then the cloud fits what is left
   drawCloud();
   if (!lastList.length) document.getElementById('msg').textContent = 'Nothing to show yet · retrying in a minute';
 }

@@ -221,8 +221,9 @@ first 14 hours. Start from it rather than from scratch:
         the few words 2+ headlines share that set the event apart ("Jake Bauers · Brewers · Red Sox · deal"), which
         also matched same-kind events better than embeddings (0.93 vs 0.89 AUC). An LLM title can come later as a
         "read more" line.
-        - [x] Signatures on the page (`signature.py`): the top 10 events by surge in one scrolling line at the top, each by
-              its signature, linked both ways (hover a word: its events; hover an event: its words; click: its stories).
+        - [x] Signatures on the page (`signature.py`): the top 10 events by surge listed by signature, linked both ways
+              with the cloud. Tried beside the cloud, then as one scrolling line at the top; taken off the page again on
+              2026-11-14 as too cramped, to revisit (the API still serves `events`, and their signatures are stored).
         - [x] Signatures over time and in matching (E3, `EXPERIMENTS.md`). Each event's signature is stored in
               `event_signatures` whenever it changes (checked every 5 minutes): a free history. A headline now joins
               an event only if its signature agrees too (`SIG_JOIN` 0.1), and new headlines that match an event
