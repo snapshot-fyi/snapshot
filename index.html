@@ -33,14 +33,12 @@
   h1 { margin: 0; color: var(--ink2); font: 600 15px/1 var(--display); letter-spacing: -.02em; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
-  /* the cloud, and beside it the events behind it, each named by its signature (the words its headlines share that
-     set it apart), flush right under the info button. Hovering one lights up the other: a word's events, an event's
-     words. Phones: the list below. */
+  /* the cloud, and the events behind it, each named by its signature (the words its headlines share that set it
+     apart): one scrolling line in the header on wide screens, a list below the cloud on phones. Hovering one lights up
+     the other: a word's events, an event's words. */
   .main { flex: 1; display: flex; min-height: 0; }
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
   #events { width: clamp(220px, 21vw, 320px); flex: none; padding: 60px 0 24px; }
-  /* side by side, the cloud stops short of the list instead of running under it */
-  @media (min-width: 900px) { #cloud { margin-right: clamp(16px, 2vw, 32px); } }
   #events[hidden] { display: none; }
   #evlist { list-style: none; margin: 0; padding: 0; }
   /* quiet light gray, so the cloud carries the color; dark gray when it is the one hovered, open, or behind the word
@@ -59,6 +57,22 @@
   .ev .dot.lit { background: var(--accent); }
   .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { color: #3a3a3a; outline: none; }
   #events.focus .ev:not(.rel):not([aria-expanded="true"]) { opacity: .35; }
+  /* wide screens: one line across the top, between the name and the info button, scrolling sideways when it runs
+     long (centred when it fits); the cloud keeps the whole width below it, centred on the page */
+  @media (min-width: 900px) {
+    .main { padding-top: 52px; }
+    /* the header's row: 20px in, 24px tall (the info button), so the strip shares its centre with the name; 1px
+       lower than that, since smaller, lighter text centred on the same line reads as sitting high */
+    #events { position: fixed; z-index: 6; top: 21px; height: 24px; display: flex; align-items: center; left: calc(clamp(16px, 3vw, 40px) + 128px);
+      right: calc(clamp(16px, 3vw, 40px) + 44px); width: auto; padding: 0; }
+    #evlist { flex: 1; min-width: 0; display: flex; gap: 30px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent); }
+    #evlist::-webkit-scrollbar { display: none; }
+    #evlist li { flex: none; }
+    #evlist li:first-child { margin-left: auto; } #evlist li:last-child { margin-right: auto; }
+    .ev { flex-direction: row; width: auto; text-align: left; font-size: 14px; line-height: 1; padding: 4px 0; }
+  }
   /* phones: the list below, all of it on the first screen; the cloud takes what is left */
   @media (max-width: 899px) { .wrap { height: 100vh; height: 100dvh; min-height: 0; } .main { flex-direction: column; }
     #cloud { min-height: 280px; } #events { width: auto; padding: 4px 0 calc(14px + env(safe-area-inset-bottom)); } .ev { padding: 4px 0; } }
@@ -342,6 +356,11 @@ function linked(el) {
 // ---- the event list: each event as a term of its own (its signature, its stories), so hover, tap and its card work
 // exactly as a word's do
 const evAside = document.getElementById('events'), evList = document.getElementById('evlist');
+// a mouse wheel scrolls the one-line strip sideways
+evList.addEventListener('wheel', e => {
+  if (evList.scrollWidth <= evList.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault(); evList.scrollLeft += e.deltaY;
+}, { passive: false });
 function drawEvents(events, stories) {
   evAside.hidden = !events.length;
   const rows = events.map(e => {
