@@ -269,3 +269,67 @@ Steps 1-2 can run now; 3-4 wait for the archive.
   - **Still open:** surprise per new
     headline rather than per event; HN's near-duplicate posts (7 in 22 minutes) as spread within one source;
     Trends' `since` as an early time.
+
+## E2: Event titles and signatures (Phase 2 step 3)
+
+### Question
+
+What should name an event on the page: a sentence from a language model, or a few words the headlines themselves
+agree on? And can those words also help decide which event a headline belongs to?
+
+### Title bake-off (`experiments/titles_cases.py`, `titles_bakeoff.py`, `titles_phrases.py`)
+
+52 events from production's 24 hours to 2026-11-14 15:40 UTC, each 30 minutes after birth (`titles_cases.md`): the
+30 multi-source and 12 single-source events that rose highest, 8 at random, and the FAA ground stop. Eight models
+through OpenRouter, one prompt (8 words or fewer, only facts 2+ headlines state), about $0.28 in all:
+
+| Method | Titled | Mean words | Words in no headline | Cost / 52 | s / title |
+|---|---|---|---|---|---|
+| Opus 5.5 | 52 | 7.3 | 18% | $0.165 | 1.8 |
+| Haiku 5.5 | 52 | 7.7 | 18% | $0.004 | 1.3 |
+| Sonnet 5.5 | 52 | 8.6 | 20% | $0.084 | 1.5 |
+| Gemma 4 26B | 42 | | | $0.022 | 40 |
+| gpt-oss 20B | 48 | | | $0.002 | 1.4 |
+| Llama 3.2 3B / Gemma 3 4B / Ministral 3B | 51-52 | 5.5-5.9 | 13-23% | ~$0.001 | 0.7 |
+| shared n-gram / word graph (free) | 42 / 45 | 3.1 / 3.3 | 0% | 0 | 0 |
+
+- Claude titles are accurate and readable; Haiku is nearly Opus at a fortieth of the price. All got the FAA case
+  right (the nationwide stop, not NYC's).
+- The small open models invent facts: "Putin, Zelenskyy meet on Ukraine", "Nvidia searches for three new CEOs",
+  "Woman killed on Kansas soccer field" (the driver was the woman; two died). Gemma 4 was slow and often returned no
+  JSON. Ruled out for now.
+- A word check can't grade the Claude titles: most of their 18% new words are honest paraphrase ("signs" for "agrees
+  to deal"). The free word-overlap "consensus" score put every method near 0.5.
+- Phrases built only from shared words can't invent anything, but name *who* more than *what happened* ("Jake
+  Bauers", "Ukraine talks") and find nothing for 7-10 events.
+
+### Signatures (`experiments/signatures.py`)
+
+The reframe: not a sentence but an anchor, "Jake Bauers · Brewers · Red Sox · deal": enough to know what the
+event is about, with the headlines one click away. Class-based TF-IDF (as BERTopic names topics): a word's weight is
+the share of the event's headlines using it times its rarity among the day's 541 events; names two headlines put side
+by side stay whole; only words 2+ headlines use are shown, up to 6, in headline order. Free and deterministic.
+
+- **Display** (`signatures_display.md`): mostly good anchors ("Van Hollen · Schumer Senate · majority leader",
+  "Tanker · cruise ship · Mississippi River · Orleans", "Fritz · Musetti · Stockholm"). Weak where headlines share
+  little: the fallback to one headline's words gives noise ("Trump · necessary · second-term · sidelines"), and
+  "nationwide" lost out on the FAA event to "airports".
+- **Matching**, on E1's 137 hand-labelled join tests (AUC, 1 perfect, 0.5 chance):
+
+  | | same event vs same kind | vs unrelated | vs both |
+  |---|---|---|---|
+  | embedding (potion) | 0.89 | 0.97 | 0.91 |
+  | signature | **0.93** | 0.94 | **0.93** |
+  | mean of the two | 0.91 | 0.96 | 0.92 |
+
+  The signature is better exactly where embeddings are weakest, telling a new instance from the same kind of event
+  (names, places and teams are exact words; embeddings blur them); embeddings stay better at unrelated pairs. A plain
+  mean doesn't combine them well; a gate (join only if both agree) or a learned mix is the next thing to try. On the
+  FAA probe both keep the same gap (+0.16), so neither alone splits nationwide from NYC.
+
+### Next
+
+- Signatures on the page as the event's anchor, kept per event over time (they double as a free history).
+- Try signature + embedding together in `tracker.py`'s join test and for reviving an ended event, measured on the
+  labelled pairs and by `metrics.py`.
+- LLM titles (Haiku) later, if at all, as a "read more" line under the anchor.

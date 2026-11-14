@@ -216,7 +216,11 @@ first 14 hours. Start from it rather than from scratch:
         surge from 22:00 to 02:00. Most of the top 5 by surge are single-source Google Trends searches ("bryce
         james", "mega millions"), since a trend's pull is high and it arrives all at once: worth weighing sources
         when events start driving the page (open decision 1).
-  - [ ] Step 3, titles.
+  - [ ] Step 3, naming events. Tested in E2 (`EXPERIMENTS.md`): LLM titles are readable (Haiku nearly matches Opus
+        at a fortieth of the price) but small local models invent facts. Leaning instead toward a free *signature*:
+        the few words 2+ headlines share that set the event apart ("Jake Bauers · Brewers · Red Sox · deal"), which
+        also matched same-kind events better than embeddings (0.93 vs 0.89 AUC). An LLM title can come later as a
+        "read more" line.
 - [ ] Phase 3: snapshot v2, Today view, event cards
 
 ### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)
