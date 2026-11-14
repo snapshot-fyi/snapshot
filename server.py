@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, rawlog, schema, sources, store, tracker
+import cloud, embed, rawlog, schema, signature, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
@@ -404,6 +404,33 @@ def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] |
         _store = None
 
 
+EVENTS_SHOWN = 10   # events listed beside the cloud
+
+
+def top_events(window: Window, stories: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
+    """The events behind the cloud's stories, biggest surge first, up to EVENTS_SHOWN, each with its signature (the
+    words that set it apart from the window's other events; see signature.py) for the page to list beside the cloud.
+    Its stories carry its id, which is how the page ties an event to its words."""
+    tk = window.tracker
+    heads: dict[int, list[str]] = {}   # event -> its headlines in the window
+    for its in window.headlines(now)[0].values():
+        for it in its:
+            k = tk.owner.get(it["url"])
+            if k is not None and it["title"] not in heads.setdefault(k, []):
+                heads[k].append(it["title"])
+    shown = {s["event"] for s in stories if s.get("event", -1) > 0 and s["event"] in tk.alive}
+    ranked = sorted(shown, key=lambda k: (-tk.alive[k].surge, -tk.alive[k].pull, k))[:EVENTS_SHOWN]
+    df = signature.background(heads)
+    # shaded as words are: recent, the share of its surge from the last hour (dark while climbing, light once it
+    # stops), and fresh, its growth in the last ~15 minutes against the fastest-growing event's, squared
+    top = max((e.growth for e in tk.alive.values() if e.at == now), default=0.0) or 1.0
+    return [{"id": k, "signature": signature.signature(heads.get(k, []), df, len(heads)),
+             "surge": round(tk.alive[k].surge, 3), "recent": round(tk.alive[k].rising, 3),
+             "fresh": round((tk.alive[k].growth / top) ** 2, 3), "sources": tk.alive[k].sources,
+             "headlines": tk.alive[k].heads}
+            for k in ranked]
+
+
 def load_events(now: float | None = None) -> None:
     """Before the first poll: pick up the events the last run was following, so their ids carry on."""
     _window.tracker = tracker.load(_open_store().db, tracker.rules(), time.time() if now is None else now)
@@ -460,12 +487,19 @@ def poll_once(now=None):
             s["pull"], s["recent"], s["fresh"] = v[7], v[6], round((v[5] / top) ** 2, 3)
         else:
             s["pull"], s["recent"], s["fresh"] = None, 0.0, 0.0
+    listed: list[dict[str, Any]] = []
+    try:
+        listed = top_events(_window, stories, now) if _embedder else []
+    except Exception as e:   # the cloud goes out without its list
+        print(f"listing events failed: {type(e).__name__}: {e}", flush=True)
+        listed = []
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}
                     for sid, name, _ in SOURCES],
         "stories": stories,
         "words": out,
+        "events": listed,
     }
     return _snapshot
 

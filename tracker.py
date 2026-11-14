@@ -96,6 +96,8 @@ class Event:
     quick: float | None = None
     heads: int = 0
     sources: int = 0
+    rising: float = 0.0            # the share of its surge that came in the last hour, 0-1, as words' "recent"
+    growth: float = 0.0            # how far pull is above its 15-minute level: how much it grew just now
     new: int = 0                   # headlines it took in the last JUMP_SPAN
     jumped: float | None = None    # when it last jumped
     joins: list[float] = field(default_factory=list)   # when each headline after its birth's joined, the last ~75m
@@ -216,7 +218,11 @@ class Tracker:
         for k, (pull, srcs, n) in sums.items():
             e = self.alive[k]
             gap = 0.0 if e.at is None else t - e.at
-            e.surge = max(0.0, pull - (pull if e.usual is None else e.usual))   # against its level before this poll
+            usual = pull if e.usual is None else e.usual   # its levels before this poll, as words' are read
+            e.surge = max(0.0, pull - usual)
+            e.rising = min(1.0, max(0.0, (pull - (pull if e.recent is None else e.recent)) / (pull - usual))) \
+                if pull > usual else 0.0
+            e.growth = max(0.0, pull - (pull if e.quick is None else e.quick))
             e.usual = follow(e.usual, pull, gap, USUAL_TAU)
             e.recent = follow(e.recent, pull, gap, RECENT_TAU)
             e.quick = follow(e.quick, pull, gap, QUICK_TAU)

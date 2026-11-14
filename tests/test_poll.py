@@ -298,6 +298,25 @@ class Poller(unittest.TestCase):
         rows = server._open_store().db.execute("SELECT event, t, heads, sources, surge FROM event_scores").fetchall()
         self.assertEqual(rows, [(1, 1000, 3, 2, 0.0)])   # the first event of a fresh start is the baseline
 
+    def test_the_snapshot_lists_the_events_behind_the_cloud_with_signatures(self):
+        server._embedder = Fake(related=True)
+        snap = server.poll_once(now=1000)
+        (ev,) = snap["events"]
+        self.assertEqual(ev["id"], snap["stories"][0]["event"])
+        self.assertIn("Volcano", ev["signature"])
+        self.assertEqual((ev["headlines"], ev["sources"]), (3, 2))
+        self.assertEqual((ev["recent"], ev["fresh"]), (0.0, 0.0))   # a fresh start is the baseline: not moving
+
+    def test_without_events_the_list_is_empty(self):
+        self.assertEqual(server.poll_once(now=1000)["events"], [])
+
+    def test_a_failing_list_never_stops_the_cloud(self):
+        server._embedder = Fake(related=True)
+        with mock.patch.object(server.signature, "signature", side_effect=ValueError("boom")):
+            snap = server.poll_once(now=1000)
+        self.assertEqual(snap["events"], [])
+        self.assertTrue(snap["words"])
+
     def test_without_a_loaded_tracker_nothing_is_saved(self):
         server._embedder = Fake(related=True)
         server.poll_once(now=1000)

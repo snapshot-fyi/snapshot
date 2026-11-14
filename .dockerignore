@@ -4,6 +4,7 @@
 !schema.py
 !store.py
 !tracker.py
+!signature.py
 !cloud.py
 !rawlog.py
 !embed.py

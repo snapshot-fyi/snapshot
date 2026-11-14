@@ -221,6 +221,10 @@ first 14 hours. Start from it rather than from scratch:
         the few words 2+ headlines share that set the event apart ("Jake Bauers · Brewers · Red Sox · deal"), which
         also matched same-kind events better than embeddings (0.93 vs 0.89 AUC). An LLM title can come later as a
         "read more" line.
+        - [x] Signatures on the page (`signature.py`): the top 10 events by surge listed beside the cloud, each by its
+              signature, linked both ways (hover a word: its events; hover an event: its words; click: its stories).
+        - [ ] Keep each event's signature over time (a free history), and try signature + embedding in the tracker's
+              join test and for reviving ended events.
 - [ ] Phase 3: snapshot v2, Today view, event cards
 
 ### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)

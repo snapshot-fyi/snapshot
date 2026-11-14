@@ -33,7 +33,23 @@
   h1 { margin: 0; color: var(--ink2); font: 600 15px/1 var(--display); letter-spacing: -.02em; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
+  /* the cloud, and beside it the events behind it, each named by its signature (the words its headlines share that
+     set it apart). Hovering one lights up the other: a word's events, an event's words. Phones: the list below. */
+  .main { flex: 1; display: flex; min-height: 0; }
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
+  #events { width: 300px; flex: none; padding: 64px 0 24px 8px; }
+  #events[hidden] { display: none; }
+  #evlist { list-style: none; margin: 0; padding: 0; }
+  /* shaded as the cloud's words are: dark gray while still climbing this hour, light once it stops, vermilion for the
+     biggest movers of the last ~15 minutes; hover darkens it the same way */
+  .ev { --c: hsl(0 0% calc(82% - 42% * var(--recent))); display: block; width: 100%; margin: 0; padding: 7px 10px; border: 0; border-radius: 8px;
+    background: none; text-align: left; cursor: pointer; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c));
+    font: 600 15px/1.3 var(--display); letter-spacing: -.01em; transition: background .12s, opacity .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+  .ev i { color: var(--ink3); font-style: normal; font-weight: 500; opacity: .6; }
+  .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { background: #f5f5f5; outline: none;
+    color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
+  #events.focus .ev:not(.rel):not([aria-expanded="true"]) { opacity: .35; }
+  @media (max-width: 899px) { .main { flex-direction: column; } #cloud { min-height: 72vh; } #events { width: auto; padding: 8px 0 32px; } }
   #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
@@ -110,7 +126,10 @@
     <div id="status" class="brand" role="status" title="Connecting…"><i class="ring"></i><h1>Snapshot</h1><span class="sr">Connecting…</span></div>
     <button id="info-btn" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
   </header>
-  <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
+  <div class="main">
+    <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
+    <aside id="events" aria-label="Top events" hidden><ol id="evlist"></ol></aside>
+  </div>
   <div id="info" role="dialog" aria-label="About Snapshot" hidden>
     <h2>Snapshot</h2>
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
@@ -118,8 +137,11 @@
     <p>Words repeated across 2+ headlines about one story. Bigger = a bigger topic today (above its last ~6 hours); darker = still growing
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
-    <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
-      see related words, tap one again for its stories.</span></p>
+    <p>Beside it, the events behind the cloud with the biggest surge, each named by the words its headlines share that set
+      it apart from the rest, and shaded as the words are.</p>
+    <p><span class="for-mouse">Hover a word to see related ones and its events, or an event to see its words; click either
+      for its stories.</span><span class="for-touch">Touch and drag to see related words, tap one again for its stories; tap an
+      event to see its words, again for its stories.</span></p>
   </div>
 </div>
 
@@ -171,25 +193,33 @@ function hidePop(force) {
   if (pinned && !force) return;
   touched = null;
   pop.hidden = true;
-  document.getElementById('cloud').classList.remove('focus');
-  document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
+  clearFocus();
+  document.querySelectorAll('.word[aria-expanded="true"], .ev[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
 }
-// fade the rest of the cloud, keeping words that share a story with this one
+// fade the rest of the cloud, keeping words that share a story with this one (a word, or an event: its stories), and
+// fade the event list, keeping the events those stories belong to
 function setFocus(t) {
   const stories = new Set(t.items.map(x => x.it));
   for (const w of WORDS.values()) w.classList.toggle('rel', w._t.items.some(x => stories.has(x.it)));
+  const events = new Set(t.items.map(x => x.it.event));
+  for (const r of evList.children) r.firstChild.classList.toggle('rel', events.has(r.firstChild._ev));
   document.getElementById('cloud').classList.add('focus');
+  evAside.classList.add('focus');
+}
+function clearFocus() {
+  document.getElementById('cloud').classList.remove('focus');
+  evAside.classList.remove('focus');
 }
 // hover ends: back to the open card's words, or the plain cloud
 function restoreFocus() {
-  const open = document.querySelector('.word[aria-expanded="true"]');
+  const open = document.querySelector('.word[aria-expanded="true"], .ev[aria-expanded="true"]');
   if (open && !pop.hidden) setFocus(open._t);
   else if (touched) setFocus(touched._t);
-  else document.getElementById('cloud').classList.remove('focus');
+  else clearFocus();
 }
 function showPop(t, el) {
   clearTimeout(hideTimer);
-  document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
+  document.querySelectorAll('.word[aria-expanded="true"], .ev[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
   el.setAttribute('aria-expanded', 'true');
   setFocus(t);
   pop.replaceChildren();
@@ -273,6 +303,11 @@ const WORDS = new Map();   // term key -> its button
 function wordEl(t) {
   const el = document.createElement('button');
   el.className = 'word new'; el.type = 'button';
+  return linked(el);
+}
+// hover (or a first tap) lights up what is related; a click (or a second tap) opens its stories. Shared by the cloud's
+// words and the event list, whose element carries its term (el._t: label, sources, items) the same way.
+function linked(el) {
   el.setAttribute('aria-expanded', 'false');
   // leaving waits a beat, so gliding onto a neighbour hands the fade straight over instead of flashing back to normal
   el.addEventListener('mouseenter', () => { clearTimeout(leaveTimer); setFocus(el._t); });
@@ -291,6 +326,25 @@ function wordEl(t) {
     else { hidePop(true); setFocus(el._t); }   // the pointer is still on the word: keep its hover highlight
   });
   return el;
+}
+// ---- the event list: each event as a term of its own (its signature, its stories), so hover, tap and its card work
+// exactly as a word's do
+const evAside = document.getElementById('events'), evList = document.getElementById('evlist');
+function drawEvents(events, stories) {
+  evAside.hidden = !events.length;
+  const rows = events.map(e => {
+    const items = stories.filter(s => s.event === e.id).sort((a, b) => (b.pull ?? 0) - (a.pull ?? 0))
+      .map(it => ({ it, id: it.source, w: it.pull ?? 0 }));
+    const el = linked(document.createElement('button'));
+    el.className = 'ev'; el.type = 'button'; el._ev = e.id;
+    el._t = { key: 'ev' + e.id, label: e.signature.join(' · '), sources: new Set(items.map(x => x.id)), items };
+    el.style.setProperty('--fresh', e.fresh ?? 0);     // the biggest movers vermilion
+    el.style.setProperty('--recent', e.recent ?? 0);   // still-climbing events dark, stopped ones light
+    e.signature.forEach((w, i) => { if (i) { const dot = document.createElement('i'); dot.textContent = ' · '; el.append(dot); } el.append(w); });
+    const li = document.createElement('li'); li.append(el);
+    return li;
+  });
+  evList.replaceChildren(...rows);
 }
 // Clusters, biggest word first. When the server groups headlines into events, a word sits with the event that gives
 // it the most pull, so each cluster reads like one story. Otherwise a word joins the cluster whose head shares most
@@ -448,6 +502,7 @@ async function refresh() {
   summarize();
   applySizes();
   drawCloud();
+  drawEvents(snap.events || [], snap.stories);
   if (!lastList.length) document.getElementById('msg').textContent = 'Nothing to show yet · retrying in a minute';
 }
 refresh();

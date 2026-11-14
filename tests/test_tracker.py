@@ -145,6 +145,19 @@ class Scoring(unittest.TestCase):
         self.assertAlmostEqual(e.usual, 2 + 4 * (1 - math.exp(-240 / tracker.USUAL_TAU)))
         self.assertEqual(e.surge, 4.0)   # against its usual before this poll
 
+    def test_rising_and_growth_shade_it_as_words_are(self):
+        tk = tracker.Tracker()
+        scored(tk, T0, {0: heads("a1", "a2")})
+        e = tk.alive[1]
+        self.assertEqual((e.rising, e.growth), (0.0, 0.0))   # the baseline: not climbing
+        scored(tk, T0 + 240, {0: heads("a1", "a2")}, pulls={"a1": 3.0, "a2": 3.0})
+        self.assertAlmostEqual(e.growth, 4.0)                 # above its 15-minute level as it stood
+        self.assertEqual(e.rising, 1.0)                       # all its surge came in the last hour
+        for m in range(5, 120):                               # then it holds steady for two hours
+            scored(tk, T0 + 60 * m, {0: heads("a1", "a2")}, pulls={"a1": 3.0, "a2": 3.0})
+        self.assertLess(e.growth, 0.01)
+        self.assertLess(e.rising, 0.5)                        # still above its 6h level, but no longer climbing
+
     def test_new_counts_headlines_joined_in_the_last_span(self):
         tk = tracker.Tracker()
         scored(tk, T0, {0: heads("a1", "a2")})
