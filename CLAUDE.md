@@ -98,6 +98,8 @@ never sleep.
 
 `PLAN.md` holds the current core plan (ingest → persistent events → snapshot) and its status. Read it
 before starting algorithmic or storage work, and tick off or revise it as phases land.
+`EXPERIMENTS.md` holds ideas tested against the fact store before they shape the product (E1: flagging stories
+before they blow up, by surprise in embedding space plus spread); record results there.
 
 ## Keeping this file current
 
