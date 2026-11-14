@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import schema
 
 # Fetches as the fetchers returned them before v1: what the old raw log holds, and so what view() must rebuild.
+RETIRED = {"gh"}   # as server.RETIRED: GitHub, dropped as a source on 2026-11-14
+
 OLD = {
     "hn": [{"title": "FAA issues ground stop", "url": "https://n.example/1", "meta": "1089 pts", "value": 1089, "ts": 1794603953}],
     "gh": [{"title": "a/sim — Volcano simulator", "url": "https://github.com/a/sim", "meta": "★ 1.2k", "value": 1234, "ts": 1794600000},
@@ -43,6 +45,8 @@ def working(it):
 class Upgrade(unittest.TestCase):
     def test_old_lines_read_back_as_the_scorer_saw_them(self):
         for sid, old in OLD.items():
+            if sid in RETIRED:
+                continue   # never scored again (server.RETIRED); test_upgraded_items_hold_only_facts reads its facts
             with self.subTest(sid):
                 got = [working(w) for w in schema.view(sid, schema.upgrade(sid, old))]
                 self.assertEqual(got, [working(it) for it in old])

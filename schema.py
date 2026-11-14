@@ -72,8 +72,6 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
     v = it.get("value")
     if sid == "hn":
         return f"{v or 0} pts"
-    if sid == "gh":
-        return "★ " + fmt(v or 0)
     if sid == "reddit":
         return f"r/{x.get('subreddit', '')} · {v or 0}"
     if sid == "x":
@@ -95,8 +93,6 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
 
 def _title(sid: str, it: Item, x: dict[str, Any]) -> str:
     t = it["title"]
-    if sid == "gh" and it.get("about"):
-        return f"{t} — {it['about']}"   # a repo's name says little; its description says what it is
     if sid == "gnews" and x.get("publisher") and t.endswith(" - " + x["publisher"]):
         return t[: -len(x["publisher"]) - 3].strip()   # publisher names would pile up in the cloud
     if sid == "yt":
@@ -113,8 +109,6 @@ def view(sid: str, items: list[Item]) -> list[Working]:
         x = it.get("extra") or {}
         w: Working = {"title": _title(sid, it, x), "url": it["url"], "meta": _meta(sid, it, x), "value": it.get("value"),
              "ts": it.get("since"), "desc": it.get("about") or ""}
-        if sid == "gh":
-            w["desc"] = ""   # its description is already in the title
         if sid == "gtrends" and "trend" in x:
             w["story"] = x["trend"]   # a trend and its headlines are one story
             if "headlines" in x:
@@ -140,7 +134,7 @@ def upgrade(sid: str, items: list[Any], v: int | None = None) -> list[Item]:
             n["since"] = it["ts"]
         if it.get("desc"):
             n["about"] = it["desc"]
-        if sid == "gh" and " — " in it["title"]:
+        if sid == "gh" and " — " in it["title"]:   # GitHub, dropped as a source on 2026-11-14: its facts stay
             n["title"], n["about"] = it["title"].split(" — ", 1)
         elif sid == "reddit" and meta.startswith("r/"):
             x["subreddit"] = meta[2:].rsplit(" · ", 1)[0]

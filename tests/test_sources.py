@@ -121,10 +121,6 @@ CANNED = {
     "v0/item/1": {"id": 1, "title": "Show HN: a volcano", "score": 99, "time": T},       # no url: a text post
     "v0/item/2": {"id": 2, "title": "FAA ground stop", "url": "https://n.example/faa", "score": 300, "time": T},
     "v0/item/3": None,                                                                    # deleted
-    "api.github.com": {"items": [{"full_name": "a/sim", "html_url": "https://github.com/a/sim", "stargazers_count": 1200,
-                                  "description": "Volcano simulator", "created_at": "2026-11-13T15:50:00Z"},
-                                 {"full_name": "b/bare", "html_url": "https://github.com/b/bare", "stargazers_count": 3,
-                                  "description": None, "created_at": None}]},
     "trends/links": lambda url: [] if "offset" in url else [
         {"title": "Volcano erupts", "url": "https://n.example/1", "history": [{"uses": "5"}, {"uses": "2"}, {"uses": "99"}],
          "published_at": "2026-11-13T15:50:00Z", "description": "Lava"}],
@@ -185,11 +181,6 @@ class Contract(unittest.TestCase):
         a, b = self.fetch(sources.youtube)
         self.assertEqual((a["title"], a["value"], a["since"], a["extra"]), ("Song (Official Video)", 1234, T, {"channel": "Band"}))
         self.assertEqual((b["value"], b.get("since")), (0, None))
-
-    def test_github_name_is_the_title_and_its_description_the_about(self):
-        a, b = self.fetch(sources.github)
-        self.assertEqual((a["title"], a["about"], a["since"]), ("a/sim", "Volcano simulator", T))
-        self.assertNotIn("about", b)
 
     def test_mastodon_counts_the_last_two_days_of_posts(self):
         self.assertEqual(self.fetch(sources.mastodon)[0]["value"], 7)

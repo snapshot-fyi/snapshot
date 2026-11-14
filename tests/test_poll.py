@@ -43,7 +43,7 @@ class Poller(unittest.TestCase):
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         server._story_seen.clear()
         server._window = server.Window()
-        self.calls = {"a": 0, "gh": 0}
+        self.calls = {"a": 0, "slow": 0}
         self.fail_a = False
         self.extra = False
         self.extra_ts = {}
@@ -66,23 +66,25 @@ class Poller(unittest.TestCase):
                     it["about"] = self.desc[it["title"]]
             return out
 
-        def gh():
-            self.calls["gh"] += 1
+        def slow():
+            self.calls["slow"] += 1
             return items("volcano-sim — Volcano simulator")
 
         def locked():
             raise NotConfigured("Set KEY")
 
         self._sources = server.SOURCES
-        server.SOURCES = [("a", "A", a), ("gh", "GitHub", gh), ("k", "Keyed", locked)]
+        server.SOURCES = [("a", "A", a), ("slow", "Slow", slow), ("k", "Keyed", locked)]
+        self._every, server.EVERY = server.EVERY, {"slow": 600}
 
     def tearDown(self):
         server.SOURCES = self._sources
+        server.EVERY = getattr(self, "_every", server.EVERY)
         self.dir.cleanup()
 
     def test_snapshot_has_words_stories_and_statuses(self):
         snap = server.poll_once(now=1000)
-        self.assertEqual({s["id"]: s["status"] for s in snap["sources"]}, {"a": "ok", "gh": "ok", "k": "setup"})
+        self.assertEqual({s["id"]: s["status"] for s in snap["sources"]}, {"a": "ok", "slow": "ok", "k": "setup"})
         self.assertEqual(snap["sources"][2]["why"], "Set KEY")
         w = {w["key"]: w for w in snap["words"]}
         self.assertIn("volcano", w)
@@ -161,15 +163,15 @@ class Poller(unittest.TestCase):
         self.fail_a = True
         server.poll_once(now=1060)
         log = list(server.rawlog.read(server.RAW_DIR))
-        self.assertEqual([(t, src) for t, src, _ in log], [(1000, "a"), (1000, "gh")])   # not a's failure, not the keyed one
+        self.assertEqual([(t, src) for t, src, _ in log], [(1000, "a"), (1000, "slow")])   # not a's failure, not the keyed one
         self.assertEqual(log[0][2], items("Volcano erupts", "Volcano ash spreads"))
 
     def test_slow_sources_wait_their_turn(self):
         server.poll_once(now=1000)
         server.poll_once(now=1060)
-        self.assertEqual(self.calls, {"a": 2, "gh": 1})
+        self.assertEqual(self.calls, {"a": 2, "slow": 1})
         server.poll_once(now=1600)
-        self.assertEqual(self.calls["gh"], 2)
+        self.assertEqual(self.calls["slow"], 2)
 
     def test_a_failing_sources_headlines_fade_out_over_the_window(self):
         server.poll_once(now=1000)
@@ -246,14 +248,14 @@ class Poller(unittest.TestCase):
         self.assertTrue(all("event" not in s for s in server._snapshot["stories"]))
 
     def test_stories_carry_their_event(self):
-        server._embedder = Fake(related=True, group=lambda t: "gh" if "sim" in t else "a")
+        server._embedder = Fake(related=True, group=lambda t: "slow" if "sim" in t else "a")
         self.extra = True
         snap = server.poll_once(now=1000)
         self.assertEqual([s["event"] for s in snap["stories"]], [1, 1, 1])   # the cluster's persistent event
 
     def test_a_word_counts_only_the_events_it_repeats_in(self):
-        # "a" has three volcano headlines in one event; GitHub's lone volcano repo is another event, so it adds nothing
-        server._embedder = Fake(related=True, group=lambda t: "gh" if "sim" in t else "a")
+        # "a" has three volcano headlines in one event; the slow source's lone volcano item is another event, so it adds nothing
+        server._embedder = Fake(related=True, group=lambda t: "slow" if "sim" in t else "a")
         self.extra = True
         w = {w["key"]: w for w in server.poll_once(now=1000)["words"]}["volcano"]
         self.assertEqual(w["sources"], ["a"])
@@ -277,7 +279,7 @@ class Poller(unittest.TestCase):
         server._window = server.Window()   # a restart: nothing in memory
         server.load_events(now=1300)
         again = {s["url"]: s["event"] for s in server.poll_once(now=1300)["stories"]}
-        self.assertEqual(again, {u: first[u] for u in again})   # GitHub isn't due again yet
+        self.assertEqual(again, {u: first[u] for u in again})   # the slow source isn't due again yet
         self.assertEqual(len(again), 2)
         self.assertEqual(server._open_store().db.execute("SELECT id, last FROM events").fetchall(), [(1, 1300)])
 
@@ -335,12 +337,13 @@ class Poller(unittest.TestCase):
 class Window(unittest.TestCase):
     def test_a_slow_sources_headlines_stay_live_between_its_polls(self):
         w = server.Window()
-        w.add("gh", items("volcano-sim — Volcano simulator"), 1000)
+        w.add("slow", items("volcano-sim — Volcano simulator"), 1000)
         w.add("a", items("Volcano erupts"), 1000)
-        feeds, pull, live = w.headlines(1000 + server.EVERY["gh"])     # GitHub's next poll is only now due
-        self.assertEqual(list(live), ["gh"])                           # "a" has missed polls: its headline fades
-        self.assertEqual(pull[id(feeds["gh"][0])], 1.0)
-        self.assertAlmostEqual(pull[id(feeds["a"][0])], 1 - server.EVERY["gh"] / server.WINDOW)
+        with mock.patch.object(server, "EVERY", {"slow": 600}):
+            feeds, pull, live = w.headlines(1000 + 600)                # the slow source's next poll is only now due
+        self.assertEqual(list(live), ["slow"])                         # "a" has missed polls: its headline fades
+        self.assertEqual(pull[id(feeds["slow"][0])], 1.0)
+        self.assertAlmostEqual(pull[id(feeds["a"][0])], 1 - 600 / server.WINDOW)
 
 
 class Replay(unittest.TestCase):
@@ -361,7 +364,7 @@ class Replay(unittest.TestCase):
         self._sources = server.SOURCES
         # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it
         server.SOURCES = [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads")),
-                          ("gh", "GitHub", lambda: items("volcano-sim — Volcano simulator"))]
+                          ("slow", "Slow", lambda: items("volcano-sim — Volcano simulator"))]
         with open(server.SEEN_FILE, "w") as f:   # learned under rules that no longer apply
             json.dump({"rules": "old", "words": {"volcano": [0, self.NOW - 60_000, 9.9]}}, f)
 
@@ -629,12 +632,12 @@ class Backfill(unittest.TestCase):
         for t in (1000, 1060, 1120, 1180):
             self.log(t, "hn", v1("Volcano erupts"))
             server._store.add(t, "hn", "ok", items=v1("Volcano erupts"), schema=1)
-        self.log(1000, "gh", v1("volcano-sim"))
-        server._store.add(1000, "gh", "ok", items=v1("volcano-sim"), schema=1)
-        self.log(1060, "gh", v1("volcano-sim", "lava-map"))    # a slower source's fetch the store missed
+        self.log(1000, "slow", v1("volcano-sim"))
+        server._store.add(1000, "slow", "ok", items=v1("volcano-sim"), schema=1)
+        self.log(1060, "slow", v1("volcano-sim", "lava-map"))    # a slower source's fetch the store missed
         self.assertEqual(server.backfill(), 1)
-        self.assertEqual([f for f in self.stored() if f[1] == "gh"], [(1000, "gh", ["volcano-sim"]),
-                                                                      (1060, "gh", ["volcano-sim", "lava-map"])])
+        self.assertEqual([f for f in self.stored() if f[1] == "slow"], [(1000, "slow", ["volcano-sim"]),
+                                                                      (1060, "slow", ["volcano-sim", "lava-map"])])
 
     def test_fetches_the_store_missed_while_the_log_kept_going_are_added(self):
         server.SOURCES = [("hn", "HN", lambda: v1("Volcano erupts", "Volcano ash"))]
@@ -691,6 +694,14 @@ class ReadsTheStore(unittest.TestCase):
             got = [items[0]["title"] for _, _, items in server.logged(0)]
         self.assertEqual(got, ["Only in the log"])
         self.assertIn("reading the raw log", said.call_args.args[0])
+
+    def test_a_retired_sources_facts_stay_stored_but_out_of_restarts_and_replays(self):
+        server._open_store().add(1000, "gh", "ok", items=v1("spam-fork"), schema=1)
+        server._open_store().add(1000, "hn", "ok", items=v1("Volcano erupts"), schema=1)
+        server.rawlog.append(server.RAW_DIR, 1000, "gh", v1("spam-fork"), v=1)
+        self.assertEqual([sid for _, sid, _ in server.logged(0)], ["hn"])
+        self.assertEqual([sid for _, sid, _ in server.logged(0, raw_dir=server.RAW_DIR)], [])
+        self.assertEqual(len(list(server._open_store().read(0))), 2)   # still stored
 
     def test_another_store_file_is_read_and_closed(self):
         other = os.path.join(os.path.dirname(server.DB_FILE), "copy.db")

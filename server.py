@@ -126,7 +126,10 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
 # ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
 # It runs whether or not anyone has the page open, so usual levels have no gaps.
 POLL_EVERY = 60
-EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week change slowly
+EVERY: dict[str, int] = {}   # source id -> seconds between its fetches, for a slow or rate-limited source (none now)
+# sources no longer fetched, whose stored facts restarts and replays leave out. GitHub (2026-11-14): its headlines were
+# repo names, mostly spam forks sharing one description, which the cloud read as one huge story (63% of its size).
+RETIRED = {"gh"}
 _feeds: dict[str, dict[str, Any]] = {}   # source id -> {"status": ok|setup|err, "why", "tried_at"}
 _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the rules without embeddings
@@ -241,7 +244,7 @@ def logged(since: float, raw_dir: str | None = None, db: str | None = None
     """Every successful fetch from `since` on, oldest first, as (t, source id, working items): read as item schema v1,
     whatever it was written under, then through schema.view(), as the poller does with each fetch. From the fact
     store (db: another store file than DB_FILE), or from a raw log folder when raw_dir is given or the store can't
-    be opened."""
+    be opened. A RETIRED source's facts stay stored but are left out, so they never come back into the cloud."""
     if raw_dir is None:
         try:
             facts = store.Store(db) if db else _open_store()
@@ -250,13 +253,15 @@ def logged(since: float, raw_dir: str | None = None, db: str | None = None
         else:
             try:
                 for t, sid, items, v in facts.read(since):
-                    yield t, sid, schema.view(sid, schema.upgrade(sid, items, v))
+                    if sid not in RETIRED:
+                        yield t, sid, schema.view(sid, schema.upgrade(sid, items, v))
             finally:
                 if db:
                     facts.close()
             return
     for t, sid, items in rawlog.read(raw_dir or RAW_DIR, since=since, upgrade=schema.upgrade):
-        yield t, sid, schema.view(sid, items)
+        if sid not in RETIRED:
+            yield t, sid, schema.view(sid, items)
 
 
 def rules_version():

@@ -9,7 +9,6 @@ Credentials come from the environment:
   X_BEARER_TOKEN                           (X developer portal; paid API tier)
   YOUTUBE_API_KEY                          (Google Cloud console, YouTube Data API v3; free quota)
   GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
-  GITHUB_TOKEN                             (optional; any token lifts GitHub search from 10 to 30 requests a minute)
 """
 import base64, contextvars, html, json, os, re, time
 from contextlib import contextmanager
@@ -232,21 +231,6 @@ def hacker_news() -> list[Item]:
     ]
 
 
-def github() -> list[Item]:
-    # repos created in the last week, by stars: what developers are piling onto right now
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
-    headers = {"Accept": "application/vnd.github+json"}
-    if os.environ.get("GITHUB_TOKEN"):
-        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    d = http_json(f"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&per_page=50",
-                  headers=headers)
-    return [
-        item(r["html_url"], r["full_name"], value=r["stargazers_count"], since=iso(r.get("created_at")),
-             about=r.get("description"))
-        for r in d["items"]
-    ]
-
-
 def mastodon() -> list[Item]:
     out = []   # 20 is the API's page size: take two pages
     links = http_json("https://mastodon.social/api/v1/trends/links?limit=20")
@@ -290,7 +274,6 @@ def wikipedia() -> list[Item]:
 # (id, name, fetcher), in display order
 SOURCES = [
     ("hn", "Hacker News", hacker_news),
-    ("gh", "GitHub", github),
     ("reddit", "Reddit", reddit),
     ("x", "X", x_trends),
     ("gtrends", "Google Trends", google_trends),

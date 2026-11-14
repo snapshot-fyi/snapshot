@@ -1,7 +1,7 @@
 # Snapshot
 
-A live word cloud of what the internet is talking about right now. A small Python server polls ten
-trending sources every minute (Hacker News, GitHub, Reddit, X, Google Trends, Google News, YouTube,
+A live word cloud of what the internet is talking about right now. A small Python server polls nine
+trending sources every minute (Hacker News, Reddit, X, Google Trends, Google News, YouTube,
 Mastodon, Bluesky, Wikipedia), finds words that repeat across separate stories, scores them against
 their own recent history, and serves the result to a single-page frontend (`index.html`). A word's
 size shows how far it is above its usual level, its gray shows whether it is still climbing, and a
@@ -18,7 +18,7 @@ volume at `/data`. Personal-use license; closed source.
   `DB_FILE` (default `snapshot.db` next to `SEEN_FILE`), `BODIES_DIR` (default `bodies/` next to `SEEN_FILE`),
   `MODEL_DIR` (default `./model`).
 - Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
-  `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_TOKEN`, `GTRENDS_GEO`.
+  `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GTRENDS_GEO`.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
 - Tests: `python3 -m unittest discover tests` (embedding tests skip without the model; the type check skips without
   mypy). Dev tools: `pip install -r requirements-dev.txt` (mypy, coverage); `mypy` alone runs the type check.
@@ -50,7 +50,7 @@ dependencies are fine where they help. No frontend build step.
 
 ### Data flow (each minute, `server.poll_once`)
 
-1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result's v1
+1. Fetch every source that is due (every 60s; a slower one can be set in `EVERY`) in parallel. Each result's v1
    facts are appended to the raw log and the fact store (every attempt, failures too, goes to the store), and its
    `schema.view()` is added to the `Window`. Every raw response the fetch received (failures too) goes to the hourly
    bodies log in `BODIES_DIR`, kept `BODY_DAYS` (14), so a parsing change can be replayed. Restart seeding, replays and `metrics.py` read the same facts back
@@ -90,6 +90,8 @@ dependencies are fine where they help. No frontend build step.
 - **Each Window has its own Tracker:** replays and `metrics.py` follow events in memory; only the poller's is loaded
   and saved.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
+- **Retired sources:** a source taken out of `SOURCES` goes in `server.RETIRED`; its facts stay in the store, but
+  restarts, replays and `metrics.py` leave them out (`logged()`). GitHub was retired on 2026-11-14 (spam forks).
 - **Static serving** is restricted to `index.html` so the `.py` files never leak.
 - **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll. Event
   changes that fail to save are kept and written with the next poll's.
