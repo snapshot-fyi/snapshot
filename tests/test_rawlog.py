@@ -67,5 +67,12 @@ class RawLog(unittest.TestCase):
         self.assertEqual(seen, [("hn", "Old line", None), ("hn", "New line", 1)])
         self.assertEqual([items for _, _, items in rawlog.read(self.dir)], [its("Old line"), its("New line")])   # raw without one
 
+    def test_any_hourly_log_can_be_written_with_its_own_retention(self):
+        rawlog.write(self.dir, T0, {"src": "hn", "responses": [{"url": "u", "status": 200, "body": "{}"}]}, keep_days=14)
+        rawlog.write(self.dir, T0 + 15 * 86400, {"src": "hn", "responses": []}, keep_days=14)
+        self.assertEqual([e["t"] for e in rawlog.lines(self.dir)], [T0 + 15 * 86400])   # the first hour is past 14 days
+        rawlog.write(self.dir, T0 + 15 * 86400 + 3600, {"src": "gh", "responses": []}, keep_days=14)
+        self.assertEqual([f[-3:] for f in self.files()], [".xz", "onl"])                # finished hours compressed
+
 if __name__ == "__main__":
     unittest.main()

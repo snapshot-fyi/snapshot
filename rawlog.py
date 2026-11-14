@@ -3,6 +3,9 @@
 no "v"). Nothing derived (scores, embeddings, events) goes in, so any
 change to the rules can be replayed over it. Lines go to a plain file per UTC hour; once the hour is over it is
 xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAYS are dropped.
+
+write() and lines() keep any such hourly log: the server also keeps each source's raw responses with them (see
+BODIES_DIR in server.py).
 """
 import glob, json, lzma, os, time
 from typing import Any, Iterator
@@ -18,19 +21,24 @@ def _name(t: float) -> str:
 
 
 def append(log_dir: str, t: float, src: str, items: list[Any], v: int | None = None) -> None:
+    write(log_dir, t, {"src": src, **({"v": v} if v is not None else {}), "items": items})
+
+
+def write(log_dir: str, t: float, line: dict[str, Any], keep_days: float = KEEP_DAYS) -> None:
+    """Append one line {"t": t, **line} to log_dir's file for t's hour; the first write of an hour tidies the folder,
+    keeping keep_days of hours."""
     os.makedirs(log_dir, exist_ok=True)
     name = _name(t)
     with open(os.path.join(log_dir, name + ".jsonl"), "a") as f:
-        line = {"t": round(t, 3), "src": src, **({"v": v} if v is not None else {}), "items": items}
-        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"t": round(t, 3), **line}, ensure_ascii=False) + "\n")
     if _hour.get(log_dir) != name:
         _hour[log_dir] = name
-        tidy(log_dir, t)
+        tidy(log_dir, t, keep_days)
 
 
-def tidy(log_dir: str, now: float) -> None:
-    """Compress every finished hour and drop hours older than KEEP_DAYS."""
-    current, oldest = _name(now), _name(now - KEEP_DAYS * 86400)
+def tidy(log_dir: str, now: float, keep_days: float = KEEP_DAYS) -> None:
+    """Compress every finished hour and drop hours older than keep_days."""
+    current, oldest = _name(now), _name(now - keep_days * 86400)
     for path in glob.glob(os.path.join(log_dir, "*.jsonl")):
         if os.path.basename(path)[:13] < current:
             with open(path, "rb") as f, lzma.open(path + ".xz.tmp", "wb") as out:
@@ -42,9 +50,8 @@ def tidy(log_dir: str, now: float) -> None:
             os.remove(path)
 
 
-def read(log_dir: str, since: float = 0, upgrade: Upgrade | None = None) -> Iterator[tuple[float, str, list[Any]]]:
-    """Yields (t, src, items) for fetches at or after `since`, oldest first. A line cut short by a crash is skipped.
-    upgrade(src, items, v), if given, turns each line's items into the current schema (v: the line's, or None)."""
+def lines(log_dir: str, since: float = 0) -> Iterator[dict[str, Any]]:
+    """Every line written at or after `since`, oldest first. A line cut short by a crash is skipped."""
     files = {}   # hour -> its file; if a crash left both copies, the compressed one is complete
     for path in glob.glob(os.path.join(log_dir, "*.jsonl")) + glob.glob(os.path.join(log_dir, "*.jsonl.xz")):
         name = os.path.basename(path)[:13]
@@ -62,4 +69,11 @@ def read(log_dir: str, since: float = 0, upgrade: Upgrade | None = None) -> Iter
                 except ValueError:
                     continue
                 if e["t"] >= since:
-                    yield e["t"], e["src"], upgrade(e["src"], e["items"], e.get("v")) if upgrade else e["items"]
+                    yield e
+
+
+def read(log_dir: str, since: float = 0, upgrade: Upgrade | None = None) -> Iterator[tuple[float, str, list[Any]]]:
+    """Yields (t, src, items) for fetches at or after `since`, oldest first.
+    upgrade(src, items, v), if given, turns each line's items into the current schema (v: the line's, or None)."""
+    for e in lines(log_dir, since):
+        yield e["t"], e["src"], upgrade(e["src"], e["items"], e.get("v")) if upgrade else e["items"]

@@ -1,6 +1,6 @@
 """Sources without the network: publish-time parsing, and the story descriptions fetchers keep, from canned
 responses. Run: python3 -m unittest discover tests"""
-import html, io, os, sys, unittest
+import html, io, json, os, sys, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -100,7 +100,7 @@ def v1_problems(items):
 
 def routes(table):
     """A stand-in for http_json: the canned response of the first table entry whose key is in the URL."""
-    def http_json(url, headers=None, data=None):
+    def http_json(url, headers=None, data=None, secret=False):
         for part, body in table.items():
             if part in url:
                 return body(url) if callable(body) else body
@@ -227,6 +227,86 @@ class Contract(unittest.TestCase):
         self.assertTrue(v1_problems([{"url": "https://a", "title": "t", "meta": "5 pts"}]))
         self.assertTrue(v1_problems([{"url": "https://a", "title": ""}]))
         self.assertTrue(v1_problems([{"url": "https://a", "title": "t", "value": "5"}]))
+
+
+class Answer(io.BytesIO):
+    """A stand-in HTTP response."""
+    status = 200
+
+
+def answering(table):
+    """A stand-in for urlopen: the body (bytes, or an HTTP status to fail with) of the first table key in the URL."""
+    def urlopen(req, timeout=None):
+        for part, body in table.items():
+            if part in req.full_url:
+                if isinstance(body, int):
+                    raise sources.HTTPError(req.full_url, body, "boom", {}, None)
+                return Answer(body)
+        raise AssertionError("unexpected request " + req.full_url)
+    return urlopen
+
+
+class Responses(unittest.TestCase):
+    """Every response a fetch receives is recorded byte for byte, with no credential in it."""
+
+    def record(self, fn, table, env=None):
+        with mock.patch.dict(os.environ, env or {}), mock.patch.object(sources, "urlopen", answering(table)), \
+                sources.recording() as got:
+            try:
+                fn()
+            except sources.HTTPError:
+                pass
+        return got
+
+    def test_a_json_source_records_each_response_as_received(self):
+        body = json.dumps({"trends": [{"displayName": "Volcano", "link": "/x"}]}, ensure_ascii=False).encode()
+        got = self.record(sources.bluesky, {"getTrends": body})
+        self.assertEqual(got, [{"url": "https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25",
+                                "status": 200, "body": body.decode()}])
+
+    def test_an_rss_source_records_its_feed(self):
+        rss = gnews_rss(("Volcano erupts", "The Post", []))
+        self.assertEqual(self.record(sources.google_news, {"news.google.com": rss})[0]["body"], rss.decode())
+
+    def test_hacker_news_records_every_request_its_threads_make(self):
+        table = {"topstories": json.dumps(list(range(1, 21))).encode()}
+        table.update({f"item/{i}.json": json.dumps({"id": i, "title": f"Story {i}", "score": i}).encode() for i in range(1, 21)})
+        got = self.record(sources.hacker_news, table)
+        self.assertEqual(len(got), 21)
+        self.assertEqual(sorted(r["url"] for r in got[1:]),
+                         sorted(f"https://hacker-news.firebaseio.com/v0/item/{i}.json" for i in range(1, 21)))
+
+    def test_keys_in_urls_are_blanked(self):
+        got = self.record(sources.youtube, {"googleapis.com": b'{"items": []}'}, {"YOUTUBE_API_KEY": "sekrit-123"})
+        self.assertNotIn("sekrit", json.dumps(got))
+        self.assertIn("key=REDACTED", got[0]["url"])
+        self.assertIn("chart=mostPopular", got[0]["url"])
+
+    def test_reddits_token_is_never_recorded(self):
+        sources._reddit_token.update(value=None, expires=0)
+        table = {"access_token": b'{"access_token": "sekrit-token", "expires_in": 3600}',
+                 "oauth.reddit.com": json.dumps({"data": {"children": []}}).encode()}
+        got = self.record(sources.reddit, table, {"REDDIT_CLIENT_ID": "id", "REDDIT_CLIENT_SECRET": "sekrit-secret"})
+        self.assertEqual([r["url"] for r in got], ["https://oauth.reddit.com/r/all/hot?limit=60&raw_json=1"])
+        self.assertNotIn("sekrit", json.dumps(got))
+
+    def test_a_failing_request_is_recorded_then_raised(self):
+        got = self.record(sources.bluesky, {"getTrends": 503})
+        self.assertEqual(got, [{"url": "https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25", "status": 503}])
+
+    def test_bytes_that_arent_text_are_kept_as_base64(self):
+        with mock.patch.object(sources, "urlopen", answering({"x": b"\xff\xfe"})), sources.recording() as got:
+            sources.get(sources.Request("https://x.example/x"))
+        self.assertEqual(got[0]["body64"], "//4=")
+
+    def test_nothing_is_recorded_outside_a_recording(self):
+        with mock.patch.object(sources, "urlopen", answering({"x": b"{}"})):
+            self.assertEqual(sources.http_json("https://x.example/x"), {})   # and nothing breaks
+
+    def test_redact_blanks_only_credentials(self):
+        self.assertEqual(sources.redact("https://a.example/p?q=created:>2026-11-07&key=abc&Token=xyz&n=5"),
+                         "https://a.example/p?q=created:>2026-11-07&key=REDACTED&Token=REDACTED&n=5")
+        self.assertEqual(sources.redact("https://a.example/p"), "https://a.example/p")
 
 
 class Times(unittest.TestCase):

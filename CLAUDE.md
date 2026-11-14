@@ -15,7 +15,8 @@ volume at `/data`. Personal-use license; closed source.
 
 - Server: `python3 server.py` → http://127.0.0.1:8765 (also the `snapshot` entry in `.claude/launch.json`).
   Env: `PORT`, `HOST`, `SEEN_FILE` (default `./seen.json`), `RAW_DIR` (default `raw/` next to `SEEN_FILE`),
-  `DB_FILE` (default `snapshot.db` next to `SEEN_FILE`), `MODEL_DIR` (default `./model`).
+  `DB_FILE` (default `snapshot.db` next to `SEEN_FILE`), `BODIES_DIR` (default `bodies/` next to `SEEN_FILE`),
+  `MODEL_DIR` (default `./model`).
 - Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
   `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_TOKEN`, `GTRENDS_GEO`.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
@@ -33,7 +34,7 @@ dependencies are fine where they help. No frontend build step.
 | File | Role |
 |---|---|
 | `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/` (index.html only) and `/api/cloud`. |
-| `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. |
+| `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. All requests go through `get()`, which records each raw response inside `recording()`, with credentials blanked (`redact()`) and secret requests (Reddit's token) never recorded. |
 | `schema.py` | Item schema v1 (`SCHEMA`), typed as `Item`; fetchers build items with `item()`, which leaves out what a source didn't say. `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
@@ -47,7 +48,8 @@ dependencies are fine where they help. No frontend build step.
 
 1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result's v1
    facts are appended to the raw log and the fact store (every attempt, failures too, goes to the store), and its
-   `schema.view()` is added to the `Window`. Restart seeding, replays and `metrics.py` read the same facts back
+   `schema.view()` is added to the `Window`. Every raw response the fetch received (failures too) goes to the hourly
+   bodies log in `BODIES_DIR`, kept `BODY_DAYS` (14), so a parsing change can be replayed. Restart seeding, replays and `metrics.py` read the same facts back
    through `server.logged()`: from the fact store, or the raw log if the store can't be opened.
 2. `mark_stories` updates per-headline memory (`_story_seen`, by URL): first-seen time and running averages of pull.
 3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
@@ -77,7 +79,9 @@ dependencies are fine where they help. No frontend build step.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
 - **Static serving** is restricted to `index.html` so the `.py` files never leak.
 - **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll.
-- Runtime data (`seen.json`, `raw/`, `snapshot.db`, `model/`) is git-ignored; in production it lives on the `/data` volume.
+- **No credentials in stored responses:** keys in URLs are blanked and secret requests skipped; test any new
+  credential-bearing request the same way (`tests/test_sources.py`, `Responses`).
+- Runtime data (`seen.json`, `raw/`, `bodies/`, `snapshot.db`, `model/`) is git-ignored; in production it lives on the `/data` volume.
 
 ### Deployment
 

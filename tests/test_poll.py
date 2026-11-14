@@ -1,10 +1,10 @@
 """The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
-import json, os, sys, tempfile, unittest
+import io, json, os, sys, tempfile, unittest
 from unittest import mock
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import server
+import server, sources
 from sources import NotConfigured
 
 
@@ -38,6 +38,7 @@ class Poller(unittest.TestCase):
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
+        server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
         self.addCleanup(close_store)
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         server._story_seen.clear()
@@ -288,6 +289,7 @@ class Replay(unittest.TestCase):
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
+        server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
         self.addCleanup(close_store)
         server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
         server._story_seen.clear()
@@ -379,6 +381,7 @@ def fresh(test, sources):
     test.addCleanup(lambda: setattr(server, "SOURCES", real[2]))
     server.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
     server.DB_FILE, server._store = os.path.join(d.name, "snapshot.db"), None
+    server.BODIES_DIR = os.path.join(d.name, "bodies")
     test.addCleanup(close_store)
     server._seen, server._rules, server._last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
     server._story_seen.clear()
@@ -635,6 +638,53 @@ class ReadsTheStore(unittest.TestCase):
             self.assertEqual([items[0]["title"] for _, _, items in server.logged(0, db=other)], ["From the copy"])
         self.assertEqual(closed.call_count, 1)
         self.assertIsNone(server._store)   # the server's own store was never touched
+
+
+class RawResponses(unittest.TestCase):
+    """Each fetch's raw responses go to the hourly bodies log, failures included, kept BODY_DAYS."""
+
+    def setUp(self):
+        def ok():
+            sources.get(sources.Request("https://a.example/feed?key=sekrit"))
+            return v1("Volcano erupts", "Volcano ash")
+
+        def broken():
+            sources.get(sources.Request("https://b.example/feed"))
+
+        def locked():
+            raise NotConfigured("Set KEY")
+
+        def urlopen(req, timeout=None):
+            if "b.example" in req.full_url:
+                raise HTTPError(req.full_url, 502, "bad gateway", {}, None)
+            return io.BytesIO(b'{"stories": 2}')
+        fresh(self, [("a", "A", ok), ("b", "B", broken), ("k", "K", locked)])
+        patcher = mock.patch.object(sources, "urlopen", urlopen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_every_fetch_that_got_an_answer_keeps_it(self):
+        server.poll_once(now=1000)
+        got = {e["src"]: e for e in server.rawlog.lines(server.BODIES_DIR)}
+        self.assertEqual(set(got), {"a", "b"})   # k never asked anything
+        self.assertEqual(got["a"]["t"], 1000)
+        self.assertEqual(got["a"]["responses"], [{"url": "https://a.example/feed?key=REDACTED", "status": 200,
+                                                  "body": '{"stories": 2}'}])
+        self.assertEqual(got["b"]["responses"], [{"url": "https://b.example/feed", "status": 502}])
+
+    def test_responses_are_kept_two_weeks(self):
+        server.poll_once(now=1000)
+        server.poll_once(now=1000 + server.BODY_DAYS * 86400 + 7200)
+        self.assertEqual({e["t"] for e in server.rawlog.lines(server.BODIES_DIR)}, {1000 + server.BODY_DAYS * 86400 + 7200})
+
+    def test_a_disk_that_wont_take_them_doesnt_stop_the_cloud(self):
+        d = os.path.dirname(server.BODIES_DIR)
+        open(os.path.join(d, "file"), "w").close()
+        server.BODIES_DIR = os.path.join(d, "file", "bodies")
+        with mock.patch("builtins.print") as said:
+            snap = server.poll_once(now=1000)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertTrue(any("raw responses failed" in c.args[0] for c in said.call_args_list))
 
 
 class Serving(unittest.TestCase):

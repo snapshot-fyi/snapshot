@@ -143,7 +143,7 @@ An event becomes a real object with an identity, a history and relationships.
 
 - [x] Phase 0: replay metrics — `metrics.py` (event id churn, blink-outs, top-word visibility; titles wait for
       Phase 2). Baseline below; re-run on a longer log once production has a few days of it.
-- [ ] Phase 1: schema v1, SQLite facts store, backfill, read from the database, upstream bodies
+- [x] Phase 1: schema v1, SQLite facts store, backfill, read from the database, upstream bodies
   - [x] Step 1, item schema v1 (`schema.py`). Checked on production's log: every one of 173,149 old items reads
         back as the scorer saw it except two fields from older fetchers (HN meta with an age, 15:19-16:10; Trends
         headlines with no desc, 15:19-21:51), and on the span after that `metrics.py` gives identical numbers
@@ -160,7 +160,9 @@ An event becomes a real object with an identity, a history and relationships.
         first 12 hours (714 polls, backfilled and live rows alike) `metrics.py` on the store and on the raw log
         give identical output. The raw log is still written: until database backups exist it is the second copy
         of every fact, and it feeds the backfill.
-  - [ ] Step 5, upstream bodies (14 days).
+  - [x] Step 5, upstream bodies: every raw response each fetch receives, failures included, in hourly xz files in
+        `BODIES_DIR`, kept 14 days. Keys in URLs are blanked and Reddit's token request is never recorded. A live
+        poll: 7 sources, 68 responses, 691KB plain, 116KB compressed for the first fetch of an hour.
 - [ ] Phase 2: event matching, lineage, scoring, titles
 - [ ] Phase 3: snapshot v2, Today view, event cards
 

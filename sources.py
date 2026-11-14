@@ -11,13 +11,14 @@ Credentials come from the environment:
   GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
   GITHUB_TOKEN                             (optional; any token lifts GitHub search from 10 to 30 requests a minute)
 """
-import base64, html, json, os, re, time
-from typing import Any
+import base64, contextvars, html, json, os, re, time
+from contextlib import contextmanager
+from typing import Any, Iterator
 from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -47,10 +48,64 @@ class NotConfigured(Exception):
     pass
 
 
-def http_json(url: str, headers: dict[str, str] | None = None, data: bytes | None = None) -> Any:
-    req = Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
-    with urlopen(req, timeout=10) as r:
-        return json.load(r)
+# ---- what each source answered, byte for byte, so a change to a fetcher's parsing can be replayed (see server.py,
+# which keeps these for BODY_DAYS). Recorded per fetch through a context variable, so threads a fetcher starts can
+# record too if they run in a copy of its context (see hacker_news). Credentials never go in: query parameters that
+# carry them are blanked, headers aren't kept, and a request marked secret (Reddit's token) isn't recorded at all.
+_responses: contextvars.ContextVar[list[dict[str, Any]] | None] = contextvars.ContextVar("responses", default=None)
+SECRET_PARAMS = {"key", "api_key", "apikey", "token", "access_token", "client_secret", "secret", "password"}
+
+
+def redact(url: str) -> str:
+    """The url with any credential in its query string blanked."""
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+    q = [(k, "REDACTED" if k.lower() in SECRET_PARAMS else v) for k, v in parse_qsl(parts.query, keep_blank_values=True)]
+    return urlunsplit(parts._replace(query=urlencode(q, safe=":/,>")))
+
+
+@contextmanager
+def recording() -> Iterator[list[dict[str, Any]]]:
+    """Collects every response the fetches inside it receive: [{url, status, body (text) or body64}], in order."""
+    got: list[dict[str, Any]] = []
+    token = _responses.set(got)
+    try:
+        yield got
+    finally:
+        _responses.reset(token)
+
+
+def _record(url: str, status: int, body: bytes | None) -> None:
+    got = _responses.get()
+    if got is None:
+        return
+    r: dict[str, Any] = {"url": redact(url), "status": status}
+    if body is not None:
+        try:
+            r["body"] = body.decode("utf-8")
+        except UnicodeDecodeError:
+            r["body64"] = base64.b64encode(body).decode()
+    got.append(r)
+
+
+def get(req: Request, secret: bool = False) -> bytes:
+    """The body of a response, recorded unless the request is secret. An HTTP error is recorded, then raised."""
+    try:
+        with urlopen(req, timeout=10) as r:
+            body = r.read()
+            status = getattr(r, "status", 200)
+    except HTTPError as e:
+        if not secret:
+            _record(req.full_url, e.code, None)
+        raise
+    if not secret:
+        _record(req.full_url, status, body)
+    return body
+
+
+def http_json(url: str, headers: dict[str, str] | None = None, data: bytes | None = None, secret: bool = False) -> Any:
+    return json.loads(get(Request(url, data=data, headers={"User-Agent": UA, **(headers or {})}), secret))
 
 
 def reddit() -> list[Item]:
@@ -63,6 +118,7 @@ def reddit() -> list[Item]:
             "https://www.reddit.com/api/v1/access_token",
             headers={"Authorization": f"Basic {basic}"},
             data=urlencode({"grant_type": "client_credentials"}).encode(),
+            secret=True,   # its answer is the token
         )
         _reddit_token.update(value=tok["access_token"], expires=time.time() + tok.get("expires_in", 3600))
     d = http_json(
@@ -98,8 +154,7 @@ def google_trends() -> list[Item]:
     # name the trend in extra.trend, so they count as one story, not three (see schema.view).
     geo = re.sub(r"[^A-Za-z-]", "", os.environ.get("GTRENDS_GEO", "US")) or "US"
     req = Request(f"https://trends.google.com/trending/rss?geo={geo}", headers={"User-Agent": "Mozilla/5.0 " + UA})
-    with urlopen(req, timeout=10) as r:
-        root = ET.fromstring(r.read())
+    root = ET.fromstring(get(req))
     ns = {"ht": "https://trends.google.com/trending/rss"}
     items = []
     for it in root.iterfind(".//item"):
@@ -137,8 +192,7 @@ def google_news() -> list[Item]:
     # it). No popularity counts: feed order is the ranking. Each story lists the same story's headlines from other
     # publishers: they are its about.
     req = Request("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", headers={"User-Agent": "Mozilla/5.0 " + UA})
-    with urlopen(req, timeout=10) as r:
-        root = ET.fromstring(r.read())
+    root = ET.fromstring(get(req))
     items = []
     for it in root.iterfind(".//item"):
         title, link = (it.findtext("title") or "").strip(), (it.findtext("link") or "").strip()
@@ -167,8 +221,10 @@ def youtube() -> list[Item]:
 
 def hacker_news() -> list[Item]:
     ids = http_json("https://hacker-news.firebaseio.com/v0/topstories.json")[:60]
+    contexts = [contextvars.copy_context() for _ in ids]   # so each request is recorded with this fetch's responses
     with ThreadPoolExecutor(8) as pool:
-        stories = list(pool.map(lambda i: http_json(f"https://hacker-news.firebaseio.com/v0/item/{i}.json"), ids))
+        stories = list(pool.map(lambda c, i: c.run(http_json, f"https://hacker-news.firebaseio.com/v0/item/{i}.json"),
+                                contexts, ids))
     return [
         item(s.get("url") or f"https://news.ycombinator.com/item?id={s['id']}", s["title"], value=s.get("score", 0),
              since=s.get("time"))

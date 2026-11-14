@@ -6,7 +6,8 @@ credentials they read from the environment, live in sources.py; the scoring
 lives in cloud.py, and the optional headline relatedness test in embed.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume; RAW_DIR overrides the raw log's folder,
-     by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE)
+     by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE;
+     BODIES_DIR overrides where each source's raw responses go, by default bodies/ next to SEEN_FILE)
 """
 import json, math, os, threading, time
 from typing import Any, Iterator
@@ -14,13 +15,15 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, rawlog, schema, store
+import cloud, embed, rawlog, schema, sources, store
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
 # when each cloud word was first seen, and its usual level, a slow running average of its score.
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
+BODIES_DIR = os.environ.get("BODIES_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "bodies")   # raw responses
+BODY_DAYS = 14   # of raw responses: enough to replay a parsing change over two weeks (measured ~30MB a day)
 DB_FILE = os.environ.get("DB_FILE") or os.path.join(os.path.dirname(SEEN_FILE), "snapshot.db")   # every fetch, as facts
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
 # Three running averages of each word's score, one per question the page answers (all in seconds):
@@ -262,14 +265,16 @@ def rules_version():
 
 
 def fetch(fn):
-    try:
-        return "ok", fn(), ""
-    except NotConfigured as e:
-        return "setup", None, str(e)
-    except HTTPError as e:
-        return "err", None, f"upstream HTTP {e.code}"
-    except Exception as e:   # one broken source must never stop the poller
-        return "err", None, f"upstream failed: {type(e).__name__}"
+    """(status, items, why, responses): how the fetch went, and every response it received (see sources.recording)."""
+    with sources.recording() as responses:
+        try:
+            return "ok", fn(), "", responses
+        except NotConfigured as e:
+            return "setup", None, str(e), responses
+        except HTTPError as e:
+            return "err", None, f"upstream HTTP {e.code}", responses
+        except Exception as e:   # one broken source must never stop the poller
+            return "err", None, f"upstream failed: {type(e).__name__}", responses
 
 
 def events(items):
@@ -392,7 +397,7 @@ def poll_once(now=None):
            if now - _feeds.get(sid, {}).get("tried_at", 0) >= EVERY.get(sid, POLL_EVERY) - 5]
     with ThreadPoolExecutor(max(1, len(due))) as pool:
         results = list(pool.map(lambda d: fetch(d[1]), due))
-    for (sid, _), (status, items, why) in zip(due, results):
+    for (sid, _), (status, items, why, responses) in zip(due, results):
         _feeds.setdefault(sid, {}).update(status=status, why=why, tried_at=now)
         if status == "ok":
             _window.add(sid, schema.view(sid, items), now)
@@ -401,6 +406,11 @@ def poll_once(now=None):
             except OSError as e:
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
         record(now, sid, status, why, items)
+        if responses:   # failures too: what a source said when it broke is worth keeping
+            try:
+                rawlog.write(BODIES_DIR, now, {"src": sid, "responses": responses}, BODY_DAYS)
+            except OSError as e:
+                print(f"raw responses failed: {e}", flush=True)
     mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
     for s in stories:
