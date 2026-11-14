@@ -18,9 +18,9 @@ went on to blow up. Nothing is written and nothing here changes the cloud. Dev t
             (the source that carried it first), surge and rank (its best word in the cloud, by surge: B1).
   jump      a track that is already going suddenly takes in JUMP_MIN+ new headlines in JUMP_SPAN, JUMP_RATIO times
             its usual rate: a new development inside an old event, scored like a birth from that moment.
-  label     blew up: in the LABEL_SPAN after the moment scored (birth or jump), one of its words reached the cloud's
-            top TOP by surge (the page's size) when none was there at that moment, or SOURCES_BIG sources carried it
-            when fewer did. Moments less than LABEL_SPAN before the replay ends get no label unless already hit.
+  label     blew up: in the LABEL_SPAN after the moment scored (birth or jump), one of its words entered the cloud's
+            top TOP by surge (the page's size) when none was there in the hour before, or SOURCES_MORE more sources
+            carried it. Moments less than LABEL_SPAN before the replay ends get no label unless already hit.
 
 Run: python3 early.py [--hours 24] [--until UNIX_S] [--raw DIR] [--json] [--trace "ground stop"]
 (needs the embedding model: without events there is nothing to track.)
@@ -43,7 +43,10 @@ ATTN_FULL = 3.0         # an earlier event with this much pull (about four headl
                         # expected; a smaller one in proportion. Untuned: a first guess for the sanity case.
 LABEL_SPAN = 6 * 3600   # how long after birth an event has to blow up
 TOP = 10                # blew up: one of its words reached this rank by surge
-SOURCES_BIG = 4         # or this many sources carried it
+SOURCES_MORE = 2        # or this many more sources carried it than at the moment scored
+FRESH = 3600            # a word back in the top within this long of being there isn't a new arrival. Without these
+                        # two, a story flickering in and out of the top 10, or one already on 3 sources reaching 4,
+                        # "blew up" almost surely: flagging the most-sourced tracks scored 100%.
 JUMP_SPAN = 15 * 60     # a jump: in this long, a track that is already going takes in
 JUMP_MIN = 3            # at least this many new headlines,
 JUMP_RATIO = 3.0        # and this many times its usual rate over the hour before. A new instance of a familiar event
@@ -228,24 +231,86 @@ class Tracker:
 
 
 def label(tr: Track, since: float, end: float) -> dict[str, Any]:
-    """Did tr blow up in the LABEL_SPAN after `since` (its birth or a jump)? Only what happened after counts: one of
-    its words reaching the top TOP if none was there at `since`, or SOURCES_BIG sources if it had fewer. None when the
-    replay ends before the span is over and it hasn't blown up yet."""
+    """Did tr blow up in the LABEL_SPAN after `since` (a birth, a jump, any moment)? Only what happens after counts:
+    one of its words entering the top TOP when none was there in the FRESH before, or SOURCES_MORE more sources
+    than it had. None when the replay ends before the span is over and it hasn't blown up yet."""
     by = since + LABEL_SPAN
     then = [h for h in tr.hist if h[0] <= since]
-    n0, top0 = (then[-1][1], then[-1][2]) if then else (0, False)
+    n0 = then[-1][1] if then else 0
+    top0 = any(h[2] for h in then if h[0] > since - FRESH)
     after = [h for h in tr.hist if since < h[0] <= by]
     top = None if top0 else next((h[0] for h in after if h[2]), None)
-    big = None if n0 >= SOURCES_BIG else next((h[0] for h in after if h[1] >= SOURCES_BIG), None)
+    big = next((h[0] for h in after if h[1] >= n0 + SOURCES_MORE), None)
     hit = top is not None or big is not None
     return {"blew_up": True if hit else (None if end < by else False), "top_at": top, "big_at": big}
 
 
-def run(polls: Iterable[tuple[float, list, list, dict]], embedder: Any = None, trace: str | None = None) -> dict[str, Any]:
+def recent(points: list[tuple[float, float]], since: float) -> list[tuple[float, float]]:
+    """The tail of time-ordered points from `since` on."""
+    i = len(points)
+    while i and points[i - 1][0] >= since:
+        i -= 1
+    return points[i:]
+
+
+BASELINES = {   # moment -> score: how each simple rule would pick which tracks to flag
+    "jump": lambda m: m["new"] if m["jump"] else None,
+    "B1 cloud rank": lambda m: None if m["rank"] is None else -m["rank"],
+    "B2 sources": lambda m: m["sources"] + m["pull"] / 100,
+    "B3 accel": lambda m: m["accel"],
+    "size": lambda m: m["pull"],
+    "new headlines": lambda m: m["new"],
+}
+
+
+def compare(moments: list[dict[str, Any]], tracks: dict[int, Track], end: float, draws: int = 200) -> dict[str, Any]:
+    """Jumps against simple rules flagging as many tracks: each hour, as many as jumped that hour, each rule taking the
+    tracks it scores highest at any moment in the hour (once each, at that moment). Every flag is labelled as a jump
+    is (label() from that moment). Random: the same counts drawn at random, averaged over `draws`."""
+    import random
+    hours: dict[int, list[dict[str, Any]]] = {}
+    for m in moments:
+        hours.setdefault(int(m["t"] // 3600), []).append(m)
+    out: dict[str, Any] = {}
+    picks: dict[str, list[dict[str, Any]]] = {k: [] for k in BASELINES}
+    for ms in hours.values():
+        n = len({m["track"] for m in ms if m["jump"]})
+        for name, score in BASELINES.items():
+            best: dict[int, tuple[float, dict[str, Any]]] = {}
+            for m in ms:
+                v = score(m)
+                if v is not None and (m["track"] not in best or v > best[m["track"]][0]):
+                    best[m["track"]] = (v, m)
+            picks[name] += [m for _, m in sorted(best.values(), key=lambda x: -x[0])[:n]]
+    for name, ms in picks.items():
+        known = [lb for lb in (label(tracks[m["track"]], m["t"], end)["blew_up"] for m in ms) if lb is not None]
+        out[name] = {"flags": len(ms), "labelled": len(known), "blew_up": sum(known),
+                     "precision": round(sum(known) / len(known), 3) if known else None}
+    rng, rates = random.Random(0), []
+    for _ in range(draws):
+        known = []
+        for ms in hours.values():
+            n = len({m["track"] for m in ms if m["jump"]})
+            pool = list({m["track"]: m for m in ms}.values())
+            for m in rng.sample(pool, min(n, len(pool))):
+                lb = label(tracks[m["track"]], m["t"], end)["blew_up"]
+                if lb is not None:
+                    known.append(lb)
+        if known:
+            rates.append(sum(known) / len(known))
+    out["B0 random"] = {"precision": round(sum(rates) / len(rates), 3) if rates else None}
+    return out
+
+
+def run(polls: Iterable[tuple[float, list, list, dict]], embedder: Any = None, trace: str | None = None,
+        baselines: bool = False) -> dict[str, Any]:
     """Replays polls (metrics.polls()) through a Tracker. Returns {"rows": one per scored track and age, labelled,
-    "trace": {track id: [signals every poll]} for tracks with a headline containing `trace`, "tracks", "from", "to"}."""
+    "trace": {track id: [signals every poll]} for tracks with a headline containing `trace`, "tracks", "from", "to"},
+    and with baselines, "compare": compare() over every moment a track could have been flagged (after the warm-up,
+    at least JUMP_GAP after its birth)."""
     tk = Tracker(embedder)
     rows: list[dict[str, Any]] = []
+    moments: list[dict[str, Any]] = []
     traced: dict[int, list[dict[str, Any]]] = {}
     start = end = None
     due: dict[tuple[int, float, str], list[int]] = {}   # (track id, since, birth|jump) -> ages still to score
@@ -271,6 +336,15 @@ def run(polls: Iterable[tuple[float, list, list, dict]], embedder: Any = None, t
                 rows.append({**tk.signals(tr, t), "kind": kind, "since": since, "age": round((t - since) / 60)})
             if not due[key]:
                 del due[key]
+        if baselines and t >= start + WARMUP:
+            for tr in of.values():
+                _, n, _ = tr.hist[-1]
+                if t - tr.born < JUMP_GAP:
+                    continue
+                accel = slope(recent(tr.pulls, t - ACCEL_SPAN))
+                moments.append({"t": t, "track": tr.id, "rank": tr.best[1], "sources": n, "pull": tr.pulls[-1][1],
+                                "accel": accel, "new": sum(1 for j in recent([(j, 0) for j in tr.joins[-50:]], t - JUMP_SPAN)),
+                                "jump": bool(tr.jumps) and tr.jumps[-1] == t})
         if q:
             for tr in of.values():
                 if tr.id in traced or any(q in s.lower() for s in tr.titles):
@@ -279,7 +353,10 @@ def run(polls: Iterable[tuple[float, list, list, dict]], embedder: Any = None, t
         tr = tk.tracks[r["track"]]
         r.update(label(tr, r["since"], end or 0))
         r["lead"] = None if r["top_at"] is None else round((r["top_at"] - r["t"]) / 60)
-    return {"from": start, "to": end, "tracks": len(tk.tracks), "rows": rows, "trace": traced}
+    out: dict[str, Any] = {"from": start, "to": end, "tracks": len(tk.tracks), "rows": rows, "trace": traced}
+    if baselines:
+        out["compare"] = compare(moments, tk.tracks, end or 0)
+    return out
 
 
 def summary(out: dict[str, Any]) -> str:
@@ -294,6 +371,11 @@ def summary(out: dict[str, Any]) -> str:
         hits = sum(r["blew_up"] for r in known)
         lines.append(f"{kind + 's':9s} {len(first)} scored, {len(known)} labelled, {hits} blew up after"
                      + (f" ({hits / len(known):.0%})" if known else ""))
+    if out.get("compare"):
+        lines.append("compare   flags  labelled  blew up  precision   (as many flags an hour as there were jumps)")
+        for name, c in out["compare"].items():
+            p = "-" if c["precision"] is None else f"{c['precision']:.0%}"
+            lines.append(f"  {name:14s} {c.get('flags', ''):>5} {c.get('labelled', ''):>9} {c.get('blew_up', ''):>8} {p:>10}")
     for k, series in out["trace"].items():
         lines += ["", f"trace     track {k}: {series[0]['title']}",
                   "  time   age  pull  src  accel  surprise  rank  heads  new  jump"]
@@ -315,6 +397,7 @@ def main(argv=None):
     p.add_argument("--raw", default=server.RAW_DIR, help=f"raw log folder (default {server.RAW_DIR})")
     p.add_argument("--trace", help="also follow every track with a headline containing this text, poll by poll")
     p.add_argument("--json", action="store_true", help="print rows (and traces) as JSON")
+    p.add_argument("--baselines", action="store_true", help="also compare jumps with simple rules flagging as many")
     a = p.parse_args(argv)
     until = a.until or metrics.latest(a.raw)
     if until is None:
@@ -322,7 +405,7 @@ def main(argv=None):
     embedder, why = embed.load()
     if not embedder:
         sys.exit(f"embeddings off ({why}): no events to track")
-    out = run(metrics.polls(a.raw, until - a.hours * 3600, until, 60, embedder), embedder, a.trace)
+    out = run(metrics.polls(a.raw, until - a.hours * 3600, until, 60, embedder), embedder, a.trace, a.baselines)
     print(json.dumps({"rules": server.rules_version(), **out}, indent=1) if a.json else summary(out))
 
 

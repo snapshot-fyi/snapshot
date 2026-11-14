@@ -108,21 +108,34 @@ class Label(unittest.TestCase):
     def track(self, *hist):
         return early.Track(id=0, born=T0, hist=[(T0 + 60 * m, n, top) for m, n, top in hist])
 
-    def test_reaching_the_top_or_four_sources_after_the_moment_blew_up(self):
+    def test_entering_the_top_or_two_more_sources_after_the_moment_blew_up(self):
         r = early.label(self.track((0, 1, False), (60, 1, True)), T0, T0 + early.LABEL_SPAN)
         self.assertEqual((r["blew_up"], r["top_at"]), (True, T0 + 3600))
-        r = early.label(self.track((0, 1, False), (1, 4, False)), T0, T0 + 60)   # known before the span ends
+        r = early.label(self.track((0, 3, True), (1, 5, True)), T0, T0 + 60)   # known before the span ends
         self.assertEqual((r["blew_up"], r["big_at"]), (True, T0 + 60))
 
-    def test_already_there_at_the_moment_does_not_count(self):
-        tr = self.track((0, 4, True), (60, 5, True))
-        self.assertEqual(early.label(tr, T0, T0 + early.LABEL_SPAN)["blew_up"], False)
-        self.assertEqual(early.label(self.track((0, 1, False), (30, 1, True)), T0 + 1800, T0 + early.LABEL_SPAN)["blew_up"], None)
+    def test_a_word_flickering_back_into_the_top_or_one_more_source_does_not_count(self):
+        tr = self.track((0, 3, True), (30, 3, False), (31, 4, True))
+        self.assertEqual(early.label(tr, T0 + 1800, T0 + 2 * early.LABEL_SPAN)["blew_up"], False)
+        tr = self.track((0, 3, True), (90, 3, False), (91, 3, True))   # out for more than an hour: a new arrival
+        self.assertEqual(early.label(tr, T0 + 90 * 60, T0 + 2 * early.LABEL_SPAN)["blew_up"], True)
 
     def test_too_late_or_too_soon_to_tell(self):
         tr = self.track((0, 1, False), (early.LABEL_SPAN // 60 + 1, 1, True))
         self.assertEqual(early.label(tr, T0, T0 + 2 * early.LABEL_SPAN)["blew_up"], False)
         self.assertIsNone(early.label(self.track((0, 1, False)), T0, T0 + 3600)["blew_up"])
+
+
+class Baselines(unittest.TestCase):
+    def test_rules_flag_as_many_tracks_an_hour_as_jumped(self):
+        tracks = {k: early.Track(id=k, born=T0, hist=[(T0, 1, False), (T0 + 600, 1, k == 0)]) for k in range(3)}
+        m = lambda k, **kw: {"t": T0 + 60, "track": k, "rank": 20 - k, "sources": 1, "pull": float(k), "accel": 0.0,
+                             "new": 0, "jump": False, **kw}
+        moments = [m(0, jump=True, new=3), m(1), m(2)]
+        out = early.compare(moments, tracks, T0 + 2 * early.LABEL_SPAN, draws=10)
+        self.assertEqual((out["jump"]["flags"], out["jump"]["precision"]), (1, 1.0))
+        self.assertEqual((out["size"]["flags"], out["size"]["precision"]), (1, 0.0))   # picks track 2, which didn't
+        self.assertIsNotNone(out["B0 random"]["precision"])
 
 
 class Run(unittest.TestCase):

@@ -61,8 +61,10 @@ far more often than chance, and can be flagged well before it gets there.
   look newly born. A new headline joins the track owning most of its cluster only if it is at least 0.4 alike to
   that track's headlines; two or more that aren't are born as a fork. Runs offline before Phase 2's persistent
   events exist; Phase 2 replaces it later. (First version matched clusters by headline overlap; see Results.)
-- **Blew up (label).** Within 6 hours, the event's words reach the cloud's top 10, *or* it is carried by 4 or more
-  sources. The second test keeps the label from depending only on our own scoring.
+- **Blew up (label).** Within 6 hours *after the moment scored*, one of the event's words enters the cloud's top 10
+  having been absent for the whole hour before, *or* 2 more sources carry it than did at that moment. The second
+  test keeps the label from depending only on our own scoring. (The first version, "reaches the top 10 or 4+
+  sources", could be gamed: see Results.)
 - **Scoring moments.** Each event at 15, 30 and 60 minutes old, using only data up to that moment.
 
 ### Signals at scoring time
@@ -238,6 +240,24 @@ Steps 1-2 can run now; 3-4 wait for the archive.
   the same data they're scored on, and jumps happen on tracks that are already going, so part of the 68% may be
   "big stories get bigger". Step 4's held-out week and a size-matched baseline (B1/B2 on the same tracks) have to
   confirm it.
+- **Jumps against baselines: jumps win, and the first label was too easy.** `early.py --baselines` lets each simple
+  rule flag as many tracks each hour as jumped (46 flags over the evening), labelled the same way. Under the first
+  label, flagging the most-sourced tracks scored **100%**: a story on 3 sources almost always reaches 4, and a big
+  story flickering out of the top 10 for a minute "re-entered" it. With the label above:
+
+  | Rule (46 flags) | Labelled | Blew up |
+  |---|---|---|
+  | **jump** | 18 | **56%** |
+  | most new headlines in 15m | 18 | 44% |
+  | B3 acceleration | 16 | 38% |
+  | B0 random | | 22% |
+  | B1 cloud rank (closest below the top 10) | 14 | 14% |
+  | size | 15 | 13% |
+  | B2 sources | 12 | 8% |
+
+  Jumps are 2.5x random and ahead of every baseline; births blow up 24% of the time and jumps 53%. Still one
+  evening and about 18 labelled flags per rule, with the jump settings tuned on the same data, so this is a
+  direction, not a result. Next: the same comparison on newer days of the log, untouched by the tuning.
   - **Still open:** surprise per new
     headline rather than per event; HN's near-duplicate posts (7 in 22 minutes) as spread within one source;
     Trends' `since` as an early time.
