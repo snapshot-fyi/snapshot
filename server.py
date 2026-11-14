@@ -404,13 +404,14 @@ def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] |
         _store = None
 
 
-EVENTS_SHOWN = 10   # events listed beside the cloud
+EVENTS_SHOWN = 10   # events listed above the cloud
 
 
 def top_events(window: Window, stories: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
     """The events behind the cloud's stories, biggest surge first, up to EVENTS_SHOWN, each with its signature (the
-    words that set it apart from the window's other events; see signature.py) for the page to list beside the cloud.
-    Its stories carry its id, which is how the page ties an event to its words."""
+    words that set it apart from the window's other events; see signature.py) for the page to list above the cloud.
+    Its stories carry its id, which is how the page ties an event to its words. Every SCORE_EVERY it also names every
+    event of 2+ headlines, so the tracker keeps each one's signatures over time."""
     tk = window.tracker
     heads: dict[int, list[str]] = {}   # event -> its headlines in the window
     for its in window.headlines(now)[0].values():
@@ -421,6 +422,8 @@ def top_events(window: Window, stories: list[dict[str, Any]], now: float) -> lis
     shown = {s["event"] for s in stories if s.get("event", -1) > 0 and s["event"] in tk.alive}
     ranked = sorted(shown, key=lambda k: (-tk.alive[k].surge, -tk.alive[k].pull, k))[:EVENTS_SHOWN]
     df = signature.background(heads)
+    if tk.naming_due(now):   # every event of 2+ headlines, for its history (tracker.Tracker.name)
+        tk.name(now, {k: signature.signature(hs, df, len(heads)) for k, hs in heads.items() if k in tk.alive and len(hs) >= 2})
     # shaded as words are: recent, the share of its surge from the last hour (dark while climbing, light once it
     # stops), and fresh, its growth in the last ~15 minutes against the fastest-growing event's, squared
     top = max((e.growth for e in tk.alive.values() if e.at == now), default=0.0) or 1.0
@@ -470,7 +473,6 @@ def poll_once(now=None):
                 print(f"raw responses failed: {e}", flush=True)
     mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
-    save_events()
     for s in stories:
         first = _story_seen.get(s["url"], [0])[0]
         if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
@@ -493,6 +495,7 @@ def poll_once(now=None):
     except Exception as e:   # the cloud goes out without its list
         print(f"listing events failed: {type(e).__name__}: {e}", flush=True)
         listed = []
+    save_events()   # after the list, which names the events
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}

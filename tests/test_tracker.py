@@ -72,12 +72,25 @@ class Ownership(unittest.TestCase):
 
 
 class Joining(unittest.TestCase):
-    vec = staticmethod(vecs(a1=[1, 0], a2=[1, 0], near=[1, 1], far=[0, 1], far2=[0.05, 1]))
+    vec = staticmethod(vecs(a1=[1, 0], a2=[1, 0], near=[1, 1], far=[0, 1], far2=[0.05, 1], b1=[0, 1], b2=[0, 1]))
+    # what they say, past the first word (which picks the vector): the a's and "near" share rare words
+    # (another event in the window, so words can be rare: one used by every event weighs nothing)
+    A1, A2, NEAR = "a1 Kyiv drone strike", "a2 drone strike on Kyiv", "near Kyiv drone strike overnight"
+    B = heads("b1 Tokyo baseball final", "b2 Tokyo baseball")
+
+    def window(self, *more):
+        return {0: heads(self.A1, self.A2, *more), 1: self.B}
 
     def test_a_headline_alike_enough_joins(self):
         tk = tracker.Tracker()
-        tk.step(T0, {0: heads("a1", "a2")}, self.vec)
-        self.assertEqual(tk.step(T0 + 60, {0: heads("a1", "a2", "near")}, self.vec)["near"], 1)   # 0.71 alike
+        tk.step(T0, self.window(), self.vec)
+        self.assertEqual(tk.step(T0 + 60, self.window(self.NEAR), self.vec)[self.NEAR], 1)   # 0.71 alike
+
+    def test_alike_by_embedding_but_without_its_words_waits(self):
+        tk = tracker.Tracker()   # another event of the same kind: close in meaning, none of the names
+        tk.step(T0, self.window(), self.vec)
+        other = "near Lviv power station hit"
+        self.assertLess(tk.step(T0 + 60, self.window(other), self.vec)[other], 0)
 
     def test_a_far_headline_waits_and_two_fork_a_child(self):
         tk = tracker.Tracker()
@@ -92,9 +105,42 @@ class Joining(unittest.TestCase):
         j = tracker.JOIN + 1e-9
         just = [j, (1 - j ** 2) ** 0.5]   # just JOIN alike to [1, 0]
         tk = tracker.Tracker()
-        tk.step(T0, {0: heads("a1", "a2")}, self.vec)
-        vec = vecs(a1=[1, 0], a2=[1, 0], just=just)
-        self.assertEqual(tk.step(T0 + 60, {0: heads("a1", "a2", "just")}, vec)["just"], 1)
+        tk.step(T0, self.window(), self.vec)
+        vec = vecs(a1=[1, 0], a2=[1, 0], b1=[0, 1], b2=[0, 1], just=just, under=[j - 2e-9, (1 - (j - 2e-9) ** 2) ** 0.5])
+        out = tk.step(T0 + 60, self.window("just Kyiv drone strike", "under Kyiv drone strike"), vec)
+        self.assertEqual(out["just Kyiv drone strike"], 1)
+        self.assertLess(out["under Kyiv drone strike"], 0)
+
+    def ended(self):
+        """A tracker whose Kyiv event (1) ended 20 minutes ago, with the Tokyo one (2) still going."""
+        tk = tracker.Tracker()
+        tk.step(T0, self.window(), self.vec)
+        for m in range(4, 21, 4):
+            tk.step(T0 + 60 * m, {1: self.B}, self.vec)
+        self.assertEqual(set(tk.alive), {2})
+        return tk
+
+    def test_an_ended_story_coming_back_is_the_same_event(self):
+        tk = self.ended()
+        back = heads("a1 Kyiv drone strike: the aftermath", "a2 Kyiv drone strike toll rises")
+        out = tk.step(T0 + 1260, {0: back, 1: self.B}, self.vec)
+        self.assertEqual({out[u] for u, _ in back}, {1})
+        self.assertEqual(set(tk.alive), {1, 2})
+        self.assertEqual(tk.next_id, 3)   # no new event
+
+    def test_another_story_alike_only_in_meaning_is_born_new(self):
+        tk = self.ended()   # same vectors (a1, a2), none of the words
+        other = heads("a1 Lviv power station hit", "a2 Lviv power station blackout")
+        out = tk.step(T0 + 1260, {0: other, 1: self.B}, self.vec)
+        self.assertEqual({out[u] for u, _ in other}, {3})
+
+    def test_an_event_ended_too_long_ago_stays_ended(self):
+        tk = self.ended()
+        tk.step(T0 + tracker.REVIVE + 600, {1: self.B}, self.vec)
+        back = heads("a1 Kyiv drone strike: the aftermath", "a2 Kyiv drone strike toll rises")
+        out = tk.step(T0 + tracker.REVIVE + 660, {0: back, 1: self.B}, self.vec)
+        (k,) = {out[u] for u, _ in back}
+        self.assertGreater(k, 2)   # a new event, not the Kyiv one (1)
 
     def test_a_new_cluster_of_far_headlines_has_no_parent(self):
         tk = tracker.Tracker()
@@ -291,6 +337,22 @@ class Saved(unittest.TestCase):
         tk = self.restart(T0 + 60)
         scored(tk, T0 + 60, {0: heads("a1", "a2")})
         self.assertEqual((tk.alive[1].surge, tk.alive[1].usual), (0.0, 2.0))
+
+    def test_signatures_are_kept_when_they_change_and_picked_up_after_a_restart(self):
+        tk = tracker.load(self.db, "r1", T0)
+        tk.step(T0, {0: heads("a1", "a2")})
+        self.assertTrue(tk.naming_due(T0))
+        tk.name(T0, {1: ["Kyiv", "drone"]})
+        self.assertFalse(tk.naming_due(T0 + 60))
+        tk.name(T0 + 300, {1: ["Kyiv", "drone"], 99: ["not", "alive"]})   # unchanged, and an unknown event: nothing
+        tracker.save(self.db, tk, "r1")
+        tk.name(T0 + 600, {1: ["Kyiv", "drone", "strike"]})
+        tracker.save(self.db, tk, "r1")
+        rows = self.db.execute("SELECT event, t, signature FROM event_signatures ORDER BY t").fetchall()
+        self.assertEqual(rows, [(1, T0, '["Kyiv", "drone"]'), (1, T0 + 600, '["Kyiv", "drone", "strike"]')])
+        tk = self.restart(T0 + 660)
+        tk.name(T0 + 660, {1: ["Kyiv", "drone", "strike"]})   # as it was before the restart: not a change
+        self.assertEqual(tk.named, [])
 
     def test_a_replays_tracker_keeps_nothing(self):
         tk = tracker.Tracker()

@@ -39,8 +39,8 @@ dependencies are fine where they help. No frontend build step.
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
 | `store.py` | The fact store (SQLite, WAL, the poller its only writer): `items` (each headline's v1 facts, stored once; a reworded one is a new item) and `fetches` (every poll of every source, failures included, its list as `[[item id, value], ...]`, or `same_as` an identical earlier list). Append-only. `Store.read()` gives fetches back exactly as fetched. |
-| `tracker.py` | Persistent events (Phase 2): `Tracker.step()` turns each poll's clusters into events with lasting ids. An event owns its headlines by URL; a new headline joins the event owning most of its cluster if at least `JOIN` (0.4) alike, 2+ far ones fork a child event (`parent`), and an event ends `GRACE` after its last headline left the window. `measure()` scores each event every poll: summed pull, running averages over 6h/1h/15m (same spans as words), surge, sources, new headlines in 15m and E1's jump; recorded only, nothing on the page reads it yet. `load()`/`save()` keep them in the fact store's file (`events`, `event_members`, and `event_scores` every 5 minutes), tagged with `rules()`, so ids and levels survive restarts. Conclusions, not facts: rebuildable. |
-| `signature.py` | Event signatures: the few words an event's headlines share that set it apart from the window's other events (class-based TF-IDF, names kept whole, only words 2+ headlines use, up to 6), e.g. "Jake Bauers × Brewers × Red Sox × deal". The page's anchor for each event; tested in E2. |
+| `tracker.py` | Persistent events (Phase 2): `Tracker.step()` turns each poll's clusters into events with lasting ids. An event owns its headlines by URL; a new headline joins the event owning most of its cluster if at least `JOIN` (0.4) alike by embedding and `SIG_JOIN` (0.1) by signature (so a second ground stop isn't swallowed by the first), 2+ far ones fork a child event (`parent`), and an event ends `GRACE` after its last headline left the window. For `REVIVE` (24h) after, 2+ new headlines matching it by signature (0.4) and embedding (0.7) bring it back with its id (in memory only: after a restart, only events that end from then on). `measure()` scores each event every poll: summed pull, running averages over 6h/1h/15m (same spans as words), surge, sources, new headlines in 15m and E1's jump; recorded only, nothing on the page reads it yet. `name()` records each event's signature when it changes (checked every 5 minutes). `load()`/`save()` keep them in the fact store's file (`events`, `event_members`, `event_signatures`, and `event_scores` every 5 minutes), tagged with `rules()`, so ids and levels survive restarts. Conclusions, not facts: rebuildable. |
+| `signature.py` | Event signatures: the few words an event's headlines share that set it apart from the window's other events (class-based TF-IDF, names kept whole, only words 2+ headlines use, up to 6), e.g. "Jake Bauers × Brewers × Red Sox × deal". The page's anchor for each event; tested in E2. `weights()`/`similarity()` compare headlines by those rare words, which the tracker uses for joining and reviving (E3). |
 | `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Feeds the fact store's startup backfill, and restarts and replays when the store can't be opened. |
 | `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the fact store (or a raw log) through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `--no-track` replays with each poll's clusters as events (the rules before Phase 2). `python3 metrics.py --hours 24 [--db FILE \| --raw DIR] [--no-track] [--json]`. |
 | `early.py` | Experiment E1 (dev tool, not deployed; see `EXPERIMENTS.md`): replays the fact store (or a raw log) via `metrics.polls()`, follows events across polls, scores each new one, and each sudden jump in an existing one, at 15/30/60 minutes (surprise, spread, acceleration, path, size) and labels whether it blew up within 6h. `python3 early.py --hours 24 [--db FILE \| --raw DIR] [--trace TEXT] [--baselines] [--json]`. |
@@ -68,7 +68,8 @@ dependencies are fine where they help. No frontend build step.
    `fresh`/vermilion) and 1h (`RECENT_TAU`, drives `recent`/gray). Words are forgotten after 7 days unseen.
 6. `top_events()` picks the events behind the cloud's stories with the biggest surge (`EVENTS_SHOWN`, 10), each with its
    signature (`signature.py`) and its shades (`recent`, `fresh`, from the tracker's `rising` and `growth`, as
-   words have). The resulting snapshot `{updated, sources, stories, words, events}` is what `/api/cloud`
+   words have). Every 5 minutes it also names every event of 2+ headlines (`Tracker.name()`), and the poller then
+   saves the poll's event changes. The resulting snapshot `{updated, sources, stories, words, events}` is what `/api/cloud`
    returns; stories carry their event id, which is how the page ties events to words.
 
 ### Invariants worth knowing
@@ -117,7 +118,8 @@ never sleep.
 `PLAN.md` holds the current core plan (ingest → persistent events → snapshot) and its status. Read it
 before starting algorithmic or storage work, and tick off or revise it as phases land.
 `EXPERIMENTS.md` holds ideas tested against the fact store before they shape the product (E1: flagging stories
-before they blow up, by surprise in embedding space plus spread); record results there.
+before they blow up, by surprise in embedding space plus spread; E2: naming events; E3: signatures in matching);
+record results there.
 
 ## Keeping this file current
 

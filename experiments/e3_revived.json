@@ -1,0 +1,1006 @@
+{
+ "note": "Every revival tracker.py made with the join gate on and loose bars (signature >= 0.25, embedding >= 0.6) over production's 24 hours to 2026-11-14 21:35 UTC, labelled by Claude from the headlines: S the same story coming back, K the same kind of thing but a different story. new: the newborn's first headlines (title and description); old: the ended event's last ones.",
+ "revivals": [
+  {
+   "sig": 0.251,
+   "emb": 0.624,
+   "new": [
+    "Zelda: Ocarina of Time Remake Sells 5 Million in Four Days, Yet Former Nintendo Leads Say The Series Sold \u201cLike Nothing\u201d Before Breath of the Wild. The Legend of Zelda: Ocarina of Time for Nintendo Switch 2 sells over 5.2 million units worldwide in first four days The Legend of Zelda: Ocarina of Time Sets New Switch 2 Sales Record Legendary Game Returns in Remake of Nintendo\u2019s \u201cThe Legend of Zelda: Ocarina of Time\u201d Opinion: Nintendo Made Ocarin",
+    "Ocarina of Time remake. Players share impressions of Nintendo's new version of the classic 1998 Zelda game."
+   ],
+   "old": [
+    "Nintendo announces Black Friday offers to help spread joy this holiday season - News - Nintendo Official Site The Nintendo Switch 2 gets a rare deal way ahead of Black Friday Nintendo's Black Friday Deals Are Actually Pretty Good",
+    "Nintendo announces Black Friday offers to help spread joy this holiday season - News - Nintendo Official Site",
+    "The Nintendo Switch 2 gets a rare deal way ahead of Black Friday",
+    "Ocarina of Time remake. Players share impressions of Nintendo's new version of the classic 1998 Zelda game."
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.255,
+   "emb": 0.77,
+   "new": [
+    "Free copies of Grand Theft Auto VI for Californians? What to know about Kick sweepstakes Deal | 10K+ free GTA 6 Ultimate Edition game codes coming in livestream Twitch drops Kick viewers can win one of 10,000 free GTA 6 Ultimate Edition copies by watching 3 hours",
+    "Free copies of Grand Theft Auto VI for Californians? What to know about Kick sweepstakes",
+    "Deal | 10K+ free GTA 6 Ultimate Edition game codes coming in livestream Twitch drops",
+    "Grand Theft Auto VI"
+   ],
+   "old": [
+    "Grand Theft Auto VI Comes to XBOX One and XBOX Series X|S Through XBOX Cloud Gaming on November 19. Pre-load Grand Theft Auto VI on PS5 starting today Grand Theft Auto VI Will Run At 30 FPS On All Consoles, But PS5 Pro Will Feature 'Improved Clarity' And Ray-Traced Shadows The \u2018GTA 6\u2019 Physical Edition Is Missing More Than Just Its Disc Is Your Console Ready for Grand Theft Auto 6? Here\u2019s What You ",
+    "Rockstar says GTA 6 PS5 Pro build ran at 60 fps with major performance compromises. Pre-Load Grand Theft Auto VI Now Grand Theft Auto VI Comes to XBOX One and XBOX Series X|S Through XBOX Cloud Gaming on November 19 Pre-load Grand Theft Auto VI on PS5 starting today Grand Theft Auto VI Will Run At 30 FPS On All Consoles, But PS5 Pro Will Feature 'Improved Clarity' And Ray-Traced Sh",
+    "GTA 6: MORE New Gameplay That Looks Like Real Life Has Been Released...",
+    "GTA VI confirms 30fps ONLY + Sony cancels ANOTHER live service | This Week in Videogames",
+    "Grand Theft Auto VI",
+    "Here\u2019s how you can save on your GTA VI preorder ahead of launch. Pre-Load Grand Theft Auto VI Now Grand Theft Auto VI Comes to XBOX One and XBOX Series X|S Through XBOX Cloud Gaming on November 19 Grand Theft Auto VI Will Run At 30 FPS On All Consoles, But PS5 Pro Will Feature 'Improved Clarity' And Ray-Traced Shadows The \u2018GTA 6\u2019 Physical Edition Is Missing More "
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.262,
+   "emb": 0.756,
+   "new": [
+    "Evacuation order issued in Illinois\u2019 Peoria, East Peoria after \u2018credible threat\u2019. UPDATE: Evacuation order issued for Downtown Peoria and East Peoria Bomb Found at Ethanol Plant in Peoria, Ill., Mayor Says Peoria police investigating bomb threat at BioUrja Renewables Police investigating bomb threat at BioUrja Renewables, formerly ADM plant, on Edmund Street in Peoria IL, evacuat",
+    "Bomb Found at Ethanol Plant in Peoria, Ill., Mayor Says. UPDATE: Evacuation order issued for Downtown Peoria and East Peoria Peoria police investigating bomb threat at BioUrja Renewables Police investigating bomb threat at BioUrja Renewables, formerly ADM plant, on Edmund Street in Peoria IL, evacuations underway Jon Pardi concert canceled at Peoria Civic"
+   ],
+   "old": [
+    "Much of Downtown Peoria shut down due to bomb threat at BioUrja",
+    "Much of Downtown Peoria shut down due to bomb threat at BioUrja"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.28,
+   "emb": 0.684,
+   "new": [
+    "Miami vs. Duke prediction, odds, time: Week 11 college football picks by proven model Duke vs Miami Prediction, Pick, College Football Odds for Saturday, November 14 Miami will host multiple commits, under-the-radar seniors for its matchup against Duke",
+    "Miami vs. Duke prediction, odds, time: Week 11 college football picks by proven model",
+    "Duke vs Miami Prediction, Pick, College Football Odds for Saturday, November 14"
+   ],
+   "old": [
+    "FSU releases updated depth chart ahead of Pitt game: The injury shuffle continues Florida State vs. Pittsburgh prediction, odds, time: Week 11 college football Friday picks by proven model",
+    "FSU releases updated depth chart ahead of Pitt game: The injury shuffle continues",
+    "Florida State vs. Pittsburgh prediction, odds, time: Week 11 college football Friday picks by proven model",
+    "Florida State vs. Pittsburgh odds: 2026 college football picks, Week 11 ACC predictions from proven model How to watch Florida State vs Pittsburgh: Live stream NCAA College Football, TV channel FSU releases updated depth chart ahead of Pitt game: The injury shuffle continues",
+    "How to watch Florida State vs Pittsburgh: Live stream NCAA College Football, TV channel",
+    "Florida State vs. Pittsburgh odds: 2026 college football picks, Week 11 ACC predictions from proven model"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.28,
+   "emb": 0.617,
+   "new": [
+    "No. 2 Oklahoma State overpowers No. 3 Nebraska 27-6 in Stillwater No. 3 Nebraska Falls to No. 2 Oklahoma State - University of Nebraska - Official Athletics Website Cowboy Wrestling set to host No. 3 Nebraska",
+    "No. 2 Oklahoma State overpowers No. 3 Nebraska 27-6 in Stillwater",
+    "No. 3 Nebraska Falls to No. 2 Oklahoma State - University of Nebraska - Official Athletics Website"
+   ],
+   "old": [
+    "Men\u2019s College Notebook: Top 3 Dual in Stillwater Highlights Weekend Slate Huskers Head to Oklahoma State for Top-Three Showdown - University of Nebraska - Official Athletics Website",
+    "Huskers Head to Oklahoma State for Top-Three Showdown - University of Nebraska - Official Athletics Website",
+    "Men\u2019s College Notebook: Top 3 Dual in Stillwater Highlights Weekend Slate"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.295,
+   "emb": 0.678,
+   "new": [
+    "Ohio State vs. Northwestern odds, prediction, time: Week 11 college football picks from proven model",
+    "Ohio State vs. Northwestern odds, prediction, time: Week 11 college football picks from proven model",
+    "Ground stop nudges Ole Miss-Oklahoma game to Sunday (and OU doesn\u2019t like that). Ole Miss-Oklahoma bumped to Sunday despite Sooners AD's 'strong objection' College football scrambles, adjusts kickoffs after FAA groundings, Ole Miss-Sooners pushed to Sunday Oklahoma AD Roger Denny blasts SEC after game vs. Ole Miss pushed to Sunday under threat of forfeit College football game de"
+   ],
+   "old": [
+    "How to watch Florida State vs Pittsburgh: Live stream NCAA College Football, TV channel",
+    "Florida State vs. Pittsburgh odds: 2026 college football picks, Week 11 ACC predictions from proven model",
+    "Miami vs. Duke prediction, odds, time: Week 11 college football picks by proven model Miami will host multiple commits, under-the-radar seniors for its matchup against Duke Miami-Duke game and roadwork could slow South Florida traffic. Check details",
+    "Miami vs. Duke prediction, odds, time: Week 11 college football picks by proven model",
+    "Duke vs Miami Prediction, Pick, College Football Odds for Saturday, November 14",
+    "Miami will host multiple commits, under-the-radar seniors for its matchup against Duke"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.3,
+   "emb": 0.745,
+   "new": [
+    "House Democrats Open Inquiry After Incoming Lawmaker Accused of Sexual Harassment. Democrats investigating sexual harassment allegation against incoming Ohio congressman Newly elected House Democrat under investigation for alleged sexual harassment DCCC investigates Rep.-elect Brian Poindexter for alleged harassment Brian Poindexter disappears from Democratic groups\u2019 endorsement l",
+    "Democrats investigating sexual harassment allegation against newly elected congressman Brian Poindexter. House Democrats Open Inquiry After Incoming Lawmaker Accused of Sexual Harassment Democrats investigating sexual harassment allegation against incoming Ohio congressman Newly elected House Democrat under investigation for alleged sexual harassment DCCC investigates Rep.-elect Brian Poindexter for al"
+   ],
+   "old": [
+    "Brian Poindexter, incoming House Democrat, says he is subject of sexual harassment investigation Brian Poindexter is removed from endorsement lists of two Democratic groups",
+    "Brian Poindexter, incoming House Democrat, says he is subject of sexual harassment investigation",
+    "Brian Poindexter is removed from endorsement lists of two Democratic groups"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.309,
+   "emb": 0.847,
+   "new": [
+    "College football schedule 2026: What to watch in Week 11, TV channels, streaming, Saturday kickoff times. Connelly previews Week 11 - 32 make-or-break showdowns Important Games to Watch: College Football Week 11 College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11 College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more",
+    "NFL Week 10 predictions: Upsets, fantasy sleepers, stat lines, TD scorers, more. NFL Week 10 Picks Hub: Expert selections, best bets, teasers, survivor picks and more What to know for the first week after the NFL\u2019s wild trade deadline Week 10 NFL betting buzz: Odds, sharp action and public betting splits NFL 2026 Week 10 Start \u2018Em Sit \u2018Em: Tyler Warren and D.J. Moore are ready t"
+   ],
+   "old": [
+    "CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions",
+    "College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11 College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more",
+    "College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11",
+    "CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions",
+    "Houston Quarterback Conner Weigman Is Raising His Draft Stock Significantly CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions",
+    "Houston Quarterback Conner Weigman Is Raising His Draft Stock Significantly"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.312,
+   "emb": 0.833,
+   "new": [
+    "'He was a light' | Those who knew Logan Circle shooting victim James 'Jimmy' Stuart vow to never forget him. After deadly shooting, D.C. neighbors contend with grief and displacement Condo manager says DC gym shooter confessed in phone call, noting dispute over living conditions One dead, at least 4 injured during active shooting near Logan Circle What court documents reveal about DC shooting suspect's HOA",
+    "Sixth victim confirmed in DC condo-related shooting in US, police say. 'He was a light' | Those who knew Logan Circle shooting victim James 'Jimmy' Stuart vow to never forget him After deadly shooting, D.C. neighbors contend with grief and displacement Condo manager says DC gym shooter confessed in phone call, noting dispute over living conditions One dead, at least 4 "
+   ],
+   "old": [
+    "Sixth victim confirmed in DC condo-related shooting in US, police say. Live updates: DC reels from Logan Circle mass shooting after condo battle ambush Authorities say DC gunman held long-standing feud with building management: What to know D.C. gunman attributed attack to frustrations with building maintenance Friends remember 'giving' D.C. property manager killed in ",
+    "Condo manager says DC gym shooter confessed in phone call, noting dispute over living conditions. Live updates: DC reels from Logan Circle mass shooting after condo battle ambush Gunman waited inside DC gym before killing building manager, shooting 5 others Calm followed by chaos as doctor shoots during rampage in Logan Circle Who was the Logan Circle shooter? Police say suspected gunman died wh",
+    "D.C. gunman attributed attack to frustrations with building maintenance. Live updates: DC reels from Logan Circle mass shooting after condo battle ambush D.C. Gym Shooter Made Chilling Remark About Victim Months Before Killing Him What court documents reveal about DC shooting suspect's HOA issues Who was the Logan Circle shooter? Police say suspected gunman died while ba"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.316,
+   "emb": 0.7,
+   "new": [
+    "Brian Kelly Targeted by Big Ten Team, Latest Rumors on Ex-LSU & Notre Dame HC. Maryland interviews Brian Kelly as search for Mike Locksley replacement continues: Sources Brian Kelly interviews for Big Ten coaching job Ex-LSU coach Brian Kelly reportedly interviewed for the Maryland head job Brian Kelly is serious about Maryland. Here\u2019s how he\u2019s positioning himself for the job",
+    "Brian Kelly interviews for Maryland job in Big Ten twist. Brian Kelly interviewed at Maryland as search for Mike Locksley replacement continues Brian Kelly interviews for Big Ten coaching job Ex-LSU coach Brian Kelly reportedly interviewed for the Maryland head job Brian Kelly is serious about Maryland. Here\u2019s how he\u2019s positioning himself for the job"
+   ],
+   "old": [
+    "Maryland Football Scoop: Smoke is billowing in Terps football's coaching search MM 11.10: Maryland football earns first class of 2028 commitment Is Aazaar Abdul-Rahim earning a serious look for Maryland football's coaching vacancy, and what's an X-factor?",
+    "Maryland Football Scoop: Smoke is billowing in Terps football's coaching search",
+    "MM 11.10: Maryland football earns first class of 2028 commitment",
+    "Brian Kelly interviews for Big Ten coaching job Maryland Football Scoop: Smoke is billowing in Terps football's coaching search Ex-LSU coach Brian Kelly reportedly interviewed for the Maryland head job",
+    "Brian Kelly interviews for Big Ten coaching job"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.318,
+   "emb": 0.801,
+   "new": [
+    "College football live updates, scores: Week 11 schedule features Miami, Alabama, Ohio State in action. Watch best moments and top plays live from Week 11 How to Bet on Today\u2019s Stacked College Football Slate, Including Georgia-Missouri, Texas-LSU and More College football Week 11 picks, odds: 2 best bets for this week's games College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more",
+    "College Football Week 11 Best Bets: FAA Flight Delays, USC\u2013Indiana Picks and Circa Selections. College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more Watch best moments and top plays live from Week 11 College football Week 11 picks, odds: 2 best bets for this week's games College Football Picks Today: 4 Predictions and Best Bets for Saturday (Nov. 14)"
+   ],
+   "old": [
+    "College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11",
+    "CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions",
+    "Houston Quarterback Conner Weigman Is Raising His Draft Stock Significantly CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions",
+    "Houston Quarterback Conner Weigman Is Raising His Draft Stock Significantly",
+    "College football schedule 2026: What to watch in Week 11, TV channels, streaming, Saturday kickoff times. Watch best moments and top plays live from Week 11 College football odds, picks, predictions for Week 11, 2026: Computer likes Oregon, Wake Forest College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more College football Week 11 picks, odds: 2 best bets for this week's games",
+    "NFL Week 10 predictions: Upsets, fantasy sleepers, stat lines, TD scorers, more. NFL Week 10 Picks Hub: Expert selections, best bets, teasers, survivor picks and more What to know for the first week after the NFL\u2019s wild trade deadline Week 10 NFL betting buzz: Odds, sharp action and public betting splits NFL 2026 Week 10 Start \u2018Em Sit \u2018Em: Tyler Warren and D.J. Moore are ready t"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.35,
+   "emb": 0.665,
+   "new": [
+    "A look at the top 10 Georgia high school football games for Round 1 of playoffs Hawkinsville visits Schley County in 41NBC\u2019s Game of the Week as GHSA playoffs begin",
+    "A look at the top 10 Georgia high school football games for Round 1 of playoffs",
+    "Hawkinsville visits Schley County in 41NBC\u2019s Game of the Week as GHSA playoffs begin",
+    "(7) Canton McKinley at (3) Mentor football: Preview capsule for Nov. 13 regional semifinal Ohio high school football playoff preview, prediction for Canton McKinley vs Mentor"
+   ],
+   "old": [
+    "First & 10: Central Ohio high school football scores | Week 3 of playoffs OHSAA football playoffs: List of all regional semifinal games involving Northeast Ohio high schools",
+    "First & 10: Central Ohio high school football scores | Week 3 of playoffs",
+    "OHSAA football playoffs: List of all regional semifinal games involving Northeast Ohio high schools",
+    "Regional titles on line. Predictions on all of the Central Indiana football regional games"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.352,
+   "emb": 0.865,
+   "new": [
+    "Tesla Opens Sales Of Autonomous Cybercab For \u2018Select\u2019 Customers. Tesla Cybercab orders open at $29,990 + $299/mo, only in Robotaxi zones Tesla: Sales Of Self-Driving Cybercab Coming Soon To Invitees: $20/hr? Tesla Says It\u2019s Starting to Sell Cybercabs for Personal Use Tesla Cybercab goes on sale for $29,990, slated for December deliveries",
+    "Tesla Says It\u2019s Starting to Sell Cybercabs for Personal Use. Tesla Opens Sales Of Autonomous Cybercab For \u2018Select\u2019 Customers Tesla Cybercab orders open at $29,990 + $299/mo, only in Robotaxi zones Tesla: Sales Of Self-Driving Cybercab Coming Soon To Invitees: $20/hr? Tesla Cybercab goes on sale for $29,990, slated for December deliveries"
+   ],
+   "old": [
+    "Tesla Opens Cybercab Orders to 'Select Customers' at $29,990 Plus $299 per Month",
+    "Cybercab for Personal Use, for Sale"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.36,
+   "emb": 0.654,
+   "new": [
+    "Live: High school football scores in the New Orleans area for Week 1 of the 2026 playoffs",
+    "Live: High school football scores in the New Orleans area for Week 1 of the 2026 playoffs"
+   ],
+   "old": [
+    "(7) Canton McKinley at (3) Mentor football: Preview capsule for Nov. 13 regional semifinal",
+    "Ohio high school football playoff preview, prediction for Canton McKinley vs Mentor",
+    "College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11. Connelly previews Week 11 - 32 make-or-break showdowns Week 11 college football odds, storylines: Best bets for Texas-LSU and Saturday's other big games College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more 2026 Week 11 College Football Predictions for Every Game",
+    "Tennessee high school football scores, live updates for TSSAA football playoffs second round",
+    "Tennessee high school football scores, live updates for TSSAA football playoffs second round",
+    "High school football: Top 10 games this week on the NFHS Network"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.369,
+   "emb": 0.743,
+   "new": [
+    "Space Shuttle Endeavour new LA home opens at California Science Center in Exposition Park. Through NASA\u2019s Lens: Capturing Space Shuttle Endeavour\u2019s Move to LA California's brand-new Air & Space Center, home of the space shuttle Endeavour, opens today Samuel Oschin Air and Space Center Feature: A space shuttle frozen in launch position offers rare sight in California",
+    "Space telescope Euclid sets the new standard for cosmology. European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy The Euclid space telescope captures nearly a billion celestial objects in stunning detail Vast data dump from Euclid space telescope reveals stunning galaxies Dark matter breakthrough coming? Euclid space tel"
+   ],
+   "old": [
+    "European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy. Space telescope Euclid sets the new standard for cosmology Astronomers\u2019 cosmic findings could unlock secrets of the universe Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video)",
+    "Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video). Space telescope Euclid sets the new standard for cosmology European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy Astronomers\u2019 cosmic findings could unlock secrets of the universe Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.375,
+   "emb": 0.809,
+   "new": [
+    "The historic El Ni\u00f1o is bringing huge waves \u2014 and could reshape California beaches. This Western state is experiencing its most severe marine heat wave on record A Concerned Californian\u2019s Guide to El Ni\u00f1o California\u2019s ocean temperatures reach stunning highs for November What could El Ni\u00f1o mean for winter weather in the US and Canada?",
+    "El Ni\u00f1o brings storms to California. A series of rainstorms is set to soak Los Angeles and the West Coast, with possible state budget effects."
+   ],
+   "old": [
+    "Rivers in the sky are raining down on the Pacific Northwest. What are they?. Atmospheric rivers, high winds return to PNW: What to know Potential atmospheric river could bring heavy rain and blustery winds to western WA Western Washington experiences record warm temperatures Atmospheric river fuels season\u2019s strongest storms, threatening West Coast with intense rain, wind and",
+    "El Ni\u00f1o brings storms to California. A series of rainstorms is set to soak Los Angeles and the West Coast, with possible state budget effects."
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.387,
+   "emb": 0.825,
+   "new": [
+    "A monstrous El Ni\u00f1o has arrived. Here\u2019s what it means for where you live. California\u2019s ocean temperatures are shattering records Super El Ni\u00f1o declared as forecasters warn of major shifts in weather during winter season",
+    "A monstrous El Ni\u00f1o has arrived. Here\u2019s what it means for where you live.",
+    "California\u2019s ocean temperatures are shattering records",
+    "El Ni\u00f1o brings storms to California. A series of rainstorms is set to soak Los Angeles and the West Coast, with possible state budget effects."
+   ],
+   "old": [
+    "Rivers in the sky are raining down on the Pacific Northwest. What are they?. Atmospheric rivers, high winds return to PNW: What to know Potential atmospheric river could bring heavy rain and blustery winds to western WA Western Washington experiences record warm temperatures Atmospheric river fuels season\u2019s strongest storms, threatening West Coast with intense rain, wind and",
+    "El Ni\u00f1o brings storms to California. A series of rainstorms is set to soak Los Angeles and the West Coast, with possible state budget effects.",
+    "The historic El Ni\u00f1o is bringing huge waves \u2014 and could reshape California beaches. This Western state is experiencing its most severe marine heat wave on record A Concerned Californian\u2019s Guide to El Ni\u00f1o California\u2019s ocean temperatures reach stunning highs for November What could El Ni\u00f1o mean for winter weather in the US and Canada?"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.398,
+   "emb": 0.703,
+   "new": [
+    "Wall Street Braces for Anthropic\u2019s Spending EXCLUSIVE: Investors flock to Anthropic IPO but question durability of AI lead",
+    "Wall Street Braces for Anthropic\u2019s Spending"
+   ],
+   "old": [
+    "Anthropic CEO Dario Amodei aims to 'underpromise and overdeliver' as IPO valuation drops below $2T hopes. Anthropic, PBC - S-1/A-2 Anthropic IPO Buyers Have More Influence on Price Than SpaceX Wall Street Braces for Anthropic\u2019s Aggressive Spending Anthropic IPO: Claude maker to begin trading on Thursday, Nov. 19",
+    "Anthropic IPO Share Orders From China Are Said to Be Rebuffed. Wall Street Braces for Anthropic\u2019s Aggressive Spending Anthropic Chief Tells Jamie Dimon He Hopes IPO Will \u2018Underpromise and Overdeliver\u2019 Anthropic IPO: Claude maker to begin trading on Thursday, Nov. 19 How Anthropic stacks up against some of the biggest US IPOs",
+    "Anthropic\u2019s Dario Amodei \u2018not super fussed\u2019 about market turmoil ahead of IPO. Anthropic, PBC - S-1/A-2 EXCLUSIVE: Investors flock to Anthropic IPO but question durability of AI lead Anthropic IPO: Claude maker to begin trading on Thursday, Nov. 19 Anthropic Chief Tells Jamie Dimon He Hopes IPO Will \u2018Underpromise and Overdeliver\u2019",
+    "Anthropic CEO Calls Computing Power \u2018Deepest Business Dilemma\u2019. Anthropic, PBC - S-1/A-2 Wall Street Makes Its Pitch for Anthropic\u2019s I.P.O. EXCLUSIVE: Investors flock to Anthropic IPO but question durability of AI lead Anthropic IPO: Claude maker to begin trading on Thursday, Nov. 19"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.399,
+   "emb": 0.787,
+   "new": [
+    "College football Week 11 top 10 games: Texas-LSU, USC-Indiana and more College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11",
+    "College football picks: Predictions against the spread, odds, betting lines for top 25 games in Week 11"
+   ],
+   "old": [
+    "Commanders' Dan Quinn on win over Giants: 'We needed that'. Commanders QB Jayden Daniels finds redemption with game-winning drive Commanders-Giants on 'Thursday Night Football': What We Learned from Washington's 24-21 win J.J. McCarthy showed he can take the Giants where they want to go Commanders vs. Giants odds, picks, prediction: Best bets, player props f",
+    "KSL Sports Pick'em: Staff picks for Week 11 of college football",
+    "KSL Sports Pick'em: Staff picks for Week 11 of college football",
+    "CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions Houston vs. Colorado prediction, odds, time: Week 11 Friday college football picks from proven model",
+    "Houston vs. Colorado prediction, odds, time: Week 11 Friday college football picks from proven model",
+    "CU Buffs vs. Houston football: How to watch, keys to the game, odds, staff predictions"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.401,
+   "emb": 0.72,
+   "new": [
+    "Exclusive / Hassett expected to depart White House Trump Finally Fires a Man After MAGA Torn Apart in Blue Tsunami Hassett denies report he is leaving White House",
+    "Exclusive / Hassett expected to depart White House",
+    "Trump Finally Fires a Man After MAGA Torn Apart in Blue Tsunami"
+   ],
+   "old": [
+    "Exclusive / Hassett expected to depart White House Kevin Hassett Says He Will Remain as Trump Economic Adviser",
+    "Exclusive / Hassett expected to depart White House",
+    "Kevin Hassett Says He Will Remain as Trump Economic Adviser"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.401,
+   "emb": 0.712,
+   "new": [
+    "$100K Mega Millions ticket sold in Northeast Ohio Mega Millions jackpot balloons to $555 million for tonight\u2019s drawing Ohio Lottery Mega Millions, Pick 3 Midday winning numbers for Nov. 13, 2026",
+    "$100K Mega Millions ticket sold in Northeast Ohio",
+    "Mega Millions jackpot balloons to $555 million for tonight\u2019s drawing"
+   ],
+   "old": [
+    "Mega Millions numbers for Friday, Nov. 13 Mega Millions hits $555M on Friday the 13th Mega Millions jackpot climbs to $529 million for tonight\u2019s drawing",
+    "Mega Millions hits $555M on Friday the 13th",
+    "Mega Millions winning numbers for Friday, Nov. 13, 2026",
+    "Mega Millions numbers for Friday, Nov. 13",
+    "Mega Millions winning numbers for Friday, Nov. 13, 2026 Mega Millions hits $555M on Friday the 13th Ohio Lottery Mega Millions, Pick 3 Midday winning numbers for Nov. 13, 2026",
+    "Mega Millions winning numbers for Friday, Nov. 13, 2026"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.413,
+   "emb": 0.912,
+   "new": [
+    "Motorola Signature 27 has a serious battery problem in some regions. The Motorola Signature 27 Is A Beast I Tested the Motorola Signature 27's 200MP Zoom Camera and It Wasn't What I Expected Moto\u2019s Signature 27 phone supports tech that doesn\u2019t exist yet \u2013 is that a good thing? Motorola Signature 27's battery capacity in Germany is the same as other regions - GSMArena",
+    "The Motorola Signature 27 Is A Beast. I Tested the Motorola Signature 27's 200MP Zoom Camera and It Wasn't What I Expected Moto\u2019s Signature 27 phone supports tech that doesn\u2019t exist yet \u2013 is that a good thing? Motorola Signature 27 has a serious battery problem in some regions Motorola Signature 27's battery capacity in Germany is the s"
+   ],
+   "old": [
+    "Our poll shows the Motorola Signature 27 has an ace up its sleeve to challenge the Galaxy S27. The Motorola Signature 27 Is A Beast Motorola Signature 27's battery capacity in Germany is the same as other regions - GSMArena.com news Motorola Signature 27: Three cameras, challenging lighting conditions, and surprising results Motorola Signature 27: 200MP periscope, Sony LYTIA and a dedicated a",
+    "The Motorola Signature 27 Is A Beast. Motorola Signature 27 has a serious battery problem in some regions 6 reasons I'd still buy the Galaxy S26 Ultra instead of the Motorola Signature 27 Motorola Signature 27's battery capacity in Germany is the same as other regions - GSMArena.com news Motorola Signature 27: 200MP periscope, Sony LYTI",
+    "Motorola Signature 27 has a serious battery problem in some regions. The Motorola Signature 27 Is A Beast 6 reasons I'd still buy the Galaxy S26 Ultra instead of the Motorola Signature 27 Motorola Signature 27's battery capacity in Germany is the same as other regions - GSMArena.com news Motorola Signature 27: 200MP periscope, Sony LYTIA and a dedicated action sensor"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.424,
+   "emb": 0.73,
+   "new": [
+    "The US flu season is off to a very early start. It's targeting the South and West now. See more headlines & perspectives on Google News",
+    "Scientists find blood biomarker that opens door to CTE diagnosis in living patients. See more headlines & perspectives on Google News"
+   ],
+   "old": [
+    "Highly contagious bird flu detected in Wisconsin as officials euthanize infected flock. See more headlines & perspectives on Google News",
+    "Highly contagious bird flu detected in Wisconsin as officials euthanize infected flock. Backyard poultry flock in Wisconsin tests positive for highly pathogenic avian influenza Humans Might Have a Serious Bird Flu Problem on Their Hands HPAI risks remain high during migration season Delaware Department of Agriculture reminds residents of poultry safety tips as avian influenza season ar",
+    "The US flu season is off to a very early start. It\u2019s targeting the South and West now. See more headlines & perspectives on Google News",
+    "Taylor Swift to Perform at CMAs for the First Time in 13 Years. See more headlines & perspectives on Google News"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.425,
+   "emb": 0.826,
+   "new": [
+    "Democrat Jonathan Kreiss-Tomkins wins the Alaska governor\u2019s race. Democrats pick up win in Alaska governor\u2019s race after midterms shellacking for GOP JKT declares victory after topping 50% in Alaska governor\u2019s race as Peltola extends Senate lead JKT tops 50% of first-choice votes for Alaska governor, Republican opponents concede Democrat wins Alaska governor race, ",
+    "Close midterm races being counted. Vote counts and recounts continue in tight races, including Mary Peltola vs. Dan Sullivan in Alaska."
+   ],
+   "old": [
+    "Peltola extends lead after new Alaska Senate ballots count. Peltola extends lead over Sullivan in Alaska\u2019s U.S. Senate race as ballot-counting continues Why midterm vote-counting is taking so long in America's largest state Democrat Peltola widens lead over both Sullivans combined in Alaska Senate race Alaska\u2019s U.S. Senate, governor\u2019s races tighten with new ",
+    "Senate votes on energy permitting bill. Activists urge calls to senators opposing the Trump-backed BAAJA, citing fossil fuel and public land risks",
+    "Close midterm races being counted. Vote counts and recounts continue in tight races, including Mary Peltola vs. Dan Sullivan in Alaska."
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.436,
+   "emb": 0.633,
+   "new": [
+    "Georgia vs Hungary: UEFA Nations League stats & head-to-head Nations League: Georgia vs Hungary, live broadcast on GPB First Channel #1TVSPORT",
+    "Georgia vs Hungary: UEFA Nations League stats & head-to-head",
+    "Nations League: Georgia vs Hungary, live broadcast on GPB First Channel #1TVSPORT"
+   ],
+   "old": [
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams",
+    "UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams Portugal vs Denmark: UEFA Nations League stats & head-to-head UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action",
+    "Portugal vs Denmark: UEFA Nations League stats & head-to-head",
+    "Kosovo vs Israel: UEFA Nations League stats & head-to-head",
+    "Kosovo vs Israel: UEFA Nations League stats & head-to-head"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.445,
+   "emb": 0.837,
+   "new": [
+    "WTA Finals 2026: Singles semifinals set after Elina Svitolina shocks Aryna Sabalenka - The Athletic Follow live: A semifinal Saturday you won\u2019t want to miss at the FAGE WTA Finals WTA Finals Championship Matches Will Simulcast for Free on Tennis Channel 2 on Sunday, November 15th",
+    "WTA Finals 2026: Singles semifinals set after Elina Svitolina shocks Aryna Sabalenka - The Athletic",
+    "Follow live: A semifinal Saturday you won\u2019t want to miss at the FAGE WTA Finals"
+   ],
+   "old": [
+    "FAGE WTA Finals Day 6 preview: Sabalenka, Svitolina play for a semifinals berth",
+    "Aryna Sabalenka - Elina Svitolina, 2026: watch sports online in high quality on Kyivstar TV",
+    "Where to watch Aryna Sabalenka vs. Elina Svitolina WTA Finals tennis for free today",
+    "Svitolina stays in WTA Finals hunt after remarkable fightback sees off Muchova Svitolina comes back from a set down to beat Muchova, moves to 1-1 at FAGE WTA Finals Elina Svitolina Sets Up Aryna Sabalenka Clash After WTA Finals Comeback Win",
+    "Svitolina stays in WTA Finals hunt after remarkable fightback sees off Muchova",
+    "Svitolina comes back from a set down to beat Muchova, moves to 1-1 at FAGE WTA Finals"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.446,
+   "emb": 0.702,
+   "new": [
+    "China stages unannounced Pacific drills in 'silent intimidation' of Taiwan, officials say China surrounds Taiwan with 100 ships before Trump-Xi summit",
+    "China stages unannounced Pacific drills in 'silent intimidation' of Taiwan, officials say",
+    "China surrounds Taiwan with 100 ships before Trump-Xi summit"
+   ],
+   "old": [
+    "Europe and Ukraine get a boost in peace talks, but Putin is playing for time. Politics US, Russia and Ukraine wrap up Abu Dhabi talks with teams agreeing to a prisoner exchange Putin\u2019s chief negotiator vows to seize \u2018every inch of Russian land\u2019 in Ukraine U.S. envoys meet with Putin in Moscow on Ukraine talks, then see Zelenskyy in Dublin",
+    "China stages unannounced Pacific drills in 'silent intimidation' of Taiwan, officials say. China & Taiwan Update, November 13, 2026 PLA may be simulating Taiwan isolation: report China surrounds Taiwan with 100 ships before Trump-Xi summit China urges G7 to \u2018focus on its own business\u2019 as G7 foreign ministers hype Taiwan question in statement"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.454,
+   "emb": 0.783,
+   "new": [
+    "Trump's White House ballroom. Critics call Donald Trump's huge new ballroom, built where the East Wing stood, a monstrosity.",
+    "Trump names Stephen Miller chief of staff. President Donald Trump elevates immigration hardliner Stephen Miller to run the White House."
+   ],
+   "old": [
+    "Trump says he wants to \u2018get Cuba done\u2019 before leaving office, would consider military force. Trump moots toppling Cuba authorities before leaving office Trump says he wants to \u2018get Cuba done\u2019 before leaving office Donald Trump says he would \u2018certainly consider\u2019 military strike on Cuba Trump: 'I want to get Cuba done' before leaving office",
+    "Trump's White House ballroom. Critics call Donald Trump's huge new ballroom, built where the East Wing stood, a monstrosity."
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.468,
+   "emb": 0.891,
+   "new": [
+    "Ebenezer Box Office: Johnny Depp Movie Leads on Opening Day. \u2018Ebenezer\u2019 Review: Holiday Humbug 'Ebenezer' review: Johnny Depp returns for a horror-tinged holiday slog Roeper's Reviews: Chilling, at times disturbing version of \u2018A Christmas Carol' Johnny Depp\u2019s \u2018Ebenezer\u2019 hints at a much better 'Christmas Carol'",
+    "Johnny Depp Pic \u2018Ebenezer\u2019 Hoping For $20M+ U.S. \u2013 Saturday AM Box Office Update. \u2018Ebenezer\u2019 Review: Holiday Humbug Ebenezer Box Office: Johnny Depp Movie Leads on Opening Day 'Ebenezer' review: Johnny Depp returns for a horror-tinged holiday slog Roeper's Reviews: Chilling, at times disturbing version of \u2018A Christmas Carol'"
+   ],
+   "old": [
+    "Box Office: Johnny Depp\u2019s \u2018Ebenezer\u2019 Makes $1.5 Million in Previews. Johnny Depp Pic \u2018Ebenezer\u2019 Opening To Spirited $20M+ U.S. \u2013 Box Office Update Roeper's Reviews: Chilling, at times disturbing version of \u2018A Christmas Carol' Review: Johnny Depp\u2019s mean-spirited \u2018Ebenezer\u2019 makes a holiday classic unfun for the whole family Johnny Depp's Hollywood comeback in 'Ebenezer",
+    "Johnny Depp's 'Ebenezer' opens. The Paramount film earned $1.5M in previews as Depp's Hollywood comeback draws mixed reactions.",
+    "Johnny Depp Pic \u2018Ebenezer\u2019 Opening To Spirited $20M+ U.S. \u2013 Box Office Update. Roeper's Reviews: Chilling, at times disturbing version of \u2018A Christmas Carol' Review: Johnny Depp\u2019s mean-spirited \u2018Ebenezer\u2019 makes a holiday classic unfun for the whole family Johnny Depp's Hollywood comeback in 'Ebenezer' comes with one catch, PR pros say \u2018Ebenezer\u2019 Review: Holiday Humbug"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.474,
+   "emb": 0.976,
+   "new": [
+    "UFC star and 21-year-old friend reportedly cleared to wrestle at RAF days after fending off hotel lobby ambush. Six from Team Nurmagomedov, eight in all get prison time over Dvalishvili brawl Merab Dvalishvili calls on Abu Dhabi authorities to free Usman Nurmagomedov in first statement after brutal attack Eight sentenced to jail over Nurmagomedov-Dvalishvili Abu Dhabi hotel brawl Usman Nurmagomedov Hit With P",
+    "Usman Nurmagomedov"
+   ],
+   "old": [
+    "Usman Nurmagomedov, team members get Abu Dhabi prison sentences after brawl. Usman Nurmagomedov, five others sentenced to six months in Abu Dhabi prison for attack on Merab Dvalishvili Six from Team Nurmagomedov, eight in all get prison time over Dvalishvili brawl Colby Covington: Usman Nurmagomedov 'shouldn't be allowed in the UFC' after brawl Usman Nurmagomedov Hit With Pr",
+    "Usman Nurmagomedov",
+    "Six from Team Nurmagomedov, eight in all get prison time over Dvalishvili brawl. Usman Nurmagomedov, five others sentenced to six months in Abu Dhabi prison for attack on Merab Dvalishvili Colby Covington: Usman Nurmagomedov 'shouldn't be allowed in the UFC' after brawl Usman Nurmagomedov Hit With Prison Sentence for Attacking UFC Star Merab Dvalishvili Eight sentenced to prison",
+    "Merab Dvalishvili still competing at RAF Abu Dhabi, Saba Lazishvili also added to card after Usman Nurmagomedov attack. Six from Team Nurmagomedov, eight in all get prison time over Dvalishvili brawl Sean O'Malley suggests 'crazy' first UFC fight for Usman Nurmagomedov after brawl Usman Nurmagomedov, five others sentenced to six months in Abu Dhabi prison for attack on Merab Dvalishvili Usman Nurmagomedov Hit With Pr",
+    "PFL champ Usman Nurmagomedov gets six-month jail sentence over Abu Dhabi hotel brawl. Usman Nurmagomedov, five others sentenced to six months in Abu Dhabi prison for attack on Merab Dvalishvili Six from Team Nurmagomedov, eight in all get prison time over Dvalishvili brawl Colby Covington: Usman Nurmagomedov 'shouldn't be allowed in the UFC' after brawl Usman Nurmagomedov Hit With Pr"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.474,
+   "emb": 0.644,
+   "new": [
+    "Brian Kelly interviews for Big Ten coaching job Maryland Football Scoop: Smoke is billowing in Terps football's coaching search Ex-LSU coach Brian Kelly reportedly interviewed for the Maryland head job",
+    "Brian Kelly interviews for Big Ten coaching job",
+    "Maryland Football Scoop: Smoke is billowing in Terps football's coaching search"
+   ],
+   "old": [
+    "Maryland Football Scoop: Smoke is billowing in Terps football's coaching search MM 11.10: Maryland football earns first class of 2028 commitment Is Aazaar Abdul-Rahim earning a serious look for Maryland football's coaching vacancy, and what's an X-factor?",
+    "Maryland Football Scoop: Smoke is billowing in Terps football's coaching search",
+    "MM 11.10: Maryland football earns first class of 2028 commitment"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.478,
+   "emb": 0.844,
+   "new": [
+    "XRP crashes toward $0.99 as analyst warns of another brutal drop XRP Drops 26% in a Month: Could $0.60 Be Next? Could XRP Be the Next Bitcoin?",
+    "XRP crashes toward $0.99 as analyst warns of another brutal drop",
+    "XRP Drops 26% in a Month: Could $0.60 Be Next?"
+   ],
+   "old": [
+    "XRP Drops 26% in a Month: Could $0.60 Be Next? Should You Sell or Hold XRP After a 25% Drop in a Month? We Asked 3 AI Models Could XRP Be the Next Bitcoin?",
+    "XRP Drops 26% in a Month: Could $0.60 Be Next?",
+    "Should You Sell or Hold XRP After a 25% Drop in a Month? We Asked 3 AI Models"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.482,
+   "emb": 0.781,
+   "new": [
+    "Hands on with Home Assistant\u2019s new \u2018smart home multi-tool\u2019. This tiny box gives your older tech smart home superpowers \u2013 and it\u2019s only $69 This new $69 Home Assistant device gives your old electronics a smart upgrade My old speaker now plays in perfect sync with my Sonos through Home Assistant, and all it took was a $69 device Home Assistant's Connect AUX-2 ",
+    "I\u2019d rather use Android XR glasses over Meta Ray-Bans for the app alone. Google Is Trying Smart Glasses Again. I Tried Them On. See our intelligent eyewear lineup and pre-order your pair Google knows smart glasses have a privacy problem. Here\u2019s how it\u2019s trying to fix it Google and Samsung to Release AI Smart Glasses in December"
+   ],
+   "old": [
+    "Gmail\u2019s Material 3 Expressive settings redesign is starting to reach Android users",
+    "I\u2019d rather use Android XR glasses over Meta Ray-Bans for the app alone. Google knows smart glasses have a privacy problem. Here\u2019s how it\u2019s trying to fix it See our intelligent eyewear lineup and pre-order your pair Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395 Google and Samsung to Release AI Smart Glasses in December",
+    "Google and Samsung\u2019s Android XR Smart Glasses Are Finally Here. Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395 Google Is Trying Smart Glasses Again. I Tried Them On. See our intelligent eyewear lineup and pre-order your pair Google and Samsung to Release AI Smart Glasses in December",
+    "Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395. Google knows smart glasses have a privacy problem. Here\u2019s how it\u2019s trying to fix it See our intelligent eyewear lineup and pre-order your pair Google and Samsung to Release AI Smart Glasses in December Google and Samsung\u2019s Android XR Smart Glasses Are Finally Here"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.492,
+   "emb": 0.789,
+   "new": [
+    "US Futures Gain With Microsoft Outage, Producer Prices in Focus. Nasdaq falls on Friday as Nvidia sells off, but index notches best week since August: Live updates Stocks mostly ease with tech, Nvidia concerns; airline shares fall late in session S&P 500, Nasdaq end lower as Nvidia uncertainty weighs on tech shares Tech Stocks Fall as Next Week Brings Big Tests f",
+    "Should You Really Buy Nvidia Stock After CEO Jensen Huang's Exit? Wall Street Has a Clear Answer for Investors.. Nvidia\u2019s Scandal Is Poking Real Holes in the AI Trade. That Doesn\u2019t Mean It\u2019s Over. Nvidia\u2019s Stock Drop Made a Tempting Case to \u2018Buy the Dip\u2019 Nvidia stock suffers longest weekly losing streak since 2012 as market value sinks by $1.7 trillion EXCLUSIVE: Huang exit and US scrutiny imperil $3 billion i"
+   ],
+   "old": [
+    "Why Nvidia can\u2019t simply make more GeForce cards \u2014 even if it wants to. GeForce Evangelist Jacob Freeman Assures Consumers That The Future Of Gaming GPUs Is Safe, But That Doesn\u2019t Mean Graphics Cards Will Become Cheaper Why are modern GPUs so expensive? 7 things that drive graphics card prices Blockbusters Are Out and GPUs Are Pricey \u2014 How About GeForce NOW?",
+    "US Futures Gain With Microsoft Outage, Producer Prices in Focus. Nasdaq falls on Friday as Nvidia sells off, but index notches best week since August: Live updates Stocks mostly ease with tech, Nvidia concerns; airline shares fall late in session S&P 500, Nasdaq end lower as Nvidia uncertainty weighs on tech shares Tech Stocks Fall as Next Week Brings Big Tests f"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.514,
+   "emb": 0.838,
+   "new": [
+    "NC State officially hires Philip Rivers as football coach Philip Rivers to NC State: Contact details, salary and more for new Wolfpack football coach How much is NC State paying Philip Rivers? Details from his coaching contract",
+    "NC State officially hires Philip Rivers as football coach",
+    "Philip Rivers to NC State: Contact details, salary and more for new Wolfpack football coach"
+   ],
+   "old": [
+    "Adam Howard Helped the NC State Offense Set Records Last Season, Now He\u2019s Coming Back to Try To Stop It",
+    "Longtime NFL QB and former NC State QB Philip Rivers named the Wolfpack's new head coach. NC State officially hires Philip Rivers as football coach Wolfpack fans excited about next chapter for football program How much is NC State paying Philip Rivers? Details from his coaching contract Rivers Named Head Coach for NC State Football",
+    "'He's part of our DNA': NC State names former Wolfpack quarterback Philip Rivers as head coach. NC State officially hires Philip Rivers as football coach Former Chargers QB Makes Major Career Announcement Wolfpack fans excited about next chapter for football program How much is NC State paying Philip Rivers? Details from his coaching contract",
+    "NC State football head coach Philip Rivers five-year contract details released. NC State officially hires Philip Rivers as football coach Thayer Thomas hopes Philip Rivers maintains open-door policy with former NC State players Longtime NFL QB and former NC State QB Philip Rivers named the Wolfpack's new head coach Wolfpack fans excited about next chapter for football program",
+    "NC State football coach Philip Rivers signs 5-year deal worth more than $18M. NC State officially hires Philip Rivers as football coach Longtime NFL QB and former NC State QB Philip Rivers named the Wolfpack's new head coach Wolfpack fans excited about next chapter for football program NC State football head coach Philip Rivers five-year contract details released",
+    "Nick Saban reveals advice for Philip Rivers after taking NC State head coach job. NC State officially hires Philip Rivers as football coach \u201cLot of Media That is Super Negative\u201d: FOX Analyst Goes Against the Grain Amid Questions Over Philip Rivers\u2019 Appointment as NC State HC Wolfpack fans excited about next chapter for football program How much is NC State paying Philip Rivers? D"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.523,
+   "emb": 0.762,
+   "new": [
+    "Surfers Scramble to Mavericks in California to Catch Building-Size Waves California\u2019s battered beaches are getting giant waves Evacuation warning issued, roads and beaches close as towering waves take aim",
+    "Surfers Scramble to Mavericks in California to Catch Building-Size Waves",
+    "California\u2019s battered beaches are getting giant waves"
+   ],
+   "old": [
+    "Surfers Scramble to Mavericks in California to Catch Building-Size Waves Evacuation warnings issued for some coastal Santa Cruz County neighborhoods \u2018Stay away from beaches\u2019: Evacuations issued in Santa Cruz County as massive waves hit",
+    "Surfers Scramble to Mavericks in California to Catch Building-Size Waves",
+    "Evacuation warnings issued for some coastal Santa Cruz County neighborhoods"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.535,
+   "emb": 0.679,
+   "new": [
+    "Kosovo vs Israel: UEFA Nations League stats & head-to-head",
+    "Kosovo vs Israel: UEFA Nations League stats & head-to-head"
+   ],
+   "old": [
+    "Watch Slovakia vs. Faroe Islands live today: Who is broadcasting the match on TV and via live stream?",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action Portugal vs Denmark: UEFA Nations League stats & head-to-head",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams",
+    "UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams Portugal vs Denmark: UEFA Nations League stats & head-to-head UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action",
+    "Portugal vs Denmark: UEFA Nations League stats & head-to-head"
+   ],
+   "label": "K"
+  },
+  {
+   "sig": 0.559,
+   "emb": 0.872,
+   "new": [
+    "MAGA\u2019s Lauren Boebert roasted over midterms concession video: \u2018God\u2019s got this\u2019. Lauren Boebert, once a MAGA star, loses her Colorado seat Lauren Boebert will lose her seat in Congress to Democrat Laubacher, AP projects Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race Opinion | Lauren Boebert\u2019s loss caps a grim year for MAGA women",
+    "Boebert's \"races can be bought\" post. The Colorado congresswoman posted a misspelled complaint after her District 4 House race result."
+   ],
+   "old": [
+    "Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race Meet Eileen Laubacher, the Navy Veteran Who Beat Lauren Boebert Rep. Lauren Boebert ousted in Colorado\u2019s conservative 4th District",
+    "Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race",
+    "Meet Eileen Laubacher, the Navy Veteran Who Beat Lauren Boebert",
+    "Rep. Lauren Boebert of Colorado loses House seat to Democrat Eileen Laubacher. Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race Meet Eileen Laubacher, the Navy Veteran Who Beat Lauren Boebert Rep. Lauren Boebert ousted in Colorado\u2019s conservative 4th District Lauren Boebert will lose her seat in Congress to Democrat Laubacher, AP projects",
+    "Democrat Eileen Laubacher unseats Rep. Lauren Boebert in Colorado\u2019s 4th District. Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race Opinion | Lauren Boebert\u2019s loss caps a grim year for MAGA women Rep. Lauren Boebert ousted in Colorado\u2019s conservative 4th District MAGA firebrand Lauren Boebert falls to Democrat Eileen Laubacher in Colorado",
+    "Democrat Eileen Laubacher defeats incumbent Lauren Boebert in Colorado's 4th Congressional District. Trump-backed Maga firebrand Lauren Boebert defeated in Colorado congressional race Opinion | Lauren Boebert\u2019s loss caps a grim year for MAGA women Rep. Lauren Boebert ousted in Colorado\u2019s conservative 4th District Lauren Boebert will lose her seat in Congress to Democrat Laubacher, AP projects"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.566,
+   "emb": 0.916,
+   "new": [
+    "SEC Adjusts Football Kickoff Time As State Hosts Auburn Mississippi State and Auburn move their game time up due to travel issues",
+    "SEC Adjusts Football Kickoff Time As State Hosts Auburn",
+    "Mississippi State and Auburn move their game time up due to travel issues"
+   ],
+   "old": [
+    "SEC Adjusts Football Kickoff Time As State Hosts Auburn Football kickoff at Mississippi State moved to 3:15 PM Auburn-Mississippi State Game Time Changed in Final Decision",
+    "SEC Adjusts Football Kickoff Time As State Hosts Auburn",
+    "Auburn-Mississippi State Game Time Changed in Final Decision",
+    "Football kickoff at Mississippi State moved to 3:15 PM"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.577,
+   "emb": 0.904,
+   "new": [
+    "Driver whose truck killed 2 at Kansas youth soccer game won\u2019t face charges, prosecutor says. Woman in truck that crashed into soccer field, killing 2, won\u2019t face charges No criminal charges to be filed in deadly crash at Wichita soccer game Sedgwick County DA announces driver in Stryker crash will not face charges; no evidence that act was intentional Woman who drove onto Kansas soccer fiel",
+    "Woman in truck that crashed into soccer field, killing 2, won\u2019t face charges. Driver whose truck killed 2 at Kansas youth soccer game won\u2019t face charges, prosecutor says No criminal charges to be filed in deadly crash at Wichita soccer game Sedgwick County DA announces driver in Stryker crash will not face charges; no evidence that act was intentional Woman who drove onto Kan"
+   ],
+   "old": [
+    "Woman in truck that crashed into soccer field, killing 2, won\u2019t face charges. Driver who crashed into Wichita, Kansas, soccer game, killing 2 won't be charged: DA Napping driver whose truck accelerated on Kansas soccer field, killing 2, won\u2019t be charged No criminal charges to be filed in deadly crash at Wichita soccer game Sedgwick County DA explains decision not to charge dr",
+    "Woman who drove onto Kansas soccer field, killing 2, won\u2019t be charged, officials say. Driver who crashed into Wichita, Kansas, soccer game, killing 2 won't be charged: DA Napping driver whose truck accelerated on Kansas soccer field, killing 2, won\u2019t be charged No criminal charges to be filed in deadly crash at Wichita soccer game Sedgwick County DA explains decision not to charge dr",
+    "Napping driver whose truck accelerated on Kansas soccer field, killing 2, won\u2019t be charged. Driver who crashed into Wichita, Kansas, soccer game, killing 2 won't be charged: DA Driver in Wichita soccer field crash will not face criminal charges, DA announces Sedgwick County DA explains decision not to charge driver in Stryker Sports incident No charges filed against driver in deadly Wichit"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.59,
+   "emb": 0.721,
+   "new": [
+    "As Congress Plans Investigations, White House Prepares Ferocious Response Blanche dials back threats to investigate lawmakers The Trump team\u2019s hypocrisy reaches new levels with warning letter to Democrats",
+    "As Congress Plans Investigations, White House Prepares Ferocious Response",
+    "Blanche dials back threats to investigate lawmakers",
+    "Congress debates ICE overhaul. Lawmakers in both chambers split on overhauling or abolishing the immigration agency."
+   ],
+   "old": [
+    "The Trump team\u2019s hypocrisy reaches new levels with warning letter to Democrats Blanche dials back threats to investigate lawmakers",
+    "The Trump team\u2019s hypocrisy reaches new levels with warning letter to Democrats",
+    "Blanche dials back threats to investigate lawmakers"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.598,
+   "emb": 0.796,
+   "new": [
+    "ariamitchell54/cubase-studio-desktop \u2014 Cubase Studio 2026 desktop setup with full plugin suite and complete feature set",
+    "amber-lance-72/xeno-roblox-desktop \u2014 Xeno Roblox 2026 desktop setup with lightweight script runner, built-in script library with search, and auto-attach on game join for Windows 11"
+   ],
+   "old": [
+    "amber-lance-72/xeno-roblox-desktop \u2014 Xeno Roblox 2026 desktop setup with lightweight script runner, built-in script library with search, and auto-attach on game join for Windows 11",
+    "azure-teal-slope/windows-optimizer-desktop \u2014 Windows Optimizer 2026 desktop setup with temporary file cleaner, startup manager with measured boot impact, and one-click tweaks for services and scheduled tasks on Windows 11"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.606,
+   "emb": 0.83,
+   "new": [
+    "Glenn Gawdin makes long-awaited NHL return in Rangers debut Rangers' Alberts Smits week-to-week with upper-body injury",
+    "Glenn Gawdin makes long-awaited NHL return in Rangers debut",
+    "Rangers' Alberts Smits week-to-week with upper-body injury",
+    "NHL Tonight: What to watch in Rangers-Canucks, Predators-Golden Knights Rangers at Canucks: Pregame Notes Revisiting The Canucks And Rangers\u2019 Move For J.T. Miller Ahead Of Fifth Matchup Since The Trade"
+   ],
+   "old": [
+    "NHL Tonight: What to watch in Rangers-Canucks, Predators-Golden Knights Revisiting The Canucks And Rangers\u2019 Move For J.T. Miller Ahead Of Fifth Matchup Since The Trade Rangers at Canucks: Pregame Notes",
+    "NHL Tonight: What to watch in Rangers-Canucks, Predators-Golden Knights",
+    "Revisiting The Canucks And Rangers\u2019 Move For J.T. Miller Ahead Of Fifth Matchup Since The Trade"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.649,
+   "emb": 0.829,
+   "new": [
+    "SWAC Offensive Player of the Year could be decided in Alcorn-Southern showdown Marshall Faulk enjoys Trey Holly in the present, sees his bright future Alcorn Looks to Extend Winning Streak at Southern",
+    "SWAC Offensive Player of the Year could be decided in Alcorn-Southern showdown",
+    "Marshall Faulk enjoys Trey Holly in the present, sees his bright future",
+    "Texas Southern at Alabama A&M: How to watch, date, time, TV channel AAMU Hosts Texas Southern for Senior Day and Military Appreciation Day"
+   ],
+   "old": [
+    "Texas Southern at Alabama A&M: How to watch, date, time, TV channel AAMU Hosts Texas Southern for Senior Day and Military Appreciation Day Alabama A&M to host Texas Southern for Senior Day and Military Appreciation Day",
+    "Texas Southern at Alabama A&M: How to watch, date, time, TV channel",
+    "AAMU Hosts Texas Southern for Senior Day and Military Appreciation Day"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.665,
+   "emb": 0.769,
+   "new": [
+    "A Restaurant Hosted Ramaswamy After His Attack Ad. It\u2019s Paying a Price. MAGA Loser Sparks Chaos at Family Restaurant With Vile Ad Ohio restaurant left reeling after hosting Vivek Ramaswamy for midterms campaign stop",
+    "A Restaurant Hosted Ramaswamy After His Attack Ad. It\u2019s Paying a Price.",
+    "MAGA Loser Sparks Chaos at Family Restaurant With Vile Ad"
+   ],
+   "old": [
+    "A Restaurant Hosted Ramaswamy After His Attack Ad. It\u2019s Paying a Price.. See more headlines & perspectives on Google News",
+    "MAGA Loser Sparks Chaos at Family Restaurant With Vile Ad. See more headlines & perspectives on Google News"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.705,
+   "emb": 0.944,
+   "new": [
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death Jes\u00fas Owono suspended 12 matches for collision that resulted in death of Spanish player Jes\u00fas de Miguel Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death",
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death",
+    "Jes\u00fas Owono suspended 12 matches for collision that resulted in death of Spanish player Jes\u00fas de Miguel"
+   ],
+   "old": [
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death. Jesus Owono: Goalkeeper gets 12-game suspension for tackle which resulted in death of Jesus de Miguel Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Goalkeeper Owono handed 12-match ban after De Miguel death Jes\u00fas Owono given 12-match ban for tackle tha",
+    "Andorra goalie hit with massive suspension after brutal collision led to death of opponent. Goalkeeper banned 12 games for collision that led to Spanish player's death Goalkeeper Owono handed 12-match ban after De Miguel death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Jes\u00fas Owono given 12-match ban for tackle that resulted in Jes\u00fas de Mig",
+    "Goalkeeper Owono handed 12-match ban after De Miguel death. Goalkeeper banned 12 games for collision that led to Spanish player's death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Jes\u00fas Owono given 12-match ban for tackle that resulted in Jes\u00fas de Miguel\u2019s death Owono undecided over future following De Miguel",
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Goalkeeper Owono handed 12-match ban after De Miguel death",
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death",
+    "Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.716,
+   "emb": 0.937,
+   "new": [
+    "Sources: Alabama to start QB Austin Mack; Keelon Russell available Keelon Russell deemed game-time decision for Alabama vs Vanderbilt Austin Mack expected to start Vanderbilt game, per ESPN report, plus other injury updates",
+    "Sources: Alabama to start QB Austin Mack; Keelon Russell available",
+    "Keelon Russell deemed game-time decision for Alabama vs Vanderbilt"
+   ],
+   "old": [
+    "Sources: Alabama to start QB Austin Mack; Keelon Russell available Alabama to sit QB Keelon Russell, start Austin Mack vs. Vanderbilt, per report Austin Mack expected to start Vanderbilt game, per ESPN report",
+    "Sources: Alabama to start QB Austin Mack; Keelon Russell available",
+    "Alabama to sit QB Keelon Russell, start Austin Mack vs. Vanderbilt, per report"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.726,
+   "emb": 0.906,
+   "new": [
+    "\u2018Immediate Action Required\u2019\u2014Urgent Warning To \u2018Delete\u2019 These Money-Stealing iPhone Apps Issued Binance Warns of iOS Sandbox Escape That Could Expose Crypto Wallet Keys, No Fix Confirmed Binance warns of iOS 27 flaw that could expose \u2018private keys and login credentials\u2019",
+    "\u2018Immediate Action Required\u2019\u2014Urgent Warning To \u2018Delete\u2019 These Money-Stealing iPhone Apps Issued",
+    "Binance Warns of iOS Sandbox Escape That Could Expose Crypto Wallet Keys, No Fix Confirmed"
+   ],
+   "old": [
+    "\u2018Immediate Action Required\u2019\u2014Urgent Warning To \u2018Delete\u2019 These Money-Stealing iPhone Apps Issued Binance warns of iOS 27 flaw that could expose \u2018private keys and login credentials\u2019 Apple users get urgent security warning over iPhone flaw",
+    "\u2018Immediate Action Required\u2019\u2014Urgent Warning To \u2018Delete\u2019 These Money-Stealing iPhone Apps Issued",
+    "Binance warns of iOS 27 flaw that could expose \u2018private keys and login credentials\u2019"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.732,
+   "emb": 0.73,
+   "new": [
+    "Ctrl+C, Ctrl+v, Ctrl+cve: Bypassing Android's Clipboard Read Security Measures",
+    "brisk-thrush-husky/malware-defender-desktop \u2014 Malware Defender 2026 desktop setup with real-time protection against malware and ransomware, deep system scan with quarantine and removal, plus web shield that blocks phishing and malicious sites for Windows 11"
+   ],
+   "old": [
+    "Security Agencies Worldwide Found to Use Ad-Based Surveillance System",
+    "brisk-thrush-husky/malware-defender-desktop \u2014 Malware Defender 2026 desktop setup with real-time protection against malware and ransomware, deep system scan with quarantine and removal, plus web shield that blocks phishing and malicious sites for Windows 11"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.742,
+   "emb": 0.798,
+   "new": [
+    "3 things to watch for when No. 22 Mizzou plays No. 1 Georgia Georgia vs. Missouri prediction, pick, odds, spread: Bulldogs look to keep rolling against Tigers",
+    "3 things to watch for when No. 22 Mizzou plays No. 1 Georgia",
+    "Georgia vs. Missouri prediction, pick, odds, spread: Bulldogs look to keep rolling against Tigers"
+   ],
+   "old": [
+    "No. 22 Tigers Geared Up for Road Test at No. 1 Georgia Georgia vs. Missouri prediction, pick, odds, spread: Bulldogs look to keep rolling against Tigers",
+    "No. 22 Tigers Geared Up for Road Test at No. 1 Georgia",
+    "Georgia vs. Missouri prediction, pick, odds, spread: Bulldogs look to keep rolling against Tigers"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.751,
+   "emb": 0.908,
+   "new": [
+    "NHL On Tap: Winning streaks collide for Predators, Golden Knights Nashville Predators at Las Vegas Golden Knights: Game Central, How To Watch, Injury Updates",
+    "NHL On Tap: Winning streaks collide for Predators, Golden Knights",
+    "Nashville Predators at Las Vegas Golden Knights: Game Central, How To Watch, Injury Updates"
+   ],
+   "old": [
+    "NHL On Tap: Winning streaks collide for Predators, Golden Knights",
+    "NHL On Tap: Winning streaks collide for Predators, Golden Knights"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.775,
+   "emb": 0.958,
+   "new": [
+    "Colorado dashes Houston\u2019s College Football Playoff hopes with first top-15 win since 2007. Colorado upsets No. 14 Houston for first AP top-15 win since 2007 Deion Sanders, Colorado upset Houston: 'Like we just won the Super Bowl' Colorado ends No. 14 Houston's CFP hopes with Friday night upset, and possibly saves Deion Sanders' job Deion Sanders, Colorado score huge upset over No. 14 Hous",
+    "Colorado upsets No. 14 Houston for first AP top-15 win since 2007. Deion Sanders, Colorado upset Houston: 'Like we just won the Super Bowl' Colorado dashes Houston\u2019s College Football Playoff hopes with first top-15 win since 2007 Colorado ends No. 14 Houston's CFP hopes with Friday night upset, and possibly saves Deion Sanders' job Deion Sanders, Colorado score hug"
+   ],
+   "old": [
+    "Deion Sanders, Colorado upset Houston: 'Like we just won the Super Bowl'. Colorado ends No. 14 Houston's CFP hopes with Friday night upset, and possibly saves Deion Sanders' job No. 14 Houston Cougars vs Colorado Buffaloes Game Day Thread; Live Updates Colorado 42-32 Houston (Nov 13, 2026) Game Recap Keeler: Deion Sanders saves job, CU Buffs save season by stunning No. 14",
+    "Colorado ends No. 14 Houston's CFP hopes with Friday night upset, and possibly saves Deion Sanders' job. Colorado upsets No. 14 Houston for 1st AP top-15 win since 2007 Deion Sanders, Colorado score huge upset over No. 14 Houston Colorado dashes Houston\u2019s College Football Playoff hopes with first top-15 win since 2007 Deion Sanders, Colorado upset Houston: 'Like we just won the Super Bowl'"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.794,
+   "emb": 0.913,
+   "new": [
+    "Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395. Google knows smart glasses have a privacy problem. Here\u2019s how it\u2019s trying to fix it See our intelligent eyewear lineup and pre-order your pair Google and Samsung to Release AI Smart Glasses in December Google and Samsung\u2019s Android XR Smart Glasses Are Finally Here",
+    "I\u2019d rather use Android XR glasses over Meta Ray-Bans for the app alone. Google knows smart glasses have a privacy problem. Here\u2019s how it\u2019s trying to fix it See our intelligent eyewear lineup and pre-order your pair Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395 Google and Samsung to Release AI Smart Glasses in December"
+   ],
+   "old": [
+    "Gmail\u2019s Material 3 Expressive settings redesign is starting to reach Android users",
+    "I\u2019d rather use Android XR glasses over Meta Ray-Bans for the app alone. Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395 Google Is Trying Smart Glasses Again. I Tried Them On. See our intelligent eyewear lineup and pre-order your pair Google and Samsung to Release AI Smart Glasses in December",
+    "Google and Samsung\u2019s Android XR Smart Glasses Are Finally Here. Google pushes privacy angle as Gemini-powered smartglasses debut starting at $395 Google Is Trying Smart Glasses Again. I Tried Them On. See our intelligent eyewear lineup and pre-order your pair Google and Samsung to Release AI Smart Glasses in December"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.795,
+   "emb": 0.889,
+   "new": [
+    "Google releases Gemini 4 Hydrogen. DeepMind's fast, low-cost model for coding and agent tasks is now live in Search and AI Studio.",
+    "Google cuts search for AI-banning schools. K-12 schools that block Google's AI tools for students will also lose student access to Google Search."
+   ],
+   "old": [
+    "Technology as a Search Problem",
+    "Why is Google cutting off Search from AI-free schools? Here are some theories",
+    "Google cuts search for AI-banning schools. K-12 schools that block Google's AI tools for students will also lose student access to Google Search.",
+    "Tell HN: Google Search to start locking down search behind a login wall",
+    "Google releases Gemini 4 Hydrogen. DeepMind's fast, low-cost model for coding and agent tasks is now live in Search and AI Studio."
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.809,
+   "emb": 0.894,
+   "new": [
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams Portugal vs Denmark: UEFA Nations League stats & head-to-head UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams",
+    "Portugal vs Denmark: UEFA Nations League stats & head-to-head"
+   ],
+   "old": [
+    "Slovakia vs Faroe Islands: UEFA Nations League stats & head-to-head Watch Slovakia vs. Faroe Islands live today: Who is broadcasting the match on TV and via live stream?",
+    "Slovakia vs Faroe Islands: UEFA Nations League stats & head-to-head",
+    "Watch Slovakia vs. Faroe Islands live today: Who is broadcasting the match on TV and via live stream?",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action Portugal vs Denmark: UEFA Nations League stats & head-to-head",
+    "Portugal vs Denmark: UEFA Nations League \u2013 predictions, how to watch, teams",
+    "UEFA Nations League Matchday 5 preview: Portugal host Denmark, Norway welcome Wales in League A action"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.835,
+   "emb": 0.951,
+   "new": [
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Goalkeeper Owono handed 12-match ban after De Miguel death",
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death",
+    "Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death"
+   ],
+   "old": [
+    "Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death. Goalkeeper banned 12 games for collision that led to Spanish player's death Goalkeeper Owono handed 12-match ban after De Miguel death Jes\u00fas Owono given 12-match ban for tackle that resulted in Jes\u00fas de Miguel\u2019s death Owono undecided over future following De Miguel death",
+    "Goalkeeper banned 12 games for collision that led to Spanish player's death. Jesus Owono: Goalkeeper gets 12-game suspension for tackle which resulted in death of Jesus de Miguel Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Goalkeeper Owono handed 12-match ban after De Miguel death Jes\u00fas Owono given 12-match ban for tackle tha",
+    "Andorra goalie hit with massive suspension after brutal collision led to death of opponent. Goalkeeper banned 12 games for collision that led to Spanish player's death Goalkeeper Owono handed 12-match ban after De Miguel death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Jes\u00fas Owono given 12-match ban for tackle that resulted in Jes\u00fas de Mig",
+    "Goalkeeper Owono handed 12-match ban after De Miguel death. Goalkeeper banned 12 games for collision that led to Spanish player's death Jesus Owono given 12-match ban for collision with Jesus de Miguel that led to striker\u2019s death Jes\u00fas Owono given 12-match ban for tackle that resulted in Jes\u00fas de Miguel\u2019s death Owono undecided over future following De Miguel"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.956,
+   "emb": 0.993,
+   "new": [
+    "Angelina Jolie, Brad Pitt\u2019s daughter Vivienne reveals hospitalization for eating disorder at LA art exhibit: \u2018It wasn\u2019t easy\u2019 Brad Pitt And Angelina Jolie\u2019s Youngest Daughter Vivienne 'struggled With An Eating Disorder' Angelina Jolie & Brad Pitt\u2019s Daughter, Vivienne, Reveals She Was Hospitalized For An Eating Disorder In Moving Art Exhibit After Dropping Dad\u2019s Last Name",
+    "Angelina Jolie, Brad Pitt\u2019s daughter Vivienne reveals hospitalization for eating disorder at LA art exhibit: \u2018It wasn\u2019t easy\u2019",
+    "Brad Pitt And Angelina Jolie\u2019s Youngest Daughter Vivienne 'struggled With An Eating Disorder'"
+   ],
+   "old": [
+    "Angelina Jolie, Brad Pitt\u2019s daughter Vivienne reveals hospitalization for eating disorder at LA art exhibit: \u2018It wasn\u2019t easy\u2019 Angelina Jolie & Brad Pitt\u2019s Daughter, Vivienne, Reveals She Was Hospitalized For An Eating Disorder In Moving Art Exhibit After Dropping Dad\u2019s Last Name Brad Pitt Was \u2018Heartbroken\u2019 to Learn of Estranged Daughter Vivienne Jolie\u2019s Eating Disorder Battle",
+    "Angelina Jolie, Brad Pitt\u2019s daughter Vivienne reveals hospitalization for eating disorder at LA art exhibit: \u2018It wasn\u2019t easy\u2019",
+    "Angelina Jolie & Brad Pitt\u2019s Daughter, Vivienne, Reveals She Was Hospitalized For An Eating Disorder In Moving Art Exhibit After Dropping Dad\u2019s Last Name",
+    "Angelina Jolie, Brad Pitt\u2019s daughter Vivienne reveals hospitalization for eating disorder at LA art exhibit: \u2018It wasn\u2019t easy\u2019 Brad Pitt And Angelina Jolie\u2019s Youngest Daughter Vivienne 'struggled With An Eating Disorder' Angelina Jolie & Brad Pitt\u2019s Daughter, Vivienne, Reveals She Was Hospitalized For An Eating Disorder In Moving Art Exhibit After Dropping Dad\u2019s Last Name",
+    "Brad Pitt And Angelina Jolie\u2019s Youngest Daughter Vivienne 'struggled With An Eating Disorder'"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 0.97,
+   "emb": 1.0,
+   "new": [
+    "Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video). Space telescope Euclid sets the new standard for cosmology European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy Astronomers\u2019 cosmic findings could unlock secrets of the universe Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe",
+    "European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy. Space telescope Euclid sets the new standard for cosmology Astronomers\u2019 cosmic findings could unlock secrets of the universe Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video)"
+   ],
+   "old": [
+    "European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy. Space telescope Euclid sets the new standard for cosmology Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe Astronomers\u2019 cosmic findings could unlock secrets of the universe Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video)",
+    "Dark matter breakthrough coming? Euclid space telescope unveils its 1st look into the dark universe (video). Space telescope Euclid sets the new standard for cosmology European survey reveals 900m galaxies \u2013 and possibly secrets of \u2018dark universe\u2019 | Astronomy Zoom into Euclid\u2019s 500 gigapixel mosaic of the Universe Astronomers\u2019 cosmic findings could unlock secrets of the universe"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Autumn foliage photos. People share pictures of colorful leaves, late-blooming flowers, and pets outdoors this November.",
+    "Bird photography. Users share photos of flickers, redwings, ospreys, and other birds for daily themes."
+   ],
+   "old": [
+    "Autumn foliage photos. People share pictures of colorful leaves, late-blooming flowers, and pets outdoors this November.",
+    "Bird photography. Users share photos of flickers, redwings, ospreys, and other birds for daily themes."
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    ".xxx",
+    "XNXX"
+   ],
+   "old": [
+    ".xxx",
+    "XNXX"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Deaths in 2026",
+    "2026 United States elections",
+    "2026 United States Senate elections",
+    "2026 United States Senate election in Mississippi"
+   ],
+   "old": [
+    "Deaths in 2026",
+    "2026 United States elections",
+    "2026 United States Senate elections",
+    "2026 United States Senate election in Mississippi"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Kaviya Maran",
+    "Kalanithi Maran"
+   ],
+   "old": [
+    "Kaviya Maran",
+    "Kalanithi Maran"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Godzilla Minus Zero opens. Fans buy IMAX and 4DX tickets for the sequel to Minus One, timed with Godzilla's 72nd birthday.",
+    "Godzilla Minus Zero"
+   ],
+   "old": [
+    "Godzilla Minus Zero opens. Fans buy IMAX and 4DX tickets for the sequel to Minus One, timed with Godzilla's 72nd birthday.",
+    "Godzilla Minus Zero"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "David Walliams faces misconduct allegations. The British TV star and author is at the centre of a legal case over keeping his identity private.",
+    "David Walliams"
+   ],
+   "old": [
+    "David Walliams faces misconduct allegations. The British TV star and author is at the centre of a legal case over keeping his identity private.",
+    "David Walliams"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Veterans Day tributes. People thank US military members for their service and honor family who served in the armed forces.",
+    "Tomb of the Unknown Soldier (Arlington National Cemetery)"
+   ],
+   "old": [
+    "Veterans Day tributes. People thank US military members for their service and honor family who served in the armed forces.",
+    "Tomb of the Unknown Soldier (Arlington National Cemetery)"
+   ],
+   "label": "S"
+  },
+  {
+   "sig": 1.0,
+   "emb": 1.0,
+   "new": [
+    "Humpback whale seen in Hudson River. Boat crews spotted the whale near Chelsea's Pier 62 in New York City, a rare but not unheard-of sight.",
+    "\"Save the whales\" campaign succeeds. Whale numbers are close to full recovery decades after whaling bans, showing conservation can work."
+   ],
+   "old": [
+    "Humpback whale seen in Hudson River. Boat crews spotted the whale near Chelsea's Pier 62 in New York City, a rare but not unheard-of sight.",
+    "\"Save the whales\" campaign succeeds. Whale numbers are close to full recovery decades after whaling bans, showing conservation can work."
+   ],
+   "label": "S"
+  }
+ ]
+}

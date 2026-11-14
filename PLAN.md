@@ -191,7 +191,7 @@ first 14 hours. Start from it rather than from scratch:
   - [x] Step 5, upstream bodies: every raw response each fetch receives, failures included, in hourly xz files in
         `BODIES_DIR`, kept 14 days. Keys in URLs are blanked and Reddit's token request is never recorded. A live
         poll: 7 sources, 68 responses, 691KB plain, 116KB compressed for the first fetch of an hour.
-- [ ] Phase 2: event matching, lineage, scoring, titles
+- [x] Phase 2: event matching, lineage, scoring, titles
   - [x] Step 1, persistent events (`tracker.py`): E1's matching moved into the server. Events own headlines by URL,
         join at 0.4, fork with a parent, and end 5 minutes after their last headline leaves the window (so a story
         that drops out of a feed for under an hour keeps its id). Stored as `events` and `event_members` in the
@@ -216,15 +216,29 @@ first 14 hours. Start from it rather than from scratch:
         surge from 22:00 to 02:00. Most of the top 5 by surge are single-source Google Trends searches ("bryce
         james", "mega millions"), since a trend's pull is high and it arrives all at once: worth weighing sources
         when events start driving the page (open decision 1).
-  - [ ] Step 3, naming events. Tested in E2 (`EXPERIMENTS.md`): LLM titles are readable (Haiku nearly matches Opus
+  - [x] Step 3, naming events. Tested in E2 (`EXPERIMENTS.md`): LLM titles are readable (Haiku nearly matches Opus
         at a fortieth of the price) but small local models invent facts. Leaning instead toward a free *signature*:
         the few words 2+ headlines share that set the event apart ("Jake Bauers · Brewers · Red Sox · deal"), which
         also matched same-kind events better than embeddings (0.93 vs 0.89 AUC). An LLM title can come later as a
         "read more" line.
-        - [x] Signatures on the page (`signature.py`): the top 10 events by surge listed beside the cloud, each by its
-              signature, linked both ways (hover a word: its events; hover an event: its words; click: its stories).
-        - [ ] Keep each event's signature over time (a free history), and try signature + embedding in the tracker's
-              join test and for reviving ended events.
+        - [x] Signatures on the page (`signature.py`): the top 10 events by surge in one scrolling line at the top, each by
+              its signature, linked both ways (hover a word: its events; hover an event: its words; click: its stories).
+        - [x] Signatures over time and in matching (E3, `EXPERIMENTS.md`). Each event's signature is stored in
+              `event_signatures` whenever it changes (checked every 5 minutes): a free history. A headline now joins
+              an event only if its signature agrees too (`SIG_JOIN` 0.1), and new headlines that match an event
+              ended in the last 24 hours by both signature (0.4) and embedding (0.7) bring it back with its id.
+              Production's 24 hours to 2026-11-14 21:35 UTC, before and after:
+
+              | Metric | Embedding only | + signatures |
+              |---|---|---|
+              | Same-kind headlines joining (E1's labelled tests) | 54% | 24-33% |
+              | Same-event headlines refused | 6% | 6% |
+              | Blink-outs back within 1h | 586 | **384** (-34%) |
+              | Events born | 688 | 774 (same-kind stories now split off) |
+              | Revivals | none | 44 in 24h, none wrong of those labelled |
+              | Cloud size | 135 words, 83 events | 131 words, 87 events |
+
+              After a restart only events that end from then on can come back (headline texts aren't stored).
 - [ ] Phase 3: snapshot v2, Today view, event cards
 
 ### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)

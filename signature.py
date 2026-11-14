@@ -10,6 +10,8 @@ fewer than two such words falls back on its single heaviest headline words. Expe
 on 52 production events, and found it also tells same-kind events apart better than embeddings (0.93 vs 0.89 AUC).
 """
 import math, re
+from functools import lru_cache
+from typing import Mapping
 
 SHOW = 6   # words at most
 # common words that never name an event; the rarity weighting sinks the rest of the everyday words
@@ -47,6 +49,7 @@ def words(title: str) -> list[tuple[str, str]]:
     return out
 
 
+@lru_cache(maxsize=16384)   # the same headlines are weighed poll after poll (a day's replay: ~5,200); never changed by callers
 def terms(title: str) -> dict[str, str]:
     """A headline's terms {normalised: as written}: its words, and each pair of neighbouring words, so a name two
     headlines put side by side can be kept whole."""
@@ -66,6 +69,23 @@ def background(events: dict[int, list[str]]) -> dict[str, int]:
     return df
 
 
+def weights(heads: list[str], df: Mapping[str, int], n: int) -> dict[str, float]:
+    """{term: weight} for a group of headlines against df over n events: the share of them using each term times its
+    rarity. What signature() picks from, and what similarity() compares."""
+    counts: dict[str, int] = {}
+    for h in heads:
+        for t in terms(h):
+            counts[t] = counts.get(t, 0) + 1
+    return {t: c / len(heads) * math.log((1 + n) / (1 + df.get(t, 0))) for t, c in counts.items()} if heads else {}
+
+
+def similarity(a: dict[str, float], b: dict[str, float]) -> float:
+    """How alike two weights() are, 0-1 (cosine): high when they share the words that are rare among events."""
+    dot = sum(v * b.get(k, 0.0) for k, v in a.items())
+    na, nb = math.sqrt(sum(v * v for v in a.values())), math.sqrt(sum(v * v for v in b.values()))
+    return dot / (na * nb) if na and nb else 0.0
+
+
 def signature(heads: list[str], df: dict[str, int], n: int) -> list[str]:
     """The words shown for an event with these headlines, as terms ("Jake Bauers", "Red Sox", "deal"), against df
     over n events."""
@@ -80,7 +100,7 @@ def signature(heads: list[str], df: dict[str, int], n: int) -> list[str]:
             spell.setdefault(t, w)
         for i, t in enumerate(singles):
             pos.setdefault(t, []).append(i / max(1, len(singles) - 1))
-    weight = {t: c / len(heads) * math.log((1 + n) / (1 + df.get(t, 0))) for t, c in counts.items()} if heads else {}
+    weight = weights(heads, df, n)
 
     def whole(t: str) -> str:   # a word two headlines mostly use inside a pair is shown as that pair
         pairs = [p for p in counts if " " in p and t in p.split() and counts[p] >= 2 and counts[p] >= 0.6 * counts[t]]

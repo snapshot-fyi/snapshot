@@ -333,3 +333,65 @@ by side stay whole; only words 2+ headlines use are shown, up to 6, in headline 
 - Try signature + embedding together in `tracker.py`'s join test and for reviving an ended event, measured on the
   labelled pairs and by `metrics.py`.
 - LLM titles (Haiku) later, if at all, as a "read more" line under the anchor.
+
+## E3: Signatures in event matching (Phase 2 step 3)
+
+### Question
+
+E2 found that a signature (signature.py's rare shared words) tells the same event from the same *kind* of event
+better than embeddings do (0.93 vs 0.89 AUC), and that a plain mean of the two doesn't combine them. Do they work
+together as a gate: (1) when a new headline joins an event, and (2) when "new" headlines are an ended event coming
+back? Script: `experiments/e3_matching.py`; data: production's fact store to 2026-11-14 21:35 UTC (30 hours).
+
+### Joining (E1's 137 hand-labelled join tests: 64 same event, 54 same kind, 19 unrelated)
+
+| rule | same event refused | same kind taken | unrelated taken |
+|---|---|---|---|
+| embedding ≥ 0.4 (the rule until now) | 4 (6%) | 29 (54%) | 4 (21%) |
+| embedding ≥ 0.55 | 10 (16%) | 13 (24%) | 1 (5%) |
+| signature ≥ 0.1 | 2 (3%) | 15 (28%) | 3 (16%) |
+| **embedding ≥ 0.4 and signature ≥ 0.1** | **4 (6%)** | **13 (24%)** | **2 (11%)** |
+| either, or a weighted mean | no better at the same refusals | | |
+
+The gate halves the same-kind strays at no cost in wrong refusals; raising the embedding bar alone gets there only
+by refusing 16% of true joins. Signature rarity there was counted over the day's 541 events; over 100-250 (a
+window's worth, as the tracker counts it) the gate takes 16-18 same-kind headlines, still against 29. Adopted as
+`tracker.SIG_JOIN`.
+
+### Reviving (every birth in the replay against the events that ended in the 24 hours before)
+
+Of 572 births with an ended event to compare with, the 149 whose most alike ended event (by signature) was 0.12 or
+more alike were labelled by hand: 67 the same story coming back (a game's preview, then its result; a ban
+announced, then reported), 46 the same kind of thing, 36 unrelated (`e3_revival_labels.json`). On title and
+description (as the tracker holds them):
+
+| rule | revived | wrong | of the true returns |
+|---|---|---|---|
+| signature ≥ 0.3 (titles only) | 64 | 12 (19%) | 78% |
+| signature ≥ 0.3, embedding ≥ 0.75 | 38 | 1 (3%) | 55% |
+| **signature ≥ 0.4, embedding ≥ 0.7** | **43** | **0** | **64%** |
+| signature ≥ 0.5, embedding ≥ 0.75 | 31 | 0 | 46% |
+
+Those labels came from a replay with joins by embedding alone. With the join gate on, same-kind stories split into
+small events of their own, and more of them wait to be revived: every revival the tracker made at looser bars
+(signature 0.25, embedding 0.6) was labelled too (`e3_revived.json`), 12 of 66 wrong (another Nations League match,
+another week's picks). At 0.4 and 0.7 it keeps 44, none of them wrong. Adopted as `REVIVE_SIG`, `REVIVE_EMB`.
+
+### Together, on production's 24 hours (`metrics.py`)
+
+| | before | after |
+|---|---|---|
+| blink-outs back within 1h | 586 | **384** (-34%) |
+| events born | 688 | 774 |
+| id churn | 0% | 0% |
+| cloud | 135 words, 83 events | 131 words, 87 events |
+
+More births: what the gate refuses becomes its own event instead of a stray in another. A replayed poll takes 42ms
+and 153MB at peak.
+
+### Caveats
+
+- One labeller (Claude), from the headlines alone, and a stratified sample: the rates are rough.
+- Revival needs the ended event's headline texts, which live only in memory: after a restart, only events that end
+  from then on can come back.
+- The FAA case (nationwide ground stop vs NYC's) is still not split: both stories share "ground stop" and "FAA".

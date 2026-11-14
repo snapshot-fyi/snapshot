@@ -298,6 +298,14 @@ class Poller(unittest.TestCase):
         rows = server._open_store().db.execute("SELECT event, t, heads, sources, surge FROM event_scores").fetchall()
         self.assertEqual(rows, [(1, 1000, 3, 2, 0.0)])   # the first event of a fresh start is the baseline
 
+    def test_each_events_signature_is_stored_as_it_changes(self):
+        server._embedder = Fake(related=True)
+        server.load_events(now=1000)
+        snap = server.poll_once(now=1000)
+        rows = server._open_store().db.execute("SELECT event, t, signature FROM event_signatures").fetchall()
+        self.assertEqual([(k, t) for k, t, _ in rows], [(1, 1000)])
+        self.assertEqual(json.loads(rows[0][2]), snap["events"][0]["signature"])
+
     def test_the_snapshot_lists_the_events_behind_the_cloud_with_signatures(self):
         server._embedder = Fake(related=True)
         snap = server.poll_once(now=1000)
