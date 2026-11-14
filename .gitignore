@@ -6,3 +6,5 @@ seen.json.tmp
 model/
 raw/
 .venv/
+snapshot.db*
+.coverage

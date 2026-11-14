@@ -15,7 +15,7 @@ volume at `/data`. Personal-use license; closed source.
 
 - Server: `python3 server.py` → http://127.0.0.1:8765 (also the `snapshot` entry in `.claude/launch.json`).
   Env: `PORT`, `HOST`, `SEEN_FILE` (default `./seen.json`), `RAW_DIR` (default `raw/` next to `SEEN_FILE`),
-  `MODEL_DIR` (default `./model`).
+  `DB_FILE` (default `snapshot.db` next to `SEEN_FILE`), `MODEL_DIR` (default `./model`).
 - Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
   `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_TOKEN`, `GTRENDS_GEO`.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
@@ -35,6 +35,7 @@ dependencies are fine where they help. No frontend build step.
 | `schema.py` | Item schema v1 (`SCHEMA`). `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
+| `store.py` | The fact store (SQLite, WAL, the poller its only writer): `items` (each headline's v1 facts, stored once; a reworded one is a new item) and `fetches` (every poll of every source, failures included, its list as `[[item id, value], ...]`, or `same_as` an identical earlier list). Append-only. `Store.read()` gives fetches back exactly as fetched. |
 | `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
 | `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the raw log through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--json]`. |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
@@ -43,7 +44,8 @@ dependencies are fine where they help. No frontend build step.
 ### Data flow (each minute, `server.poll_once`)
 
 1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result's v1
-   facts are appended to the raw log, and its `schema.view()` is added to the `Window`. Restart seeding, replays
+   facts are appended to the raw log and the fact store (every attempt, failures too, goes to the store), and its
+   `schema.view()` is added to the `Window`. Restart seeding, replays
    and `metrics.py` read the log the same way (`server.logged()`).
 2. `mark_stories` updates per-headline memory (`_story_seen`, by URL): first-seen time and running averages of pull.
 3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
@@ -70,7 +72,8 @@ dependencies are fine where they help. No frontend build step.
 - **Restarts:** `seed_stories()` rebuilds headline memory and the window from the raw log's last day.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
 - **Static serving** is restricted to `index.html` so the `.py` files never leak.
-- Runtime data (`seen.json`, `raw/`, `model/`) is git-ignored; in production it lives on the `/data` volume.
+- **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll.
+- Runtime data (`seen.json`, `raw/`, `snapshot.db`, `model/`) is git-ignored; in production it lives on the `/data` volume.
 
 ### Deployment
 

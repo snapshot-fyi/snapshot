@@ -12,6 +12,12 @@ def items(*titles):
     return [{"title": t, "url": "https://example.com/" + t.replace(" ", "-"), "value": 10 - i} for i, t in enumerate(titles)]
 
 
+def close_store():
+    if server._store is not None:
+        server._store.close()
+        server._store = None
+
+
 class Fake:
     """Stands in for embed.Embedder: every headline tells one story (related), or each its own; or group(text) names
     each one's event. It remembers the texts it was given to group (given)."""
@@ -31,6 +37,8 @@ class Poller(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
+        server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
+        self.addCleanup(close_store)
         server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         server._story_seen.clear()
         server._window = server.Window()
@@ -278,6 +286,8 @@ class Replay(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
+        server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
+        self.addCleanup(close_store)
         server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
         server._story_seen.clear()
         server._window = server.Window()
@@ -362,6 +372,8 @@ def fresh(test, sources):
     real = server.SEEN_FILE, server.RAW_DIR, server.SOURCES
     test.addCleanup(lambda: setattr(server, "SOURCES", real[2]))
     server.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
+    server.DB_FILE, server._store = os.path.join(d.name, "snapshot.db"), None
+    test.addCleanup(close_store)
     server._seen, server._rules, server._last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
     server._story_seen.clear()
     server._window = server.Window()
@@ -445,6 +457,38 @@ class MixedLog(unittest.TestCase):
             line = json.loads(f.readline())
         self.assertEqual(line["v"], server.schema.SCHEMA)
         self.assertEqual(line["items"][0]["title"], "Volcano erupts - The Post")   # the fact, not the view
+
+
+class FactStore(unittest.TestCase):
+    """Every fetch the poller makes goes to the fact store as the fetcher returned it, failures included."""
+
+    def test_each_poll_records_every_due_source_as_fetched(self):
+        def broken():
+            raise HTTPError("u", 500, "boom", {}, None)
+
+        def locked():
+            raise NotConfigured("Set KEY")
+        heads = [{"title": "Volcano erupts - The Post", "url": "https://n.example/1", "extra": {"publisher": "The Post"}}]
+        fresh(self, [("gnews", "Google News", lambda: heads), ("b", "B", broken), ("k", "K", locked)])
+        server.poll_once(now=1000)
+        rows = server._store.db.execute("SELECT t, source, status, error, schema FROM fetches ORDER BY id").fetchall()
+        self.assertEqual(rows, [(1000, "gnews", "ok", None, server.schema.SCHEMA), (1000, "b", "err", "upstream HTTP 500", None),
+                                (1000, "k", "setup", "Set KEY", None)])
+        self.assertEqual(list(server._store.read()), [(1000, "gnews", heads, server.schema.SCHEMA)])   # the facts, not the view
+
+    def test_a_store_that_fails_is_reported_and_retried_while_the_cloud_goes_on(self):
+        d = fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads"))])
+        real = server.DB_FILE
+        blocker = os.path.join(d, "file")
+        open(blocker, "w").close()
+        server.DB_FILE = os.path.join(blocker, "snapshot.db")   # can't be created
+        with mock.patch("builtins.print") as said:
+            snap = server.poll_once(now=1000)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertIn("fact store failed", said.call_args.args[0])
+        server.DB_FILE = real                                   # the disk is back
+        server.poll_once(now=1060)
+        self.assertEqual([t for t, *_ in server._store.read()], [1060])
 
 
 class Serving(unittest.TestCase):

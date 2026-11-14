@@ -87,8 +87,10 @@ At time *t*, source *s* showed text *x*, pointing to thing *u*, at position *r*,
   is the ordered list the source returned, `[[item id, value], ...]`, so rank is position and counts are
   kept every minute, as the scorer uses them. A list identical to the source's previous fetch (43% of them) stores
   `same_as` that fetch instead.
-- Measured on production's first 10 hours: ~4.3MB a day, ~1.6GB a year (fetch lists ~3MB/day after `same_as`,
-  item text ~1.2MB/day). The 1GB volume holds about 7 months; grow it or archive finished months before then.
+- Measured by loading production's first 10 hours into the store: 7.2MB a day, 2.6GB a year (estimated 4.3MB
+  before building it). Fetch lists are about half; the rest is items, since a URL averages four versions a day,
+  mostly Google News, whose other-publishers list and publish times keep moving. With the raw log and 14 days of
+  bodies beside it, the 1GB volume lasts about 3 months: grow it, or archive finished months, before then.
 
 ### Steps
 
@@ -132,7 +134,7 @@ An event becomes a real object with an identity, a history and relationships.
 1. Do words keep their own scoring, or come entirely from events? (Leaning: from events.)
 2. How much membership change triggers a new title?
 3. Retention: upstream bodies 14 days (measured ~30MB/day, ~420MB of the 904MB free; Reddit and X would add
-   about half again), facts forever (~1.6GB a year), conclusions rebuildable.
+   about half again), facts forever (~2.6GB a year), conclusions rebuildable.
 4. "Today": rolling 24 hours, or since midnight (in which time zone)?
 5. Backups for the database: where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
    `VACUUM INTO` copy is simplest; Litestream streams every change).
@@ -146,6 +148,8 @@ An event becomes a real object with an identity, a history and relationships.
         back as the scorer saw it except two fields from older fetchers (HN meta with an age, 15:19-16:10; Trends
         headlines with no desc, 15:19-21:51), and on the span after that `metrics.py` gives identical numbers
         before and after. The baseline below is re-run with today's rules applied to the whole log.
+  - [x] Step 2, fact store (`store.py`): the poller records every fetch, failures included, next to the raw
+        log. Production's 10 hours (4,010 fetches) read back from it exactly; 42% of fetches are `same_as`.
 - [ ] Phase 2: event matching, lineage, scoring, titles
 - [ ] Phase 3: snapshot v2, Today view, event cards
 

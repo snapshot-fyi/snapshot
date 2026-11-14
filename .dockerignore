@@ -2,6 +2,7 @@
 !server.py
 !sources.py
 !schema.py
+!store.py
 !cloud.py
 !rawlog.py
 !embed.py

@@ -6,20 +6,21 @@ credentials they read from the environment, live in sources.py; the scoring
 lives in cloud.py, and the optional headline relatedness test in embed.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
      SEEN_FILE overrides ./seen.json, e.g. a path on a persistent volume; RAW_DIR overrides the raw log's folder,
-     by default raw/ next to SEEN_FILE)
+     by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE)
 """
 import json, math, os, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, rawlog, schema
+import cloud, embed, rawlog, schema, store
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
 # when each cloud word was first seen, and its usual level, a slow running average of its score.
 SEEN_FILE = os.environ.get("SEEN_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(SEEN_FILE), "raw")   # every fetch, unscored
+DB_FILE = os.environ.get("DB_FILE") or os.path.join(os.path.dirname(SEEN_FILE), "snapshot.db")   # every fetch, as facts
 SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it counts as new if it ever returns
 # Three running averages of each word's score, one per question the page answers (all in seconds):
 USUAL_TAU = 6 * 3600      # size: how far above its last ~6 hours, so a big story stays big for the day
@@ -320,6 +321,27 @@ def replay(now=None):
     return n
 
 
+_store = None           # store.Store on DB_FILE, opened by the first poll that records
+
+
+def record(t, sid, status, why, items):
+    """Add one fetch to the fact store. A store that can't open or write is reported and retried next time: the
+    cloud never waits on it."""
+    global _store
+    try:
+        if _store is None:
+            _store = store.Store(DB_FILE)
+        _store.add(t, sid, status, why, items, schema.SCHEMA if status == "ok" else None)
+    except Exception as e:   # whatever went wrong, this poll's cloud still goes out
+        print(f"fact store failed: {type(e).__name__}: {e}", flush=True)
+        if _store is not None:
+            try:
+                _store.close()
+            except Exception:
+                pass
+        _store = None
+
+
 def poll_once(now=None):
     global _snapshot
     now = time.time() if now is None else now
@@ -335,6 +357,7 @@ def poll_once(now=None):
                 rawlog.append(RAW_DIR, now, sid, items, v=schema.SCHEMA)   # the facts, not the view
             except OSError as e:
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
+        record(now, sid, status, why, items)
     mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
     for s in stories:

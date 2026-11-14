@@ -178,7 +178,7 @@ class Contract(unittest.TestCase):
     def test_x_trend_without_a_count_has_no_value(self):
         a, b = self.fetch(sources.x_trends)
         self.assertEqual((a["value"], a["url"]), (1200, "https://x.com/search?q=%23Volcano"))
-        self.assertIsNone(b.get("value"))
+        self.assertNotIn("value", b)
         self.assertEqual(b["url"], "https://x.com/search?q=Lava%20flow")
 
     def test_youtube_keeps_the_raw_title_and_tolerates_missing_stats(self):

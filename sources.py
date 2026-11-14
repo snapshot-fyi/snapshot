@@ -85,7 +85,7 @@ def x_trends():
         {
             "title": t["trend_name"],
             "url": "https://x.com/search?q=" + t["trend_name"].replace("#", "%23").replace(" ", "%20"),
-            "value": t.get("tweet_count"),
+            **({"value": t["tweet_count"]} if t.get("tweet_count") is not None else {}),
         }
         for t in d.get("data", [])[:50]
     ]
