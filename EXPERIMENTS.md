@@ -258,6 +258,14 @@ Steps 1-2 can run now; 3-4 wait for the archive.
   Jumps are 2.5x random and ahead of every baseline; births blow up 24% of the time and jumps 53%. Still one
   evening and about 18 labelled flags per rule, with the jump settings tuned on the same data, so this is a
   direction, not a result. Next: the same comparison on newer days of the log, untouched by the tuning.
+- **First held-out hours (14 Nov 03:30–12:03 UTC, the US night): no edge yet, and too few to tell.** Same settings,
+  untouched by tuning: 25 jumps, but only moments before ~06:00 have their full 6h to be labelled, so 9 jump flags
+  are labelled and 2 blew up (22%), the same as random, rank, acceleration and new headlines (22%), with sources and
+  size at 0%. Of the 6 fully labelled jumps none blew up: they were sports previews, single Trends names and a
+  Boebert primary loss already on 3 sources. The two that counted (Tomb of the Unknown Soldier 09:14, GTA VI 11:22)
+  blew up within hours. Later jumps include Jensen Huang's resignation (06:29, already on 6 sources) and the
+  Uber license breach (07:04, Mastodon first). Rerun after ~18:00 UTC, when every jump here has its 6h; until then
+  this neither confirms nor overturns the 56%. Quiet night hours may simply have fewer stories that can blow up.
   - **Still open:** surprise per new
     headline rather than per event; HN's near-duplicate posts (7 in 22 minutes) as spread within one source;
     Trends' `since` as an early time.
