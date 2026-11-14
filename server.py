@@ -328,6 +328,23 @@ def replay(now=None):
 _store = None           # store.Store on DB_FILE, opened by the first poll that records
 
 
+def backfill() -> int:
+    """Before the first poll: add to the fact store every raw-log fetch newer than the store's latest for its source,
+    oldest first. On the first start with a store that is the whole log; after a crash part way, the rest; after the
+    store failed for a while but the log didn't, the fetches it missed. Facts stay in time order, so nothing already
+    stored is touched. Returns how many fetches it added. (The raw log has no failed fetches, so none are added.)"""
+    global _store
+    if _store is None:
+        _store = store.Store(DB_FILE)
+    newest = _store.newest()
+    n = 0
+    for t, sid, items in rawlog.read(RAW_DIR, since=min(newest.values(), default=0), upgrade=schema.upgrade):
+        if t > newest.get(sid, float("-inf")):
+            _store.add(t, sid, "ok", items=items, schema=schema.SCHEMA)
+            n += 1
+    return n
+
+
 def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] | None) -> None:
     """Add one fetch to the fact store. A store that can't open or write is reported and retried next time: the
     cloud never waits on it."""
@@ -391,6 +408,13 @@ def poll_once(now=None):
 
 
 def poll_forever():
+    try:
+        started = time.time()
+        n = backfill()
+        if n:
+            print(f"added {n} fetches from the raw log to the fact store in {time.time() - started:.1f}s", flush=True)
+    except Exception as e:   # the poller runs without it; the next start tries again
+        print(f"fact store backfill failed: {type(e).__name__}: {e}", flush=True)
     try:
         seed_stories()
     except Exception as e:   # without it the first poll is the baseline, as on a fresh start

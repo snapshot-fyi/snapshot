@@ -418,14 +418,15 @@ class Resilience(unittest.TestCase):
 
         def boom(*a, **k):
             raise RuntimeError("boom")
-        with mock.patch.object(server, "seed_stories", boom), mock.patch.object(server, "replay", boom), \
+        with mock.patch.object(server, "backfill", boom), mock.patch.object(server, "seed_stories", boom), \
+                mock.patch.object(server, "replay", boom), \
                 mock.patch.object(server, "poll_once", boom), mock.patch.object(server.time, "sleep", sleep), \
                 mock.patch("builtins.print") as said:
             with self.assertRaises(Stop):
                 server.poll_forever()
         self.assertEqual(len(sleeps), 2)   # it kept polling after every failure
         out = " ".join(str(c.args[0]) for c in said.call_args_list)
-        for what in ("seeding headlines failed", "replay failed", "poll failed"):
+        for what in ("backfill failed", "seeding headlines failed", "replay failed", "poll failed"):
             self.assertIn(what, out)
 
 
@@ -500,6 +501,81 @@ class FactStore(unittest.TestCase):
         server.poll_once(now=1120)
         self.assertIsNot(server._store, broken)
         self.assertEqual([t for t, *_ in server._store.read()], [1000, 1120])   # 1060 is lost, nothing after it
+
+
+def v1(*titles):
+    return [{"title": t, "url": "https://n.example/" + t.replace(" ", "-"), "value": 10 - i} for i, t in enumerate(titles)]
+
+
+class Backfill(unittest.TestCase):
+    """At startup the fact store takes in every raw-log fetch newer than what it has, always in time order."""
+
+    def setUp(self):
+        fresh(self, [])
+
+    def log(self, t, sid, items, v=1):
+        server.rawlog.append(server.RAW_DIR, t, sid, items, v=v)
+
+    def stored(self):
+        return [(t, sid, [it["title"] for it in items]) for t, sid, items, _ in server._store.read()]
+
+    def test_an_empty_store_takes_the_whole_log_old_lines_included(self):
+        self.log(1000, "gnews", [{"title": "Volcano erupts", "url": "https://n.example/1", "meta": "The Post",
+                                  "ts": 900, "desc": "Lava"}], v=None)                     # before item schema v1
+        self.log(1000, "hn", v1("Volcano erupts"))
+        self.log(1060, "hn", v1("Volcano erupts"))
+        self.assertEqual(server.backfill(), 3)
+        got = list(server._store.read())
+        self.assertEqual(got[0], (1000, "gnews", [{"title": "Volcano erupts", "url": "https://n.example/1", "since": 900,
+                                                   "about": "Lava", "extra": {"publisher": "The Post"}}], 1))
+        self.assertEqual([(t, s) for t, s, _, _ in got], [(1000, "gnews"), (1000, "hn"), (1060, "hn")])
+        same = server._store.db.execute("SELECT same_as FROM fetches ORDER BY id").fetchall()
+        self.assertEqual(same, [(None,), (None,), (2,)])   # the repeated list still points back
+        self.assertEqual(server.backfill(), 0)              # and again: nothing new
+
+    def test_a_backfill_cut_short_carries_on_where_it_stopped(self):
+        for i in range(4):
+            self.log(1000 + 60 * i, "hn", v1("Volcano erupts", f"Story {i}"))
+        server._store = server.store.Store(server.DB_FILE)
+        for t, sid, items in list(server.rawlog.read(server.RAW_DIR))[:2]:   # it stopped after two
+            server._store.add(t, sid, "ok", items=items, schema=1)
+        self.assertEqual(server.backfill(), 2)
+        self.assertEqual([t for t, _, _ in self.stored()], [1000, 1060, 1120, 1180])
+
+    def test_a_poll_cut_short_fills_in_its_other_sources(self):
+        self.log(1000, "hn", v1("Volcano erupts"))
+        self.log(1000, "gnews", v1("Volcano ash"))
+        server._store = server.store.Store(server.DB_FILE)
+        server._store.add(1000, "hn", "ok", items=v1("Volcano erupts"), schema=1)   # gnews never made it
+        self.assertEqual(server.backfill(), 1)
+        self.assertEqual(self.stored(), [(1000, "hn", ["Volcano erupts"]), (1000, "gnews", ["Volcano ash"])])
+
+    def test_each_source_carries_on_from_its_own_latest_fetch(self):
+        server._store = server.store.Store(server.DB_FILE)
+        for t in (1000, 1060, 1120, 1180):
+            self.log(t, "hn", v1("Volcano erupts"))
+            server._store.add(t, "hn", "ok", items=v1("Volcano erupts"), schema=1)
+        self.log(1000, "gh", v1("volcano-sim"))
+        server._store.add(1000, "gh", "ok", items=v1("volcano-sim"), schema=1)
+        self.log(1060, "gh", v1("volcano-sim", "lava-map"))    # a slower source's fetch the store missed
+        self.assertEqual(server.backfill(), 1)
+        self.assertEqual([f for f in self.stored() if f[1] == "gh"], [(1000, "gh", ["volcano-sim"]),
+                                                                      (1060, "gh", ["volcano-sim", "lava-map"])])
+
+    def test_fetches_the_store_missed_while_the_log_kept_going_are_added(self):
+        server.SOURCES = [("hn", "HN", lambda: v1("Volcano erupts", "Volcano ash"))]
+        server.poll_once(now=1000)
+        with mock.patch.object(server.store.Store, "add", side_effect=server.store.sqlite3.OperationalError("full")), \
+                mock.patch("builtins.print"):
+            server.poll_once(now=1060)
+            server.poll_once(now=1120)
+        close_store()                                       # a restart
+        self.assertEqual(server.backfill(), 2)
+        self.assertEqual([t for t, _, _ in self.stored()], [1000, 1060, 1120])
+
+    def test_nothing_in_the_log_nothing_added(self):
+        self.assertEqual(server.backfill(), 0)
+        self.assertEqual(self.stored(), [])
 
 
 class Serving(unittest.TestCase):

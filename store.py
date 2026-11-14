@@ -134,6 +134,10 @@ class Store:
             self.last[source] = (fid, listed)
             return fid
 
+    def newest(self) -> dict[str, float]:
+        """{source: unix seconds of its latest fetch} for every source the store has seen."""
+        return dict(self.db.execute("SELECT source, MAX(t) FROM fetches GROUP BY source").fetchall())
+
     def read(self, since: float = 0, until: float | None = None) -> Iterator[tuple[float, str, list[Item], int | None]]:
         """Yields (t, source, items, schema) for successful fetches from `since` to `until`, oldest first, with each
         list exactly as its fetcher returned it."""

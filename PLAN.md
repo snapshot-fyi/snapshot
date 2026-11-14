@@ -150,6 +150,11 @@ An event becomes a real object with an identity, a history and relationships.
         before and after. The baseline below is re-run with today's rules applied to the whole log.
   - [x] Step 2, fact store (`store.py`): the poller records every fetch, failures included, next to the raw
         log. Production's 10 hours (4,010 fetches) read back from it exactly; 42% of fetches are `same_as`.
+  - [x] Step 3, backfill (`server.backfill()`): at startup, every raw-log fetch newer than the store's latest for
+        its source, oldest first, so a first deploy takes the whole log and a crash or a store outage is filled
+        in on the next start. Production's log backfills in 0.9s and reads back exactly. Not recoverable: failed
+        fetches from before the store (the raw log never had them), and a store outage in the middle of what it
+        already has (only the tail is filled).
 - [ ] Phase 2: event matching, lineage, scoring, titles
 - [ ] Phase 3: snapshot v2, Today view, event cards
 

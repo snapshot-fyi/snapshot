@@ -70,7 +70,9 @@ dependencies are fine where they help. No frontend build step.
   embedding model name. When it changes, usual levels reset and `replay()` relearns them from the last 48h of the
   raw log on startup. Change any scoring constant → this happens automatically, except changes inside `cloud.py`
   logic, which need `RULES_VERSION` bumped by hand.
-- **Restarts:** `seed_stories()` rebuilds headline memory and the window from the raw log's last day.
+- **Restarts:** before the first poll, `backfill()` adds to the fact store every raw-log fetch newer than the
+  store's latest for that source (the whole log on first start), always in time order, so facts are never
+  rewritten. Then `seed_stories()` rebuilds headline memory and the window from the raw log's last day.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
 - **Static serving** is restricted to `index.html` so the `.py` files never leak.
 - **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll.
