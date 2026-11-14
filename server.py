@@ -9,6 +9,7 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
      by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE)
 """
 import json, math, os, threading, time
+from typing import Any, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
@@ -27,7 +28,8 @@ USUAL_TAU = 6 * 3600      # size: how far above its last ~6 hours, so a big stor
 RECENT_TAU = 3600         # gray: how much of that growth came in the last hour; a story that stopped growing goes light
 QUICK_TAU = 15 * 60       # orange: how much it grew in the last ~15 minutes, against the cloud's biggest mover
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
-_seen, _seen_lock = None, threading.Lock()   # key -> [first_seen_ms, last_seen_ms, usual, quick, recent]
+_seen: Any = None        # key -> [first_seen_ms, last_seen_ms, usual, quick, recent], loaded lazily by _load_seen()
+_seen_lock = threading.Lock()
 _rules = None             # the cloud.RULES_VERSION the usual levels were learned under
 _last_batch = 0           # ms of the previous batch, to tell "absent from the cloud" from "nobody was looking"
 
@@ -122,7 +124,7 @@ def mark_seen(keys, scores=None, now=None, rules=None, save=True):
 # It runs whether or not anyone has the page open, so usual levels have no gaps.
 POLL_EVERY = 60
 EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week change slowly
-_feeds = {}             # source id -> {"status": ok|setup|err, "why", "tried_at"}
+_feeds: dict[str, dict[str, Any]] = {}   # source id -> {"status": ok|setup|err, "why", "tried_at"}
 _snapshot = None        # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the rules without embeddings
 
@@ -131,7 +133,7 @@ _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the r
 # first fetched, so headlines whose source gives no publish time can still be dated and marked new, and the same three
 # running averages a word has, of its pull (how near the top of its feed it is), so the card can show which of a
 # word's stories are climbing even when they aren't new.
-_story_seen = {}        # url -> [first_seen_s, last_seen_s, usual, quick, recent, growth, recent_share, pull]
+_story_seen: dict[str, list[float]] = {}   # url -> [first_seen_s, last_seen_s, usual, quick, recent, growth, recent_share, pull]
 STORY_FORGET = 86400    # drop a headline a day after it was last fetched
 
 
@@ -210,7 +212,9 @@ class Window:
         """({source id: headlines}, {id(item): pull}, {source id: live headlines}). Live: its source's last fetch, if
         that missed at most one poll, at its pulls there. The rest: each at its last pull, fading to nothing over the
         WINDOW after we last saw it."""
-        feeds, pull, live = {}, {}, {}
+        feeds: dict[str, list[schema.Working]] = {}
+        pull: dict[int, float] = {}
+        live: dict[str, list[schema.Working]] = {}
         for sid, heads in self.seen.items():
             last, items = self.latest[sid]
             on = now - last <= EVERY.get(sid, POLL_EVERY) + POLL_EVERY
@@ -228,7 +232,7 @@ class Window:
 _window = Window()
 
 
-def logged(since, raw_dir=None):
+def logged(since: float, raw_dir: str | None = None) -> "Iterator[tuple[float, str, list[schema.Working]]]":
     """The raw log from `since` on, as (t, source id, working items): every line read as item schema v1, whatever it
     was written under, then through schema.view(), as the poller does with each fetch."""
     for t, sid, items in rawlog.read(raw_dir or RAW_DIR, since=since, upgrade=schema.upgrade):
@@ -324,7 +328,7 @@ def replay(now=None):
 _store = None           # store.Store on DB_FILE, opened by the first poll that records
 
 
-def record(t, sid, status, why, items):
+def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] | None) -> None:
     """Add one fetch to the fact store. A store that can't open or write is reported and retried next time: the
     cloud never waits on it."""
     global _store
@@ -372,9 +376,10 @@ def poll_once(now=None):
     mem = [_story_seen.get(s["url"]) for s in stories]
     top = max((v[5] for v in mem if v and len(v) > 7), default=0) or 1
     for s, v in zip(stories, mem):
-        ok = v and len(v) > 7
-        s["pull"], s["recent"] = (v[7], v[6]) if ok else (None, 0.0)
-        s["fresh"] = round((v[5] / top) ** 2, 3) if ok else 0.0
+        if v is not None and len(v) > 7:
+            s["pull"], s["recent"], s["fresh"] = v[7], v[6], round((v[5] / top) ** 2, 3)
+        else:
+            s["pull"], s["recent"], s["fresh"] = None, 0.0, 0.0
     _snapshot = {
         "updated": int(now * 1000),
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}

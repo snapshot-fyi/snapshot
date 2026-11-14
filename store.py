@@ -13,6 +13,9 @@ The poller is the only writer. Production's first ten hours, loaded in: 7MB a da
 a URL averages four versions a day, mostly Google News, whose other-publishers list (about) and publish times move.
 """
 import hashlib, json, os, sqlite3
+from typing import Iterator
+
+from schema import Item
 
 VERSION = 1   # of these tables; PRAGMA user_version
 CACHE_MAX = 50_000   # item ids kept in memory by their hash; a day brings a few thousand
@@ -46,13 +49,13 @@ CREATE INDEX IF NOT EXISTS fetches_source_t ON fetches (source, t);
 """
 
 
-def _key(source, it):
+def _key(source: str, it: Item) -> bytes:
     fact = [source, it["url"], it["title"], it.get("about"), it.get("since"), it.get("extra")]
     return hashlib.sha1(json.dumps(fact, sort_keys=True, ensure_ascii=False).encode()).digest()
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path: str) -> None:
         d = os.path.dirname(path)
         if d:
             os.makedirs(d, exist_ok=True)
@@ -63,13 +66,18 @@ class Store:
             self.db.executescript(TABLES)
             if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
                 self.db.execute(f"PRAGMA user_version = {VERSION}")
-        self.ids = {}    # item hash -> id
-        self.last = {}   # source -> (fetch id holding its last list, that list's JSON)
+        self.ids: dict[bytes, int] = {}                          # item hash -> id
+        self.last: dict[str, tuple[int | None, str | None]] = {}   # source -> (fetch id holding its last list, its JSON)
 
-    def close(self):
+    def _insert(self, sql: str, args: tuple) -> int:
+        row = self.db.execute(sql, args).lastrowid
+        assert row is not None   # an INSERT always has one
+        return row
+
+    def close(self) -> None:
         self.db.close()
 
-    def _item_id(self, source, it, t):
+    def _item_id(self, source: str, it: Item, t: float) -> int:
         h = _key(source, it)
         i = self.ids.get(h)
         if i is None:
@@ -78,15 +86,15 @@ class Store:
                 i = row[0]
             else:
                 extra = json.dumps(it["extra"], ensure_ascii=False) if it.get("extra") is not None else None
-                i = self.db.execute(
+                i = self._insert(
                     "INSERT INTO items (source, url, title, about, since, extra, first_seen, hash) VALUES (?,?,?,?,?,?,?,?)",
-                    (source, it["url"], it["title"], it.get("about"), it.get("since"), extra, t, h)).lastrowid
+                    (source, it["url"], it["title"], it.get("about"), it.get("since"), extra, t, h))
             if len(self.ids) >= CACHE_MAX:
                 self.ids.clear()
             self.ids[h] = i
         return i
 
-    def _previous(self, source):
+    def _previous(self, source: str) -> tuple[int | None, str | None]:
         """(fetch id, list JSON) of the source's last list, from memory or, after a restart, the file."""
         if source not in self.last:
             row = self.db.execute("SELECT id, items, same_as FROM fetches WHERE source = ? AND status = 'ok' "
@@ -96,7 +104,8 @@ class Store:
             self.last[source] = (row[0], row[1]) if row else (None, None)
         return self.last[source]
 
-    def add(self, t, source, status, error=None, items=None, schema=None):
+    def add(self, t: float, source: str, status: str, error: str | None = None, items: list[Item] | None = None,
+            schema: int | None = None) -> int:
         """Record one fetch: its items (v1, as the fetcher returned them) when status is ok. Returns its id. A field
         that is None is the same as one left out."""
         try:
@@ -108,25 +117,27 @@ class Store:
             self.last.clear()
             raise
 
-    def _add(self, t, source, status, error, items, schema):
+    def _add(self, t: float, source: str, status: str, error: str | None, items: list[Item] | None,
+             schema: int | None) -> int:
         with self.db:
             if status != "ok":
-                return self.db.execute("INSERT INTO fetches (t, source, status, error) VALUES (?,?,?,?)",
-                                       (t, source, status, error or None)).lastrowid
+                return self._insert("INSERT INTO fetches (t, source, status, error) VALUES (?,?,?,?)",
+                                       (t, source, status, error or None))
+            assert items is not None, "an ok fetch has its items"
             listed = json.dumps([[self._item_id(source, it, t), it.get("value")] for it in items], separators=(",", ":"))
             prev_id, prev = self._previous(source)
             if prev is not None and listed == prev:
-                return self.db.execute("INSERT INTO fetches (t, source, status, schema, same_as) VALUES (?,?,?,?,?)",
-                                       (t, source, status, schema, prev_id)).lastrowid
-            fid = self.db.execute("INSERT INTO fetches (t, source, status, schema, items) VALUES (?,?,?,?,?)",
-                                  (t, source, status, schema, listed)).lastrowid
+                return self._insert("INSERT INTO fetches (t, source, status, schema, same_as) VALUES (?,?,?,?,?)",
+                                       (t, source, status, schema, prev_id))
+            fid = self._insert("INSERT INTO fetches (t, source, status, schema, items) VALUES (?,?,?,?,?)",
+                                  (t, source, status, schema, listed))
             self.last[source] = (fid, listed)
             return fid
 
-    def read(self, since=0, until=None):
+    def read(self, since: float = 0, until: float | None = None) -> Iterator[tuple[float, str, list[Item], int | None]]:
         """Yields (t, source, items, schema) for successful fetches from `since` to `until`, oldest first, with each
         list exactly as its fetcher returned it."""
-        cache = {}   # item id -> item
+        cache: dict[int, Item] = {}   # item id -> item
         rows = self.db.execute(
             "SELECT f.t, f.source, f.schema, COALESCE(f.items, o.items) FROM fetches f "
             "LEFT JOIN fetches o ON o.id = f.same_as WHERE f.status = 'ok' AND f.t >= ? AND f.t <= ? ORDER BY f.t, f.id",
@@ -138,7 +149,7 @@ class Store:
                 chunk = need[k:k + 500]
                 for row in self.db.execute(f"SELECT id, url, title, about, since, extra FROM items WHERE id IN "
                                            f"({','.join('?' * len(chunk))})", chunk):
-                    it = {"title": row[2], "url": row[1]}
+                    it: Item = {"title": row[2], "url": row[1]}
                     if row[3] is not None:
                         it["about"] = row[3]
                     if row[4] is not None:
@@ -146,9 +157,9 @@ class Store:
                     if row[5] is not None:
                         it["extra"] = json.loads(row[5])
                     cache[row[0]] = it
-            items = []
+            items: list[Item] = []
             for i, value in entries:
-                it = dict(cache[i])
+                it = cache[i].copy()
                 if value is not None:
                     it["value"] = value
                 items.append(it)

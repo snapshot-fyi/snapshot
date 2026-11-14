@@ -1,0 +1,4 @@
+# for development only: the type check and coverage (python3 -m unittest discover tests runs the type check too)
+-r requirements.txt
+mypy==2.4.1
+coverage==7.17.3

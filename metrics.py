@@ -16,6 +16,7 @@ Run: python3 metrics.py [--hours 24] [--until UNIX_S] [--raw DIR] [--step 60] [-
 (RAW_DIR, SEEN_FILE and MODEL_DIR are read as the server reads them. Replaying a day with embeddings takes minutes.)
 """
 import argparse, calendar, glob, json, os, statistics, sys, time
+from typing import Any
 
 import embed, rawlog, server
 
@@ -39,7 +40,8 @@ def frames(raw_dir, since, until, step=60, embedder=None):
     first frame already sees an hour of headlines. Events are those with 2+ headlines, from every headline in the
     window (not only those behind cloud words)."""
     server._seen, server._rules, server._last_batch, server._embedder = {}, None, 0, embedder   # memory: this run only
-    seen_events, real = {}, server.events
+    seen_events: dict[int, set[str]] = {}
+    real = server.events
 
     def events(items):   # the server's own grouping, kept so the frame can report it
         ev = real(items)
@@ -74,7 +76,7 @@ def frames(raw_dir, since, until, step=60, embedder=None):
 def event_stability(frames):
     """How events carry on from one frame to the next: continued (matched a previous event), kept_id (and kept its
     id), born, ended, and overlap (median Jaccard of continued events with their match)."""
-    out = {"continued": 0, "kept_id": 0, "born": 0, "ended": 0}
+    out: dict[str, Any] = {"continued": 0, "kept_id": 0, "born": 0, "ended": 0}
     overlaps, prev = [], None
     for _, _, evs in frames:
         if prev is not None:
@@ -101,7 +103,10 @@ def event_stability(frames):
 def blinkouts(frames, blink=BLINK):
     """Words that left the cloud and came back within `blink` seconds of last being in it: count, and the median
     seconds they were gone. exits counts every time a word left, blink or not."""
-    last_in, gone, gaps, exits = {}, set(), [], 0
+    last_in: dict[str, float] = {}
+    gone: set[str] = set()
+    gaps: list[float] = []
+    exits = 0
     for t, words, _ in frames:
         for k in words:
             if k in gone:
@@ -121,7 +126,9 @@ def visibility(frames, top=TOP):
     length in seconds, and the share shorter than 15 minutes. A stretch still running at either end of the replay is
     left out (its length is unknown) and counted as cut."""
     frames = list(frames)
-    runs, open_, cut = [], {}, 0   # open_: word -> [start t, last t, reached top]
+    runs: list[float] = []
+    open_: dict[str, list[Any]] = {}   # word -> [start t, last t, reached top, open at the start]
+    cut = 0
     for i, (t, words, _) in enumerate(frames):
         ranked = sorted(words, key=lambda k: -words[k])[:top]
         for k in words:

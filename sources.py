@@ -12,6 +12,7 @@ Credentials come from the environment:
   GITHUB_TOKEN                             (optional; any token lifts GitHub search from 10 to 30 requests a minute)
 """
 import base64, html, json, os, re, time
+from typing import Any
 from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -19,15 +20,13 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from schema import Item, item
+
 UA = "snapshot-prototype/0.1"
-_reddit_token = {"value": None, "expires": 0}
+_reddit_token: dict[str, Any] = {"value": None, "expires": 0}
 
 
-def fmt(n):
-    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.1f}k" if n >= 1e3 else str(n)
-
-
-def rfc822(s):
+def rfc822(s: str | None) -> float | None:
     """An RSS pubDate ("Fri, 13 Nov 2026 07:50:00 -0800") as unix seconds, or None."""
     try:
         return parsedate_to_datetime(s).timestamp() if s else None
@@ -35,7 +34,7 @@ def rfc822(s):
         return None
 
 
-def iso(s):
+def iso(s: str | None) -> float | None:
     """An ISO 8601 time ("2026-11-13T12:34:22.114042+00:00", "...Z") as unix seconds, or None."""
     try:
         return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else None
@@ -47,13 +46,13 @@ class NotConfigured(Exception):
     pass
 
 
-def http_json(url, headers=None, data=None):
+def http_json(url: str, headers: dict[str, str] | None = None, data: bytes | None = None) -> Any:
     req = Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
     with urlopen(req, timeout=10) as r:
         return json.load(r)
 
 
-def reddit():
+def reddit() -> list[Item]:
     cid, secret = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
     if not (cid and secret):
         raise NotConfigured("Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET to enable Reddit")
@@ -70,23 +69,20 @@ def reddit():
         headers={"Authorization": f"Bearer {_reddit_token['value']}"},
     )
     return [
-        {"title": p["title"], "url": "https://reddit.com" + p["permalink"], "value": p["ups"],
-         "since": p.get("created_utc"), "extra": {"subreddit": p["subreddit"]}}
+        item("https://reddit.com" + p["permalink"], p["title"], value=p["ups"], since=p.get("created_utc"),
+             extra={"subreddit": p["subreddit"]})
         for p in (c["data"] for c in d["data"]["children"])
     ]
 
 
-def x_trends():
+def x_trends() -> list[Item]:
     token = os.environ.get("X_BEARER_TOKEN")
     if not token:
         raise NotConfigured("Set X_BEARER_TOKEN to enable X")
     d = http_json("https://api.x.com/2/trends/by/woeid/1", headers={"Authorization": f"Bearer {token}"})
     return [
-        {
-            "title": t["trend_name"],
-            "url": "https://x.com/search?q=" + t["trend_name"].replace("#", "%23").replace(" ", "%20"),
-            **({"value": t["tweet_count"]} if t.get("tweet_count") is not None else {}),
-        }
+        item("https://x.com/search?q=" + t["trend_name"].replace("#", "%23").replace(" ", "%20"), t["trend_name"],
+             value=t.get("tweet_count"))
         for t in d.get("data", [])[:50]
     ]
 
@@ -94,7 +90,7 @@ def x_trends():
 _EN = re.compile(r"\b(the|and|of|to|in|is|for|on|with|as|at|by|says|after|over|from|about|are|was|has|how|why|new|its|his|her)\b", re.I)
 
 
-def google_trends():
+def google_trends() -> list[Item]:
     # Google has no public Trends API; this is the "Daily Search Trends" RSS feed that powers trends.google.com/trending.
     # A trend is a bare search phrase ("microsoft ceo"), so each one also brings its top headlines: they carry the
     # names and context (who, what happened) that tie it to stories in the other feeds. The trend and its headlines
@@ -121,21 +117,21 @@ def google_trends():
                 continue   # skip headlines in other languages: their words would just be noise
             heads.append((head, link, (ni.findtext("ht:news_item_source", namespaces=ns) or "").strip()))
         # a headline has no count of its own: it pulls with a share of its trend's searches (see schema.view)
-        items.append({"title": title, "url": "https://www.google.com/search?q=" + quote(title), "value": n, "since": since,
-                      "extra": {"trend": title, "traffic": raw, "headlines": [head for head, _, _ in heads]}})
+        items.append(item("https://www.google.com/search?q=" + quote(title), title, value=n, since=since,
+                          extra={"trend": title, "traffic": raw, "headlines": [head for head, _, _ in heads]}))
         for head, link, src in heads[:2]:
-            items.append({"title": head, "url": link, "since": since, "extra": {"trend": title, "publisher": src}})
+            items.append(item(link, head, since=since, extra={"trend": title, "publisher": src}))
     return items[:60]
 
 
-def related_headlines(description, title):
+def related_headlines(description: str | None, title: str) -> list[str]:
     """Other publishers' headlines for a Google News top story: its description is an HTML list of links, the
     story's own headline among them."""
     heads = [html.unescape(re.sub(r"<[^>]+>", "", a)).strip() for a in re.findall(r"<a\b[^>]*>(.*?)</a>", description or "", re.S)]
     return [h for h in heads if h and h != title]
 
 
-def google_news():
+def google_news() -> list[Item]:
     # Google News "Top stories" RSS: no key, but no CORS either. Titles end in " - <publisher>" (schema.view strips
     # it). No popularity counts: feed order is the ranking. Each story lists the same story's headlines from other
     # publishers: they are its about.
@@ -148,12 +144,12 @@ def google_news():
         src = (it.findtext("source") or "").strip()
         own = title[: -len(src) - 3].strip() if src and title.endswith(" - " + src) else title
         if own and link.startswith("http"):
-            items.append({"title": title, "url": link, "since": rfc822(it.findtext("pubDate")),
-                          "about": " ".join(related_headlines(it.findtext("description"), own)), "extra": {"publisher": src}})
+            items.append(item(link, title, since=rfc822(it.findtext("pubDate")),
+                              about=" ".join(related_headlines(it.findtext("description"), own)), extra={"publisher": src}))
     return items
 
 
-def youtube():
+def youtube() -> list[Item]:
     # chart=mostPopular: since YouTube dropped its Trending page (July 2025) this is trending music, movies and gaming.
     key = os.environ.get("YOUTUBE_API_KEY")
     if not key:
@@ -162,28 +158,24 @@ def youtube():
     d = http_json("https://www.googleapis.com/youtube/v3/videos?" + q)
     items = []
     for v in d.get("items", []):
-        items.append({
-            "title": v["snippet"]["title"],
-            "url": "https://www.youtube.com/watch?v=" + v["id"],
-            "value": int(v.get("statistics", {}).get("viewCount", 0)),
-            "since": iso(v["snippet"].get("publishedAt")),
-            "extra": {"channel": v["snippet"]["channelTitle"]},
-        })
+        items.append(item("https://www.youtube.com/watch?v=" + v["id"], v["snippet"]["title"],
+                          value=int(v.get("statistics", {}).get("viewCount", 0)), since=iso(v["snippet"].get("publishedAt")),
+                          extra={"channel": v["snippet"]["channelTitle"]}))
     return items
 
 
-def hacker_news():
+def hacker_news() -> list[Item]:
     ids = http_json("https://hacker-news.firebaseio.com/v0/topstories.json")[:60]
     with ThreadPoolExecutor(8) as pool:
         stories = list(pool.map(lambda i: http_json(f"https://hacker-news.firebaseio.com/v0/item/{i}.json"), ids))
     return [
-        {"title": s["title"], "url": s.get("url") or f"https://news.ycombinator.com/item?id={s['id']}",
-         "value": s.get("score", 0), "since": s.get("time")}
+        item(s.get("url") or f"https://news.ycombinator.com/item?id={s['id']}", s["title"], value=s.get("score", 0),
+             since=s.get("time"))
         for s in stories if s and s.get("title")
     ]
 
 
-def github():
+def github() -> list[Item]:
     # repos created in the last week, by stars: what developers are piling onto right now
     since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
     headers = {"Accept": "application/vnd.github+json"}
@@ -192,40 +184,40 @@ def github():
     d = http_json(f"https://api.github.com/search/repositories?q=created:>{since}&sort=stars&order=desc&per_page=50",
                   headers=headers)
     return [
-        {"title": r["full_name"], "url": r["html_url"], "value": r["stargazers_count"], "since": iso(r.get("created_at")),
-         **({"about": r["description"]} if r.get("description") else {})}
+        item(r["html_url"], r["full_name"], value=r["stargazers_count"], since=iso(r.get("created_at")),
+             about=r.get("description"))
         for r in d["items"]
     ]
 
 
-def mastodon():
+def mastodon() -> list[Item]:
     out = []   # 20 is the API's page size: take two pages
     links = http_json("https://mastodon.social/api/v1/trends/links?limit=20")
     links += http_json("https://mastodon.social/api/v1/trends/links?limit=20&offset=20")
     for link in links:
         n = sum(int(h["uses"]) for h in link.get("history", [])[:2])
-        out.append({"title": link.get("title") or link["url"], "url": link["url"], "value": n,
-                    "since": iso(link.get("published_at")), "about": (link.get("description") or "").strip()})
+        out.append(item(link["url"], link.get("title") or link["url"], value=n, since=iso(link.get("published_at")),
+                        about=(link.get("description") or "").strip()))
     return out
 
 
-def bluesky():
+def bluesky() -> list[Item]:
     # getTrends: the same list as getTrendingTopics, plus when each trend started
     d = http_json("https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25")   # 25 is the API's max
     return [
-        {"title": t["displayName"], "url": t["link"] if t["link"].startswith("http") else "https://bsky.app" + t["link"],
-         "since": iso(t.get("startedAt")), "about": (t.get("description") or "").strip()}
+        item(t["link"] if t["link"].startswith("http") else "https://bsky.app" + t["link"], t["displayName"],
+             since=iso(t.get("startedAt")), about=(t.get("description") or "").strip())
         for t in d["trends"]
     ]
 
 
-def wikipedia():
+def wikipedia() -> list[Item]:
     day = datetime.now(timezone.utc) - timedelta(days=1)   # yesterday is the latest full day of page views
     d = http_json(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{day:%Y/%m/%d}")
     arts = [a for a in d["items"][0]["articles"] if not re.match(r"(Main_Page|Special:|Wikipedia:|Portal:|-)", a["article"])]
     return [
-        {"title": a["article"].replace("_", " "), "url": "https://en.wikipedia.org/wiki/" + quote(a["article"], safe="-_.!~*'()"),
-         "value": a["views"]}
+        item("https://en.wikipedia.org/wiki/" + quote(a["article"], safe="-_.!~*'()"), a["article"].replace("_", " "),
+             value=a["views"])
         for a in arts[:60]
     ]
 

@@ -19,7 +19,8 @@ volume at `/data`. Personal-use license; closed source.
 - Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
   `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_TOKEN`, `GTRENDS_GEO`.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
-- Tests: `python3 -m unittest discover tests` (embedding tests skip without the model).
+- Tests: `python3 -m unittest discover tests` (embedding tests skip without the model; the type check skips without
+  mypy). Dev tools: `pip install -r requirements-dev.txt` (mypy, coverage); `mypy` alone runs the type check.
 - Metrics: `python3 metrics.py` replays the last 24h of `RAW_DIR` and reports stability; run it before and after
   any scoring change and compare the `--json` output.
 
@@ -32,14 +33,14 @@ dependencies are fine where they help. No frontend build step.
 |---|---|
 | `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/` (index.html only) and `/api/cloud`. |
 | `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. |
-| `schema.py` | Item schema v1 (`SCHEMA`). `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
+| `schema.py` | Item schema v1 (`SCHEMA`), typed as `Item`; fetchers build items with `item()`, which leaves out what a source didn't say. `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
 | `store.py` | The fact store (SQLite, WAL, the poller its only writer): `items` (each headline's v1 facts, stored once; a reworded one is a new item) and `fetches` (every poll of every source, failures included, its list as `[[item id, value], ...]`, or `same_as` an identical earlier list). Append-only. `Store.read()` gives fetches back exactly as fetched. |
 | `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
 | `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the raw log through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--json]`. |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
-| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
+| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_types`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
 
 ### Data flow (each minute, `server.poll_once`)
 
@@ -84,6 +85,8 @@ never sleep.
 
 ## Conventions
 
+- Types: items crossing module boundaries are `schema.Item` (facts) or `schema.Working` (the view); annotate new
+  functions that take or return them, and keep `mypy` clean.
 - Conventional-commit messages (`feat:`, `fix:`, `refactor:`, `test:`, `tune:`, `style:`, `chore:`, `docs:`),
   written in plain language describing the user-visible effect.
 - Comments explain *why* in plain prose, often citing the measurement behind a constant. Keep that style

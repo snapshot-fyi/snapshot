@@ -53,7 +53,8 @@ class Embedder:
         texts = list(dict.fromkeys(texts))
         if not texts:
             return {}
-        groups, ids = cluster(self.np.array([self.vec(t) for t in texts]), EVENT_SIMILARITY, self.np), {}
+        groups = cluster(self.np.array([self.vec(t) for t in texts]), EVENT_SIMILARITY, self.np)
+        ids: dict[int, int] = {}
         return {t: ids.setdefault(g, len(ids)) for t, g in zip(texts, groups)}
 
 

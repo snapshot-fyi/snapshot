@@ -16,16 +16,59 @@ view(sid, items) turns a fetch into the working items cloud.py and server.py sco
 biggest one in the same list. upgrade() reads raw-log lines written before v1, so old logs replay alike.
 """
 import re
-
-from sources import fmt
+from typing import Any, Callable, NotRequired, TypedDict, cast
 
 SCHEMA = 1
+
+
+class Item(TypedDict):
+    """One observation of news, as item schema v1: what a fetcher returns and the stores keep."""
+    url: str
+    title: str
+    value: NotRequired[float]
+    about: NotRequired[str]
+    since: NotRequired[float]
+    extra: NotRequired[dict[str, Any]]
+
+
+class Working(TypedDict):
+    """An item as scoring and the page use it: view()'s conclusions drawn from an Item."""
+    title: str
+    url: str
+    meta: str
+    value: float | None
+    ts: float | None
+    desc: str
+    story: NotRequired[str]
+
+
+def item(url: str, title: str, *, value: float | None = None, about: str | None = None, since: float | None = None,
+         extra: dict[str, Any] | None = None) -> Item:
+    """An Item from what a source said: anything it didn't say (None, or no words) is left out, not stored empty."""
+    it: Item = {"url": url, "title": title}
+    if value is not None:
+        it["value"] = value
+    if about:
+        it["about"] = about
+    if since is not None:
+        it["since"] = since
+    if extra is not None:
+        it["extra"] = extra
+    return it
+
+
+Upgrade = Callable[[str, list[dict[str, Any]], int | None], list[Item]]
+
+
+def fmt(n: float) -> str:
+    """A count for people: 1234 -> 1.2k."""
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.1f}k" if n >= 1e3 else str(n)
 
 _BRACKETS = re.compile(r"\s*[(\[][^)\]]*[)\]]")
 HEADLINE_SHARE = 0.6   # a Google trend's headlines pull with this share of the trend's searches
 
 
-def _meta(sid, it, x):
+def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
     v = it.get("value")
     if sid == "hn":
         return f"{v or 0} pts"
@@ -50,7 +93,7 @@ def _meta(sid, it, x):
     return ""
 
 
-def _title(sid, it, x):
+def _title(sid: str, it: Item, x: dict[str, Any]) -> str:
     t = it["title"]
     if sid == "gh" and it.get("about"):
         return f"{t} — {it['about']}"   # a repo's name says little; its description says what it is
@@ -61,14 +104,14 @@ def _title(sid, it, x):
     return t
 
 
-def view(sid, items):
+def view(sid: str, items: list[Item]) -> list[Working]:
     """The working items for one fetch of source sid, in the same order."""
     searches = {it["extra"]["trend"]: it.get("value") or 0 for it in items
                 if sid == "gtrends" and "headlines" in (it.get("extra") or {})}   # each trend's own count
-    out = []
+    out: list[Working] = []
     for it in items:
         x = it.get("extra") or {}
-        w = {"title": _title(sid, it, x), "url": it["url"], "meta": _meta(sid, it, x), "value": it.get("value"),
+        w: Working = {"title": _title(sid, it, x), "url": it["url"], "meta": _meta(sid, it, x), "value": it.get("value"),
              "ts": it.get("since"), "desc": it.get("about") or ""}
         if sid == "gh":
             w["desc"] = ""   # its description is already in the title
@@ -83,14 +126,14 @@ def view(sid, items):
     return out
 
 
-def upgrade(sid, items, v=None):
+def upgrade(sid: str, items: list[dict[str, Any]], v: int | None = None) -> list[Item]:
     """Raw-log items written under schema v (None: before schema v1) as v1 items."""
     if v == SCHEMA:
-        return items
-    out = []
+        return cast(list[Item], items)
+    out: list[Item] = []
     for it in items:
         meta, x = it.get("meta") or "", {}
-        n = {"title": it["title"], "url": it["url"]}
+        n: Item = {"title": it["title"], "url": it["url"]}
         if it.get("value") is not None:
             n["value"] = it["value"]
         if it.get("ts") is not None:

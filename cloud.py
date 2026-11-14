@@ -12,6 +12,7 @@ turns up in two or more of them: "Huang" in a dozen headlines about his resignat
 eight unrelated stories is none, and a word's card lists only the headlines from those events.
 """
 import re
+from typing import Any
 
 # Bump this whenever the scoring changes: scores then shift for every word, so the server restarts usual levels
 # instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source. 3: given events,
@@ -78,7 +79,7 @@ def build(feeds, related=None, event=None, pull=None):
     item -> its event id, which replaces related; pull: optional item -> its pull, in place of pulls() of its feed.
     Returns ranked words, biggest first: {key, label, score, sources: [ids], stories: {story: pull},
     titles: {story: [titles]}, items: [(item, source_id, pull)]}, items strongest first."""
-    terms = {}   # key -> {key, label, hits: [(item, source id, pull, story, event)]}
+    terms: dict[str, dict[str, Any]] = {}   # key -> {key, label, hits: [(item, source id, pull, story, event)]}
     for sid, items in feeds:
         for idx, (it, w) in enumerate(zip(items, map(pull, items) if pull else pulls(items))):
             story, ev, seen = f"{sid}\n{it.get('story', idx)}", event(it) if event else None, set()
@@ -95,11 +96,13 @@ def build(feeds, related=None, event=None, pull=None):
     for t in terms.values():
         hits = t.pop("hits")
         if event:   # only the events this word repeats in: two or more of its stories in one event
-            per = {}
+            per: dict[Any, set[str]] = {}
             for h in hits:
                 per.setdefault(h[4], set()).add(h[3])
             hits = [h for h in hits if len(per[h[4]]) >= 2]
-        stories, titles, sources = {}, {}, []
+        stories: dict[str, float] = {}
+        titles: dict[str, list[str]] = {}
+        sources: list[str] = []
         for it, sid, w, story, _ in hits:
             stories[story] = max(w, stories.get(story, 0))   # a story adds its pull once
             titles.setdefault(story, []).append(it["title"])
@@ -119,7 +122,9 @@ def build(feeds, related=None, event=None, pull=None):
 def payload(words, event=None):
     """JSON-ready (stories, words). Items become indexes into one shared stories list, so the page can tell which words
     share a story. Given event (item -> event id), each story carries its event."""
-    stories, index, out = [], {}, []
+    stories: list[dict[str, Any]] = []
+    index: dict[int, int] = {}
+    out: list[dict[str, Any]] = []
     for t in words:
         refs = []
         for it, sid, w in t["items"]:

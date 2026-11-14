@@ -8,3 +8,4 @@ raw/
 .venv/
 snapshot.db*
 .coverage
+.mypy_cache/

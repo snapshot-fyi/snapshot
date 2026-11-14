@@ -39,7 +39,7 @@ class Descriptions(unittest.TestCase):
         self.assertEqual(a["title"], "Volcano erupts in Iceland - The Post")   # as the source gave it
         self.assertEqual(a["extra"], {"publisher": "The Post"})
         self.assertEqual(a["about"], "Lava reaches the coast & the town Ash closes airports")   # not its own headline again
-        self.assertEqual(b["about"], "")
+        self.assertNotIn("about", b)   # no words: left out, not stored empty
         w = schema.view("gnews", [a])[0]
         self.assertEqual((w["title"], w["meta"]), ("Volcano erupts in Iceland", "The Post"))   # the view strips it
 
@@ -68,13 +68,13 @@ class Descriptions(unittest.TestCase):
         link = {"title": "Volcano erupts", "url": "https://news.example/1", "history": [{"uses": "5"}, {"uses": "2"}]}
         pages = [[{**link, "description": " Lava reached the coast overnight. "}, link], []]
         with mock.patch.object(sources, "http_json", side_effect=pages):
-            self.assertEqual([it["about"] for it in sources.mastodon()], ["Lava reached the coast overnight.", ""])
+            self.assertEqual([it.get("about") for it in sources.mastodon()], ["Lava reached the coast overnight.", None])
 
     def test_bluesky_trend_keeps_its_explanation(self):
         trends = {"trends": [{"displayName": "Volcano", "link": "/x", "description": "Posts about the eruption in Iceland."},
                              {"displayName": "Quiet one", "link": "/y"}]}
         with mock.patch.object(sources, "http_json", return_value=trends):
-            self.assertEqual([it["about"] for it in sources.bluesky()], ["Posts about the eruption in Iceland.", ""])
+            self.assertEqual([it.get("about") for it in sources.bluesky()], ["Posts about the eruption in Iceland.", None])
 
 
 def v1_problems(items):
@@ -184,7 +184,7 @@ class Contract(unittest.TestCase):
     def test_youtube_keeps_the_raw_title_and_tolerates_missing_stats(self):
         a, b = self.fetch(sources.youtube)
         self.assertEqual((a["title"], a["value"], a["since"], a["extra"]), ("Song (Official Video)", 1234, T, {"channel": "Band"}))
-        self.assertEqual((b["value"], b["since"]), (0, None))
+        self.assertEqual((b["value"], b.get("since")), (0, None))
 
     def test_github_name_is_the_title_and_its_description_the_about(self):
         a, b = self.fetch(sources.github)

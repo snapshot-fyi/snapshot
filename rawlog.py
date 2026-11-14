@@ -5,16 +5,19 @@ change to the rules can be replayed over it. Lines go to a plain file per UTC ho
 xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAYS are dropped.
 """
 import glob, json, lzma, os, time
+from typing import Any, Iterator
+
+from schema import Upgrade
 
 KEEP_DAYS = 30   # at a pessimistic ~15MB a day that is under half the 1GB Fly volume
-_hour = {}   # dir -> the hour file last written, so tidying runs once an hour, not every fetch
+_hour: dict[str, str] = {}   # dir -> the hour file last written, so tidying runs once an hour, not every fetch
 
 
-def _name(t):
+def _name(t: float) -> str:
     return time.strftime("%Y-%m-%dT%H", time.gmtime(t))
 
 
-def append(log_dir, t, src, items, v=None):
+def append(log_dir: str, t: float, src: str, items: list[Any], v: int | None = None) -> None:
     os.makedirs(log_dir, exist_ok=True)
     name = _name(t)
     with open(os.path.join(log_dir, name + ".jsonl"), "a") as f:
@@ -25,7 +28,7 @@ def append(log_dir, t, src, items, v=None):
         tidy(log_dir, t)
 
 
-def tidy(log_dir, now):
+def tidy(log_dir: str, now: float) -> None:
     """Compress every finished hour and drop hours older than KEEP_DAYS."""
     current, oldest = _name(now), _name(now - KEEP_DAYS * 86400)
     for path in glob.glob(os.path.join(log_dir, "*.jsonl")):
@@ -39,7 +42,7 @@ def tidy(log_dir, now):
             os.remove(path)
 
 
-def read(log_dir, since=0, upgrade=None):
+def read(log_dir: str, since: float = 0, upgrade: Upgrade | None = None) -> Iterator[tuple[float, str, list[Any]]]:
     """Yields (t, src, items) for fetches at or after `since`, oldest first. A line cut short by a crash is skipped.
     upgrade(src, items, v), if given, turns each line's items into the current schema (v: the line's, or None)."""
     files = {}   # hour -> its file; if a crash left both copies, the compressed one is complete
