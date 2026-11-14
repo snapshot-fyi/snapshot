@@ -1,6 +1,7 @@
 """The fact store: fetches read back exactly as fetched, each item stored once, repeated lists stored once, failures
 kept, and all of it surviving a restart. Run: python3 -m unittest discover tests"""
-import os, sqlite3, sys, tempfile, unittest
+import os, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import store
@@ -45,6 +46,12 @@ class Store(unittest.TestCase):
         self.s.add(T0 + 120, "hn", "ok", items=moved)
         self.assertEqual(self.count("items"), 3)
         self.assertEqual(self.count("items", "url = 'https://n.example/Volcano-erupts'"), 2)
+
+    def test_an_item_remembers_the_first_fetch_that_had_it(self):
+        self.s.add(T0, "hn", "ok", items=hn(("Volcano erupts", 10)))
+        self.s.add(T0 + 60, "hn", "ok", items=hn(("Volcano erupts", 11), ("Ash", 1)))
+        self.assertEqual(self.s.db.execute("SELECT title, first_seen FROM items ORDER BY id").fetchall(),
+                         [("Volcano erupts", T0), ("Ash", T0 + 60)])
 
     def test_the_same_item_from_two_sources_is_two_items(self):
         self.s.add(T0, "hn", "ok", items=hn(("Volcano erupts", 10)))
@@ -94,6 +101,27 @@ class Store(unittest.TestCase):
         self.s.ids.clear()
         self.s.add(T0 + 60, "hn", "ok", items=hn(("Volcano erupts", 11)))
         self.assertEqual(self.count("items"), 1)
+
+    def test_a_fetch_that_fails_half_way_leaves_nothing_behind(self):
+        bad = hn(("Volcano erupts", 10), ("Ash", 5)) + [{"title": "no url"}]   # the third item breaks the write
+        with self.assertRaises(KeyError):
+            self.s.add(T0, "hn", "ok", items=bad)
+        self.assertEqual((self.count("items"), self.count("fetches")), (0, 0))
+        # a different item now takes the freed row id; the half-written ones must not be remembered under it
+        self.s.add(T0 + 60, "hn", "ok", items=hn(("Budget passes", 1)))
+        self.s.add(T0 + 120, "hn", "ok", items=hn(("Volcano erupts", 10), ("Ash", 5)))
+        self.assertEqual([[it["title"] for it in items] for _, _, items, _ in self.s.read()],
+                         [["Budget passes"], ["Volcano erupts", "Ash"]])
+
+    def test_big_fetches_and_full_caches_read_back_whole(self):
+        many = [{"title": f"Story {i}", "url": f"https://n.example/{i}", "value": i} for i in range(1200)]
+        with mock.patch.object(store, "CACHE_MAX", 100):
+            self.s.add(T0, "hn", "ok", items=many)
+            self.s.add(T0 + 60, "hn", "ok", items=many[::-1])   # reordered: a new list, the same items
+            self.assertEqual(self.count("items"), 1200)
+            got = [items for _, _, items, _ in self.s.read()]
+            # compared whole, not with assertEqual: a diff of 2,400 items takes minutes to print
+            self.assertTrue(got == [many, many[::-1]], "the big fetches did not read back exactly")
 
     def test_the_file_is_versioned_and_in_wal_mode(self):
         self.assertEqual(self.s.db.execute("PRAGMA user_version").fetchone()[0], store.VERSION)

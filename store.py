@@ -99,6 +99,16 @@ class Store:
     def add(self, t, source, status, error=None, items=None, schema=None):
         """Record one fetch: its items (v1, as the fetcher returned them) when status is ok. Returns its id. A field
         that is None is the same as one left out."""
+        try:
+            return self._add(t, source, status, error, items, schema)
+        except BaseException:
+            # the transaction rolled back, so ids cached during it may now be free, and SQLite hands freed ids to
+            # the next insert: forget them all rather than point a later list at the wrong headline
+            self.ids.clear()
+            self.last.clear()
+            raise
+
+    def _add(self, t, source, status, error, items, schema):
         with self.db:
             if status != "ok":
                 return self.db.execute("INSERT INTO fetches (t, source, status, error) VALUES (?,?,?,?)",

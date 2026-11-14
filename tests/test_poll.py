@@ -490,6 +490,17 @@ class FactStore(unittest.TestCase):
         server.poll_once(now=1060)
         self.assertEqual([t for t, *_ in server._store.read()], [1060])
 
+    def test_a_store_that_breaks_after_opening_is_reopened(self):
+        fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads"))])
+        server.poll_once(now=1000)
+        broken = server._store
+        with mock.patch.object(broken, "add", side_effect=server.store.sqlite3.OperationalError("disk I/O error")), \
+                mock.patch("builtins.print"):
+            server.poll_once(now=1060)
+        server.poll_once(now=1120)
+        self.assertIsNot(server._store, broken)
+        self.assertEqual([t for t, *_ in server._store.read()], [1000, 1120])   # 1060 is lost, nothing after it
+
 
 class Serving(unittest.TestCase):
     """The HTTP side: the cloud as JSON, index.html, and nothing else (the .py files must never leak)."""
