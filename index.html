@@ -18,13 +18,15 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  :root { --gutter: clamp(16px, 3vw, 40px); --hdr: 20px; }
+  @media (max-width: 600px) { :root { --hdr: 14px; } }
   .wrap { margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
   /* the page is the cloud: just the logo and name top-left and an info button top-right, floating over it. The logo
      ring is the live signal; everything else (sources, how to read it) is in the info panel. */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
-    padding: 20px clamp(16px, 3vw, 40px); pointer-events: none; }
+    padding: var(--hdr) var(--gutter); pointer-events: none; }
   header > * { pointer-events: auto; }
   .brand { display: flex; align-items: center; gap: 8px; }
   .ring { width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--ink3); }   /* grey: no source reachable */
@@ -34,8 +36,7 @@
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
 
   /* the cloud, and the events behind it, each named by its signature (the words its headlines share that set it
-     apart): one scrolling line in the header on wide screens, a list below the cloud on phones. Hovering one lights up
-     the other: a word's events, an event's words. */
+     apart), in one scrolling line at the top. Hovering one lights up the other: a word's events, an event's words. */
   .main { flex: 1; display: flex; min-height: 0; }
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
   #events { width: clamp(220px, 21vw, 320px); flex: none; padding: 60px 0 24px; }
@@ -57,25 +58,30 @@
   .ev .dot.lit { background: var(--accent); }
   .ev:hover, .ev:focus-visible, .ev[aria-expanded="true"], #events.focus .ev.rel { color: #3a3a3a; outline: none; }
   #events.focus .ev:not(.rel):not([aria-expanded="true"]) { opacity: .35; }
-  /* wide screens: one line across the top, between the name and the info button, scrolling sideways when it runs
-     long (centred when it fits); the cloud keeps the whole width below it, centred on the page */
-  @media (min-width: 900px) {
-    .main { padding-top: 52px; }
-    /* the header's row: 20px in, 24px tall (the info button), so the strip shares its centre with the name; 1px
-       lower than that, since smaller, lighter text centred on the same line reads as sitting high */
-    #events { position: fixed; z-index: 6; top: 21px; height: 24px; display: flex; align-items: center; left: calc(clamp(16px, 3vw, 40px) + 128px);
-      right: calc(clamp(16px, 3vw, 40px) + 44px); width: auto; padding: 0; }
-    #evlist { flex: 1; min-width: 0; display: flex; gap: 30px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px;
-      -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
-      mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent); }
-    #evlist::-webkit-scrollbar { display: none; }
-    #evlist li { flex: none; }
-    #evlist li:first-child { margin-left: auto; } #evlist li:last-child { margin-right: auto; }
-    .ev { flex-direction: row; width: auto; text-align: left; font-size: 14px; line-height: 1; padding: 4px 0; }
+  /* one line across the top, scrolling sideways when it runs long (centred when it fits); the cloud keeps the whole
+     width below it, centred on the page. Wide screens: in the header's row, between the name and the info button;
+     phones: a row of its own under it, edge to edge, swiped. */
+  .wrap { height: 100vh; height: 100dvh; min-height: 0; }
+  .main { padding-top: 52px; }
+  #cloud { min-height: 260px; }
+  /* the header's row: --hdr in, 24px tall (the info button), so the strip shares its centre with the name; 1px
+     lower than that, since smaller, lighter text centred on the same line reads as sitting high */
+  #events { position: fixed; z-index: 6; top: calc(var(--hdr) + 1px); height: 24px; display: flex; align-items: center;
+    left: calc(var(--gutter) + 128px); right: calc(var(--gutter) + 44px); width: auto; padding: 0; }
+  #evlist { flex: 1; min-width: 0; display: flex; gap: 30px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent); }
+  #evlist::-webkit-scrollbar { display: none; }
+  #evlist li { flex: none; }
+  #evlist li:first-child { margin-left: auto; } #evlist li:last-child { margin-right: auto; }
+  .ev { flex-direction: row; width: auto; text-align: left; font-size: 14px; line-height: 1; padding: 4px 0; }
+  @media (max-width: 899px) {
+    .main { padding-top: calc(var(--hdr) + 64px); }
+    #events { top: calc(var(--hdr) + 32px); left: 0; right: 0; }
+    #evlist { padding: 2px var(--gutter); gap: 24px;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 40px), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 40px), transparent); }
   }
-  /* phones: the list below, all of it on the first screen; the cloud takes what is left */
-  @media (max-width: 899px) { .wrap { height: 100vh; height: 100dvh; min-height: 0; } .main { flex-direction: column; }
-    #cloud { min-height: 280px; } #events { width: auto; padding: 4px 0 calc(14px + env(safe-area-inset-bottom)); } .ev { padding: 4px 0; } }
   #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
@@ -120,7 +126,7 @@
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
     #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
-  @media (max-width: 600px) { header { padding-top: 14px; } #info { top: 46px; } }
+  @media (max-width: 600px) { #info { top: 46px; } }
 
   #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px;
     box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease); }
