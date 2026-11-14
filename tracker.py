@@ -176,7 +176,7 @@ class Tracker:
             for u, x in heads:
                 if u in self.owner:
                     present.setdefault(self.owner[u], {})[u] = x
-        base: dict[str, int] = {}   # how many of the window's and the ended events use each term, for revive()
+        pool: dict[str, Any] = {}   # what _revive() works out once a poll
         centroids: dict[int, Any] = {}
         weights: dict[int, dict[str, float]] = {}
         df: dict[str, int] = {}
@@ -213,7 +213,7 @@ class Tracker:
                     self._own(u, main, t)
                 else:
                     far.append(u)
-            back = self._revive([byurl[u] for u in far], present, base, vec) if len(far) >= 2 and vec else None
+            back = self._revive([byurl[u] for u in far], present, pool, vec) if len(far) >= 2 and vec else None
             if back is not None:   # an ended event coming back: it lives again, with its id and history
                 self.alive[back] = self.ended.pop(back)
                 for u in far:
@@ -245,25 +245,26 @@ class Tracker:
         self.fresh = self.fresh and not self.alive
         return out
 
-    def _revive(self, said: list[str], present: dict[int, dict[str, str]], base: dict[str, int], vec: Vec) -> int | None:
+    def _revive(self, said: list[str], present: dict[int, dict[str, str]], pool: dict[str, Any], vec: Vec) -> int | None:
         """The ended event these new headlines are, if any (REVIVE_SIG and REVIVE_EMB): the one most alike by
-        signature, if its embedding agrees. base: the window's and the ended events' term counts, filled on first
-        use in a poll."""
+        signature, if its embedding agrees. pool: this poll's term counts over the window's and the ended events, and
+        each ended event's weights, worked out on first use and shared by the poll's births (a startup replay, where
+        every headline is new, has thousands)."""
         if not self.ended:
             return None
-        docs = {k: list(h.values()) for k, h in present.items()}
-        docs.update({k: list(self.texts.get(k, {}).values()) for k in self.ended})
-        if not base:
-            base.update(signature.background(docs))
+        if not pool:
+            docs = {k: list(h.values()) for k, h in present.items()}
+            docs.update({k: list(self.texts.get(k, {}).values()) for k in self.ended})
+            df, n = signature.background(docs), len(docs) + 1   # + the newborn
+            pool.update(df=df, n=n, docs=docs, weights={k: signature.weights(docs[k], df, n) for k in self.ended if docs[k]})
+        df, n = pool["df"], pool["n"]
         mine = set().union(*(signature.terms(x) for x in said))
-        df = ChainMap({w: base.get(w, 0) + 1 for w in mine}, base)   # the newborn counted as one more event
-        n = len(docs) + 1
-        me = signature.weights(said, df, n)
-        sims = {k: signature.similarity(me, signature.weights(docs[k], df, n)) for k in self.ended if docs[k]}
+        me = signature.weights(said, ChainMap({w: df.get(w, 0) + 1 for w in mine}, df), n)   # counted as one more event
+        sims = {k: signature.similarity(me, w) for k, w in pool["weights"].items() if k in self.ended}
         best = max(sims, key=lambda k: (sims[k], k), default=None)
         if best is None or sims[best] < REVIVE_SIG:
             return None
-        a, b = sum(vec(x) for x in said), sum(vec(x) for x in docs[best])
+        a, b = sum(vec(x) for x in said), sum(vec(x) for x in pool["docs"][best])
         alike = float(a @ b) / ((float(a @ a) * float(b @ b)) ** 0.5 or 1.0)
         return best if alike >= REVIVE_EMB else None
 

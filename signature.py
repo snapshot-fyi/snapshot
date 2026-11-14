@@ -81,9 +81,13 @@ def weights(heads: list[str], df: Mapping[str, int], n: int) -> dict[str, float]
 
 def similarity(a: dict[str, float], b: dict[str, float]) -> float:
     """How alike two weights() are, 0-1 (cosine): high when they share the words that are rare among events."""
-    dot = sum(v * b.get(k, 0.0) for k, v in a.items())
+    if len(a) > len(b):
+        a, b = b, a   # loop over the smaller
+    dot = sum(v * b[k] for k, v in a.items() if k in b)
+    if not dot:
+        return 0.0
     na, nb = math.sqrt(sum(v * v for v in a.values())), math.sqrt(sum(v * v for v in b.values()))
-    return dot / (na * nb) if na and nb else 0.0
+    return dot / (na * nb)
 
 
 def signature(heads: list[str], df: dict[str, int], n: int) -> list[str]:

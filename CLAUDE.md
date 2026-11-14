@@ -80,7 +80,7 @@ dependencies are fine where they help. No frontend build step.
 - **Baselines:** the first batch on an empty memory (words or headlines) counts as old and steady, so a fresh
   start doesn't paint everything as new.
 - **Rules version:** `server.rules_version()` combines `cloud.RULES_VERSION`, the tau/window settings, and the
-  embedding model name. When it changes, usual levels reset and `replay()` relearns them from the last 48h of the
+  embedding model name. When it changes, usual levels reset and `replay()` relearns them from the last 24h of the
   fact store on startup. It includes `tracker.RULES`. Change any scoring constant → this happens automatically, except changes inside `cloud.py`
   logic, which need `RULES_VERSION` bumped by hand.
 - **Restarts:** before the first poll, `backfill()` adds to the fact store every raw-log fetch newer than the

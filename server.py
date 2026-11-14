@@ -330,7 +330,8 @@ def score(window, now, save=True):
     return stories, out
 
 
-REPLAY_SPAN = 8 * USUAL_TAU   # by then a usual level has forgotten all but e^-8 of what came before
+REPLAY_SPAN = 4 * USUAL_TAU   # by then a usual level keeps only e^-4 (2%) of where it started. The machine is a shared
+                              # CPU throttled to a few CPU-seconds a minute, and the cloud is down while this runs
 REPLAY_STEP = 300    # one batch per 5 minutes of log, not per minute: much the same levels, a fifth of the work
 
 
