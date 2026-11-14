@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """E1 in EXPERIMENTS.md, the harness: can we tell, while an event is young, that it is about to blow up? Replays the
-raw log poll by poll through the current rules (metrics.polls(), memory in this process only), follows each event
+fact store (or a raw log) poll by poll through the current rules (metrics.polls(), memory in this process only), follows each event
 from poll to poll, scores it at 15, 30 and 60 minutes old using only what was known by then, and labels whether it
 went on to blow up. Nothing is written and nothing here changes the cloud. Dev tool, not deployed.
 
@@ -22,7 +22,7 @@ went on to blow up. Nothing is written and nothing here changes the cloud. Dev t
             top TOP by surge (the page's size) when none was there in the hour before, or SOURCES_MORE more sources
             carried it. Moments less than LABEL_SPAN before the replay ends get no label unless already hit.
 
-Run: python3 early.py [--hours 24] [--until UNIX_S] [--raw DIR] [--json] [--trace "ground stop"]
+Run: python3 early.py [--hours 24] [--until UNIX_S] [--db FILE | --raw DIR] [--json] [--trace "ground stop"]
 (needs the embedding model: without events there is nothing to track.)
 """
 import argparse, json, sys, time
@@ -394,18 +394,20 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--hours", type=float, default=24, help="how much log to replay, ending at --until (default 24)")
     p.add_argument("--until", type=float, help="unix seconds to end at (default: the log's last fetch)")
-    p.add_argument("--raw", default=server.RAW_DIR, help=f"raw log folder (default {server.RAW_DIR})")
+    p.add_argument("--db", default=server.DB_FILE, help=f"fact store to replay (default {server.DB_FILE})")
+    p.add_argument("--raw", help="replay this raw log folder instead of the fact store")
     p.add_argument("--trace", help="also follow every track with a headline containing this text, poll by poll")
     p.add_argument("--json", action="store_true", help="print rows (and traces) as JSON")
     p.add_argument("--baselines", action="store_true", help="also compare jumps with simple rules flagging as many")
     a = p.parse_args(argv)
-    until = a.until or metrics.latest(a.raw)
+    db = None if a.raw else a.db
+    until = a.until or metrics.latest(a.raw, db)
     if until is None:
-        sys.exit(f"no raw log in {a.raw}")
+        sys.exit(f"nothing logged in {a.raw or db}")
     embedder, why = embed.load()
     if not embedder:
         sys.exit(f"embeddings off ({why}): no events to track")
-    out = run(metrics.polls(a.raw, until - a.hours * 3600, until, 60, embedder), embedder, a.trace, a.baselines)
+    out = run(metrics.polls(until - a.hours * 3600, until, 60, embedder, a.raw, db), embedder, a.trace, a.baselines)
     print(json.dumps({"rules": server.rules_version(), **out}, indent=1) if a.json else summary(out))
 
 

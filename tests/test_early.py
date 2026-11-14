@@ -228,7 +228,7 @@ class Replay(unittest.TestCase):
         for i in range(2):
             rawlog.append(self.tmp.name, T0 + 60 * i, "hn", its("Volcano erupts", "Volcano ash spreads", "Quiet day"))
             rawlog.append(self.tmp.name, T0 + 60 * i, "gnews", its("Volcano lava", "Other news"))
-        (t, stories, words, events), = list(metrics.polls(self.tmp.name, T0 + 60, T0 + 60, embedder=Fake()))
+        (t, stories, words, events), = list(metrics.polls(T0 + 60, T0 + 60, embedder=Fake(), raw_dir=self.tmp.name))
         (heads,) = events.values()
         self.assertEqual(sorted((sid, it["title"]) for sid, it, _ in heads),
                          [("gnews", "Volcano lava"), ("hn", "Volcano ash spreads"), ("hn", "Volcano erupts")])

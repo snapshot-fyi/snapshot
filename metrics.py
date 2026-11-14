@@ -47,12 +47,12 @@ def frames(since, until, step=60, embedder=None, raw_dir=None, db=None):
     one poll every `step` seconds from since to until. The window is filled from WINDOW seconds before `since`, so the
     first frame already sees an hour of headlines. Events are those with 2+ headlines, from every headline in the
     window (not only those behind cloud words)."""
-    for t, _, words, events in polls(raw_dir, since, until, step, embedder):
+    for t, _, words, events in polls(since, until, step, embedder, raw_dir, db):
         yield t, {w["key"]: w["score"] for w in words}, \
             {e: frozenset(it["url"] for _, it, _ in heads) for e, heads in events.items()}
 
 
-def polls(raw_dir, since, until, step=60, embedder=None):
+def polls(since, until, step=60, embedder=None, raw_dir=None, db=None):
     """frames() in full: yields (t, stories, words, events) per scored poll, where stories and words are what
     /api/cloud would have served, and events is {event id: [(source id, item, pull), ...]} for each event of 2+
     headlines (by URL), every headline in the window with its pull at that moment."""
