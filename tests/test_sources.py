@@ -202,6 +202,27 @@ class Contract(unittest.TestCase):
         self.assertEqual([(it["title"], it["url"]) for it in items],
                          [("Mount St. Helens", "https://en.wikipedia.org/wiki/Mount_St._Helens")])
 
+    def test_wikipedia_falls_back_a_day_until_yesterday_is_published(self):
+        asked = []
+
+        def http_json(url, headers=None, data=None):
+            asked.append(url[-10:])
+            if len(asked) == 1:
+                raise sources.HTTPError(url, 404, "Not found", {}, None)   # yesterday not out yet
+            return CANNED["wikimedia.org"]
+        now = sources.datetime(2026, 11, 14, 2, 0, tzinfo=sources.timezone.utc)
+        with mock.patch.object(sources, "http_json", http_json), mock.patch.object(sources, "datetime") as dt:
+            dt.now.return_value = now
+            items = sources.wikipedia()
+        self.assertEqual(asked, ["2026/11/13", "2026/11/12"])
+        self.assertEqual([it["title"] for it in items], ["Mount St. Helens"])
+
+    def test_wikipedia_other_errors_still_fail(self):
+        def http_json(url, headers=None, data=None):
+            raise sources.HTTPError(url, 500, "boom", {}, None)
+        with mock.patch.object(sources, "http_json", http_json), self.assertRaises(sources.HTTPError):
+            sources.wikipedia()
+
     def test_a_validator_catches_conclusions(self):   # so the contract tests above can fail
         self.assertTrue(v1_problems([{"url": "https://a", "title": "t", "meta": "5 pts"}]))
         self.assertTrue(v1_problems([{"url": "https://a", "title": ""}]))

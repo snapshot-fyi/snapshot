@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlencode
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from schema import Item, item
@@ -212,8 +213,16 @@ def bluesky() -> list[Item]:
 
 
 def wikipedia() -> list[Item]:
-    day = datetime.now(timezone.utc) - timedelta(days=1)   # yesterday is the latest full day of page views
-    d = http_json(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{day:%Y/%m/%d}")
+    # yesterday is the latest full day of page views, but Wikimedia only publishes it a few hours into the UTC day
+    # (until then it answers 404, which used to take Wikipedia out of the cloud every night): fall back a day
+    top = "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/"
+    now = datetime.now(timezone.utc)
+    try:
+        d = http_json(top + f"{now - timedelta(days=1):%Y/%m/%d}")
+    except HTTPError as e:
+        if e.code != 404:
+            raise
+        d = http_json(top + f"{now - timedelta(days=2):%Y/%m/%d}")
     arts = [a for a in d["items"][0]["articles"] if not re.match(r"(Main_Page|Special:|Wikipedia:|Portal:|-)", a["article"])]
     return [
         item("https://en.wikipedia.org/wiki/" + quote(a["article"], safe="-_.!~*'()"), a["article"].replace("_", " "),
