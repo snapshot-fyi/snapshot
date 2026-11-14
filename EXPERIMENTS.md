@@ -57,10 +57,14 @@ far more often than chance, and can be flagged well before it gets there.
 
 ### Definitions
 
-- **Event track.** Follow a cluster from poll to poll by headline overlap (Jaccard of URLs ≥ 0.5, as `metrics.py`
-  matches events), so this runs offline before Phase 2's persistent events exist. Phase 2 replaces it later.
-- **Blew up (label).** Within 6 hours, the event's words reach the cloud's top 10, *or* it is carried by 4 or more
-  sources. The second test keeps the label from depending only on our own scoring.
+- **Event track.** Tracks own headlines by URL, so a cluster that grows, splits or merges never makes an old story
+  look newly born. A new headline joins the track owning most of its cluster only if it is at least 0.4 alike to
+  that track's headlines; two or more that aren't are born as a fork. Runs offline before Phase 2's persistent
+  events exist; Phase 2 replaces it later. (First version matched clusters by headline overlap; see Results.)
+- **Blew up (label).** Within 6 hours *after the moment scored*, one of the event's words enters the cloud's top 10
+  having been absent for the whole hour before, *or* 2 more sources carry it than did at that moment. The second
+  test keeps the label from depending only on our own scoring. (The first version, "reaches the top 10 or 4+
+  sources", could be gamed: see Results.)
 - **Scoring moments.** Each event at 15, 30 and 60 minutes old, using only data up to that moment.
 
 ### Signals at scoring time
@@ -91,9 +95,9 @@ far more often than chance, and can be flagged well before it gets there.
 
 ### Steps
 
-1. [ ] **Harness:** `early.py` replays the fact store, tracks events, labels them and computes the signals, reusing
+1. [x] **Harness:** `early.py` replays the fact store, tracks events, labels them and computes the signals, reusing
        `metrics.py`'s replay.
-2. [ ] **Sanity case:** the FAA nationwide ground stop in production's first 10 hours (2026-11-13). Plot each
+2. [x] **Sanity case:** the FAA nationwide ground stop in production's first 10 hours (2026-11-13). Plot each
        signal over time; does it light up early?
 3. [ ] **Base rates:** blow-ups per day, and so how much data the test needs (likely 2+ weeks for 30-50
        positives).
@@ -154,4 +158,114 @@ Steps 1-2 can run now; 3-4 wait for the archive.
 
 ### Results
 
-None yet.
+- **Step 1 (harness), done.** `early.py` replays through `metrics.polls()` (`metrics.frames()` now builds on it),
+  follows events with the containment rule and a 5-minute grace, marks splits with a parent (not scored as births),
+  and writes one row per birth and age (15/30/60m) with every signal, the label and the lead time. Choices made
+  along the way: "top 10" ranks words by surge, the page's size (`metrics.py`'s visibility ranks by score); surprise
+  compares against events seen in the 6 hours *before birth*, each counting fully as expected from a pull of 3
+  (`ATTN_FULL`, untuned); acceleration is the slope of the event's summed pull per 15 minutes. `--trace TEXT`
+  prints any matching event poll by poll. Replays 20 minutes of log in under a second.
+- **Step 2 (sanity case), done: the harness works, the event model doesn't yet.** Replayed production's log
+  2026-11-13 15:19 to 2026-11-14 03:30 (32s): 489 tracks, 311 scored births, 130 old enough to label, 33 blew up (25%).
+  The FAA ground stop:
+  - **It never had a birth of its own.** Google Trends carried a *regional* NYC weather ground stop at 20:53 (plus
+    a stray Wikipedia page); the nationwide story joined that track when HN posted it at 21:09. So its 15/30/60m
+    scores describe the NYC story, and its words were already 4th-5th by surge at "birth": no lead time possible.
+    This is the "familiar kind of event" risk, hit on the very first case.
+  - **Spread and acceleration lit up, but late.** HN alone carried it for 38 minutes (7 posts, all low on the front
+    page, pull 0.35 each). Google News, Mastodon and Bluesky arrived together at 21:47 (3 to 6 sources) and
+    acceleration peaked at +7/15m around 21:58. Its words were already at rank 1 from 21:27, so on this case the
+    cloud itself was ahead of both signals.
+  - **Surprise was flat and uninformative** (0.75-0.81 throughout, the 67th percentile of births). Over all
+    labelled births, those above median surprise blew up *less* often (12%, base rate 25%); spread at 15m did
+    better (2+ sources: 41%). Small numbers, but surprise as defined is not yet a signal.
+  - **Tracks drift.** The track also took in loosely related headlines ("FAA AI tool", "miami airport", "fox", a
+    Van Hollen story) and one 22:07 split. Average-linkage events let a big story collect neighbours.
+  - **Then: tracks own headlines, and far ones fork (`JOIN` = 0.4).** Measured first: every join test over the
+    13 hours (751) has a median similarity of 0.57; under 0.4 a sample was mostly strays. Result: the ground-stop
+    event dropped its strays (Van Hollen, "fox", "airline", JetBlue; 37 headlines left, all about flights or the
+    outage) and splits stopped counting as births. Over all births, 2+ sources at 15m now blew up 50% of the time
+    (base 28%, 134 labelled); surprise above median still only 15%.
+  - **But forking can't split the FAA case: two real events, one topic.** The first national headline is 0.70
+    alike to the 20:53 "ground stop" event, more than a typical join, so no similarity bar separates them. They
+    were different events: the nationwide stop took effect at **20:54 UTC** (2:54 p.m. CT, per the FAA advisory as
+    reported by News 9), while Google Trends dates the regional NYC weather search spike to 20:40. By coincidence
+    our track was born one minute before the real stop, so the merge cost no lead time, but it did leave the
+    story's words already 4th-5th in the cloud at "birth", which makes the case useless for measuring lead time.
+    Timeline: stop 20:54, HN 21:09 (+15m), top word 21:27 (+33m), Google News/Mastodon/Bluesky 21:47 (+53m).
+    Separating "same kind, new instance" needs more than headline similarity (named entities, scale words like
+    "nationwide", or a jump in a track's rate of new headlines).
+- **Embeddings: bigger and instruction-tuned models don't help.** `experiments/e1_embed_compare.py` scores models on
+  137 hand-labelled join tests from the replay (`experiments/e1_join_labels.json`, labelled by Claude from the
+  headlines: 64 same event, 54 same kind but a different event, 19 unrelated), the way the tracker decides a join.
+  AUC 1.0 = perfect, 0.5 = chance. nomic-embed v1.5 didn't run (its own model code no longer works with the current
+  `transformers` library).
+
+  | Model | Size | Same vs different event | Same event vs unrelated | National-vs-national minus national-vs-NYC (bigger = easier to split) | ms/text (CPU) |
+  |---|---|---|---|---|---|
+  | potion (current, static) | 32M, 17MB | 0.89 | 0.97 | **+0.16** | 0.06 |
+  | bge-small (contextual) | 33M | 0.90 | 0.96 | +0.11 | 6 |
+  | Qwen3-Embedding-0.6B | 600M, ~1.2GB | 0.90 | 0.97 | +0.06 | 56 |
+  | Qwen3-0.6B + "identify the specific news event" | same | 0.91 | 0.98 | +0.07 | 72 |
+
+  At most +0.02 AUC for 1,000x the compute, and on the FAA probe the bigger models do *worse*: they rate the two ground
+  stops more alike relative to each other. Every model separates unrelated headlines easily; telling apart two
+  events of the same kind is where they all sit at about 0.9. The instruction helps a little but not enough.
+- **Search terms were some of the glue, not most of it.** Google Trends items titled just "ground stop" and "faa
+  ground stop" sat in the NYC event, and each Trends article carries its search term as its description. A search
+  term names a topic, not an event, so `early.event_text()` now matches a trend on its headlines alone and each of
+  those headlines without the term. With the texts the tracker really embeds, that took the national headlines
+  from 0.61 to 0.55 alike to the NYC event: still well over the 0.4 join bar, so the FAA story still merges. Over
+  the replay: 429 tracks (was 404), 31% of 137 labelled births blew up, 2+ sources at 15m 48%, surprise above
+  median 16%. Kept, since it's right in principle, but it changes little.
+- **Raising the bar isn't the answer either.** On the labelled pairs, a 0.55 bar would refuse 76% of different-event
+  joins but also 16% of same-event ones (0.4 refuses 48% and 6%), and every wrongly refused join is a false birth,
+  which is exactly what E1 must not produce. Splitting same-kind events needs information headline similarity
+  doesn't carry: places and scale ("NYC" vs "nationwide"), cause ("weather" vs "communication issue"), or the jump
+  in a track's rate of new headlines and sources (rung 4 below).
+- **Jumps work: the best signal so far.** A *jump* is a track that is already going suddenly taking in new
+  headlines: 3+ in 15 minutes, at 3x its rate over the hour before, at least 15 minutes after its birth or last
+  jump. Each jump is scored like a birth, and both are now labelled only on what happens *after* the moment (a
+  word reaching the top 10 when none was there, or 4+ sources when fewer). Over production's first 14 hours:
+
+  | Flagged moment | Scored | Labelled | Blew up after |
+  |---|---|---|---|
+  | Birth (a new track) | 332 | 130 | 24% |
+  | Jump (gap 15m, 3x) | 49 | 22 | **68%** |
+
+  Gap 30m gave 65% of 17; ratio 2x gave more repeat jumps on one story for no gain. **The FAA case is caught:** the
+  jump fires at **21:15**, 21 minutes after the stop took effect, 12 minutes before its word topped the cloud
+  (21:27) and 32 minutes before Google News, Mastodon and Bluesky (21:47); its only other jump is at 00:56, close to
+  when the stop was lifted (about 01:15). Caveats: 22 labelled jumps in one evening, the constants were picked on
+  the same data they're scored on, and jumps happen on tracks that are already going, so part of the 68% may be
+  "big stories get bigger". Step 4's held-out week and a size-matched baseline (B1/B2 on the same tracks) have to
+  confirm it.
+- **Jumps against baselines: jumps win, and the first label was too easy.** `early.py --baselines` lets each simple
+  rule flag as many tracks each hour as jumped (46 flags over the evening), labelled the same way. Under the first
+  label, flagging the most-sourced tracks scored **100%**: a story on 3 sources almost always reaches 4, and a big
+  story flickering out of the top 10 for a minute "re-entered" it. With the label above:
+
+  | Rule (46 flags) | Labelled | Blew up |
+  |---|---|---|
+  | **jump** | 18 | **56%** |
+  | most new headlines in 15m | 18 | 44% |
+  | B3 acceleration | 16 | 38% |
+  | B0 random | | 22% |
+  | B1 cloud rank (closest below the top 10) | 14 | 14% |
+  | size | 15 | 13% |
+  | B2 sources | 12 | 8% |
+
+  Jumps are 2.5x random and ahead of every baseline; births blow up 24% of the time and jumps 53%. Still one
+  evening and about 18 labelled flags per rule, with the jump settings tuned on the same data, so this is a
+  direction, not a result. Next: the same comparison on newer days of the log, untouched by the tuning.
+- **First held-out hours (14 Nov 03:30–12:03 UTC, the US night): no edge yet, and too few to tell.** Same settings,
+  untouched by tuning: 25 jumps, but only moments before ~06:00 have their full 6h to be labelled, so 9 jump flags
+  are labelled and 2 blew up (22%), the same as random, rank, acceleration and new headlines (22%), with sources and
+  size at 0%. Of the 6 fully labelled jumps none blew up: they were sports previews, single Trends names and a
+  Boebert primary loss already on 3 sources. The two that counted (Tomb of the Unknown Soldier 09:14, GTA VI 11:22)
+  blew up within hours. Later jumps include Jensen Huang's resignation (06:29, already on 6 sources) and the
+  Uber license breach (07:04, Mastodon first). Rerun after ~18:00 UTC, when every jump here has its 6h; until then
+  this neither confirms nor overturns the 56%. Quiet night hours may simply have fewer stories that can blow up.
+  - **Still open:** surprise per new
+    headline rather than per event; HN's near-duplicate posts (7 in 22 minutes) as spread within one source;
+    Trends' `since` as an early time.

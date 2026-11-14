@@ -47,24 +47,43 @@ def frames(since, until, step=60, embedder=None, raw_dir=None, db=None):
     one poll every `step` seconds from since to until. The window is filled from WINDOW seconds before `since`, so the
     first frame already sees an hour of headlines. Events are those with 2+ headlines, from every headline in the
     window (not only those behind cloud words)."""
+    for t, _, words, events in polls(since, until, step, embedder, raw_dir, db):
+        yield t, {w["key"]: w["score"] for w in words}, \
+            {e: frozenset(it["url"] for _, it, _ in heads) for e, heads in events.items()}
+
+
+def polls(since, until, step=60, embedder=None, raw_dir=None, db=None):
+    """frames() in full: yields (t, stories, words, events) per scored poll, where stories and words are what
+    /api/cloud would have served, and events is {event id: [(source id, item, pull), ...]} for each event of 2+
+    headlines (by URL), every headline in the window with its pull at that moment."""
     server._seen, server._rules, server._last_batch, server._embedder = {}, None, 0, embedder   # memory: this run only
-    seen_events: dict[int, set[str]] = {}
+    seen_events: dict[int, list[tuple[str, Any, float]]] = {}
+    pulls: dict[int, float] = {}
     real = server.events
 
-    def events(items):   # the server's own grouping, kept so the frame can report it
+    def events(items):   # the server's own grouping, kept so the poll can report it
         ev = real(items)
         seen_events.clear()
-        urls = {id(it): it["url"] for its in items.values() for it in its}
-        for k, e in ev.items():
-            seen_events.setdefault(e, set()).add(urls[k])
+        for sid, its in items.items():
+            for it in its:
+                if id(it) in ev:
+                    seen_events.setdefault(ev[id(it)], []).append((sid, it, pulls.get(id(it), 0.0)))
         return ev
 
     def frame(t):
-        _, words = server.score(window, t, save=False)
-        return t, {w["key"]: w["score"] for w in words}, \
-            {e: frozenset(us) for e, us in seen_events.items() if len(us) >= 2}
+        stories, words = server.score(window, t, save=False)
+        return t, stories, words, {e: hs for e, hs in seen_events.items() if len({it["url"] for _, it, _ in hs}) >= 2}
 
     window, last, at = server.Window(), None, None
+    headlines = window.headlines
+
+    def capture(now):   # the window's pulls at this moment, which score() doesn't hand back
+        feeds, pull, live = headlines(now)
+        pulls.clear()
+        pulls.update(pull)
+        return feeds, pull, live
+
+    window.headlines = capture  # type: ignore[method-assign]
     server.events = events
     try:
         for t, sid, items in server.logged(since - server.WINDOW, raw_dir, db):

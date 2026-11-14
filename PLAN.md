@@ -112,6 +112,34 @@ An event becomes a real object with an identity, a history and relationships.
   falling back to embedding similarity; otherwise they become a new event.
 - **Lineage:** on a merge the older ID survives; on a split the largest part keeps the ID. Both
   are recorded as links (`merged`, `split`, `related`), so related events can be followed over time.
+
+### What E1 already learned about matching (see `EXPERIMENTS.md`; working code in `early.Tracker`)
+
+E1 needed events with an identity before Phase 2, so `early.py` built one offline and tested it on production's
+first 14 hours. Start from it rather than from scratch:
+
+- **Events own headlines, by URL.** A headline stays with the event that first took it for as long as that event
+  lives. Clusters still regroup every poll, but that no longer moves headlines between events, so a cluster that
+  splits or merges never makes an old story look new. This mostly replaces the merge/split rules above: events
+  rarely need to merge, because clusters do the merging and ownership absorbs it.
+- **A new headline joins the event owning most of its cluster only if it's at least 0.4 alike** (cosine to that
+  event's centroid). Typical joins sit at 0.57 and most below 0.4 were strays; that bar dropped the strays from the
+  FAA event (Van Hollen, "fox", JetBlue). Don't raise it: at 0.55, 16% of true same-event joins get refused, and
+  each one becomes a false new event.
+- **Two or more far headlines in one cluster fork a new event, linked to its parent.** That's the `related` link
+  above. A single far headline waits unowned until a second arrives.
+- **An event ends 5 minutes after it was last seen and lets go of its headlines.** That was enough for E1. A
+  persistent event probably wants a longer grace period, so a story that dips out of the window isn't reborn.
+- **Embed Google Trends items by their headlines, not their search term** (`early.event_text()`). A search term
+  names a topic ("ground stop"), not an event.
+- **Keep potion.** Bigger and instruction-tuned models (bge-small, Qwen3-Embedding-0.6B) gain at most +0.02 AUC on
+  hand-labelled joins, at 100–1,000x the compute.
+- **Known limit: two events of the same kind merge.** The nationwide FAA ground stop joined a regional NYC ground
+  stop (0.70 alike). No similarity bar splits them, and neither does a bigger model. If that matters, it needs
+  places and scale ("nationwide" vs "NYC"), or a jump in an event's rate of new headlines.
+- **Store each event's rate of new headlines in `event_scores`.** A *jump* (3+ new headlines in 15 minutes, at 3x
+  the event's previous rate) was E1's best early signal: 56% of jumps blew up, against 22% at random. But it's
+  unproven on held-out hours, so record the rate now and decide later whether it drives anything.
 - **Event scoring:** the pull and running-average machinery words already use (6h, 1h, 15m),
   stored as a time series per event.
 - **Titles:** an LLM runs only when an event is new or its headlines changed substantially.
@@ -164,6 +192,7 @@ An event becomes a real object with an identity, a history and relationships.
         `BODIES_DIR`, kept 14 days. Keys in URLs are blanked and Reddit's token request is never recorded. A live
         poll: 7 sources, 68 responses, 691KB plain, 116KB compressed for the first fetch of an hour.
 - [ ] Phase 2: event matching, lineage, scoring, titles
+  - Matching is prototyped offline in `early.Tracker` (E1): URL ownership, a 0.4 join bar, forks. See above.
 - [ ] Phase 3: snapshot v2, Today view, event cards
 
 ### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)
