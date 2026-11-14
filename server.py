@@ -232,9 +232,25 @@ class Window:
 _window = Window()
 
 
-def logged(since: float, raw_dir: str | None = None) -> "Iterator[tuple[float, str, list[schema.Working]]]":
-    """The raw log from `since` on, as (t, source id, working items): every line read as item schema v1, whatever it
-    was written under, then through schema.view(), as the poller does with each fetch."""
+def logged(since: float, raw_dir: str | None = None, db: str | None = None
+           ) -> "Iterator[tuple[float, str, list[schema.Working]]]":
+    """Every successful fetch from `since` on, oldest first, as (t, source id, working items): read as item schema v1,
+    whatever it was written under, then through schema.view(), as the poller does with each fetch. From the fact
+    store (db: another store file than DB_FILE), or from a raw log folder when raw_dir is given or the store can't
+    be opened."""
+    if raw_dir is None:
+        try:
+            facts = store.Store(db) if db else _open_store()
+        except Exception as e:   # restarts and replays still work, from the raw log
+            print(f"fact store unreadable, reading the raw log: {type(e).__name__}: {e}", flush=True)
+        else:
+            try:
+                for t, sid, items, v in facts.read(since):
+                    yield t, sid, schema.view(sid, schema.upgrade(sid, items, v))
+            finally:
+                if db:
+                    facts.close()
+            return
     for t, sid, items in rawlog.read(raw_dir or RAW_DIR, since=since, upgrade=schema.upgrade):
         yield t, sid, schema.view(sid, items)
 
@@ -325,7 +341,7 @@ def replay(now=None):
     return n
 
 
-_store = None           # store.Store on DB_FILE, opened by the first poll that records
+_store: store.Store | None = None   # the fact store on DB_FILE, opened on first use (_open_store)
 
 
 def backfill() -> int:
@@ -333,18 +349,24 @@ def backfill() -> int:
     oldest first. On the first start with a store that is the whole log; after a crash part way, the rest; after the
     store failed for a while but the log didn't, the fetches it missed. Facts stay in time order, so nothing already
     stored is touched. Returns how many fetches it added. (The raw log has no failed fetches, so none are added.)"""
-    global _store
-    if _store is None:
-        _store = store.Store(DB_FILE)
+    facts = _open_store()
     # compared to the millisecond, as both keep times now: a store row from before that, kept to the microsecond,
     # must not make the raw log's copy of the same fetch look newer
-    newest = {sid: round(t, store.TIME_DIGITS) for sid, t in _store.newest().items()}
+    newest = {sid: round(t, store.TIME_DIGITS) for sid, t in facts.newest().items()}
     n = 0
     for t, sid, items in rawlog.read(RAW_DIR, since=min(newest.values(), default=0), upgrade=schema.upgrade):
         if round(t, store.TIME_DIGITS) > newest.get(sid, float("-inf")):
-            _store.add(t, sid, "ok", items=items, schema=schema.SCHEMA)
+            facts.add(t, sid, "ok", items=items, schema=schema.SCHEMA)
             n += 1
     return n
+
+
+def _open_store() -> store.Store:
+    """The server's fact store on DB_FILE, opened on first use."""
+    global _store
+    if _store is None:
+        _store = store.Store(DB_FILE)
+    return _store
 
 
 def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] | None) -> None:
@@ -352,9 +374,7 @@ def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] |
     cloud never waits on it."""
     global _store
     try:
-        if _store is None:
-            _store = store.Store(DB_FILE)
-        _store.add(t, sid, status, why, items, schema.SCHEMA if status == "ok" else None)
+        _open_store().add(t, sid, status, why, items, schema.SCHEMA if status == "ok" else None)
     except Exception as e:   # whatever went wrong, this poll's cloud still goes out
         print(f"fact store failed: {type(e).__name__}: {e}", flush=True)
         if _store is not None:

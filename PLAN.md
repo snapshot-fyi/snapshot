@@ -155,6 +155,12 @@ An event becomes a real object with an identity, a history and relationships.
         in on the next start. Production's log backfills in 0.9s and reads back exactly. Not recoverable: failed
         fetches from before the store (the raw log never had them), and a store outage in the middle of what it
         already has (only the tail is filled).
+  - [x] Step 4, read from the store: restart seeding, replays and `metrics.py` read the fact store through
+        `server.logged()`, the raw log only when the store can't be opened. Acceptance met: over production's
+        first 12 hours (714 polls, backfilled and live rows alike) `metrics.py` on the store and on the raw log
+        give identical output. The raw log is still written: until database backups exist it is the second copy
+        of every fact, and it feeds the backfill.
+  - [ ] Step 5, upstream bodies (14 days).
 - [ ] Phase 2: event matching, lineage, scoring, titles
 - [ ] Phase 3: snapshot v2, Today view, event cards
 

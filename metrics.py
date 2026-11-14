@@ -12,21 +12,29 @@ What it reports, per hour of log replayed:
   visibility  how long a word that reaches the top TOP stays in the cloud without a break.
   titles      not measured until events have titles (Phase 2).
 
-Run: python3 metrics.py [--hours 24] [--until UNIX_S] [--raw DIR] [--step 60] [--top 10] [--no-embed] [--json]
-(RAW_DIR, SEEN_FILE and MODEL_DIR are read as the server reads them. Replaying a day with embeddings takes minutes.)
+Run: python3 metrics.py [--hours 24] [--until UNIX_S] [--db FILE | --raw DIR] [--step 60] [--top 10] [--no-embed] [--json]
+It replays the fact store (DB_FILE, as the server finds it) unless given a raw log folder. SEEN_FILE and MODEL_DIR
+are read as the server reads them. Replaying a day with embeddings takes about a minute.
 """
 import argparse, calendar, glob, json, os, statistics, sys, time
 from typing import Any
 
-import embed, rawlog, server
+import embed, rawlog, server, store
 
 SAME_STORY = 0.5   # Jaccard of two events' headline URLs at which they count as one story told a poll apart
 BLINK = 3600       # a word back within this many seconds of leaving was a blink, not a story ending
 TOP = 10           # visibility is measured for words that reach this rank
 
 
-def latest(raw_dir):
-    """Unix seconds of the last fetch in the raw log, or None if it is empty."""
+def latest(raw_dir=None, db=None):
+    """Unix seconds of the last successful fetch in a raw log folder or a fact store file, or None if it is empty."""
+    if db:
+        facts = store.Store(db)
+        try:
+            row = facts.db.execute("SELECT MAX(t) FROM fetches WHERE status = 'ok'").fetchone()
+        finally:
+            facts.close()
+        return row[0]
     names = sorted({os.path.basename(p)[:13] for p in glob.glob(os.path.join(raw_dir, "*.jsonl*"))})
     if not names:
         return None
@@ -34,7 +42,7 @@ def latest(raw_dir):
     return max((t for t, _, _ in rawlog.read(raw_dir, since=since)), default=None)
 
 
-def frames(raw_dir, since, until, step=60, embedder=None):
+def frames(since, until, step=60, embedder=None, raw_dir=None, db=None):
     """Replays the log as the server would have scored it: yields (t, {word: score}, {event id: frozenset(urls)}) for
     one poll every `step` seconds from since to until. The window is filled from WINDOW seconds before `since`, so the
     first frame already sees an hour of headlines. Events are those with 2+ headlines, from every headline in the
@@ -59,7 +67,7 @@ def frames(raw_dir, since, until, step=60, embedder=None):
     window, last, at = server.Window(), None, None
     server.events = events
     try:
-        for t, sid, items in server.logged(since - server.WINDOW, raw_dir):
+        for t, sid, items in server.logged(since - server.WINDOW, raw_dir, db):
             if t > until:
                 break
             if last is not None and t != last and last >= since and (at is None or last - at >= step - 5):
@@ -198,19 +206,23 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--hours", type=float, default=24, help="how much log to replay, ending at --until (default 24)")
     p.add_argument("--until", type=float, help="unix seconds to end at (default: the log's last fetch)")
-    p.add_argument("--raw", default=server.RAW_DIR, help=f"raw log folder (default {server.RAW_DIR})")
+    p.add_argument("--db", default=server.DB_FILE, help=f"fact store to replay (default {server.DB_FILE})")
+    p.add_argument("--raw", help="replay this raw log folder instead of the fact store")
     p.add_argument("--step", type=int, default=60, help="seconds between scored polls (default 60: every poll)")
     p.add_argument("--top", type=int, default=TOP, help=f"rank a word must reach to count for visibility (default {TOP})")
     p.add_argument("--no-embed", action="store_true", help="score without embeddings even if the model is there")
     p.add_argument("--json", action="store_true", help="print the numbers as JSON, to save and compare")
     a = p.parse_args(argv)
-    until = a.until or latest(a.raw)
+    db = None if a.raw else a.db
+    if db and not os.path.exists(db):
+        sys.exit(f"no fact store at {db} (or replay a raw log with --raw DIR)")
+    until = a.until or latest(a.raw, db)
     if until is None:
-        sys.exit(f"no raw log in {a.raw}")
+        sys.exit(f"nothing to replay in {a.raw or db}")
     embedder, why = (None, "--no-embed") if a.no_embed else embed.load()
     if not embedder:
         print(f"embeddings off ({why}): no events to measure", file=sys.stderr)
-    m = measure(frames(a.raw, until - a.hours * 3600, until, a.step, embedder), a.top)
+    m = measure(frames(until - a.hours * 3600, until, a.step, embedder, a.raw, db), a.top)
     rules = server.rules_version()
     print(json.dumps({"rules": rules, **(m or {})}, indent=1) if a.json else text(m, rules))
 

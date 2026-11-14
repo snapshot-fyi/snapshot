@@ -57,7 +57,7 @@ def item(url: str, title: str, *, value: float | None = None, about: str | None 
     return it
 
 
-Upgrade = Callable[[str, list[dict[str, Any]], int | None], list[Item]]
+Upgrade = Callable[[str, list[Any], int | None], list[Item]]
 
 
 def fmt(n: float) -> str:
@@ -126,7 +126,7 @@ def view(sid: str, items: list[Item]) -> list[Working]:
     return out
 
 
-def upgrade(sid: str, items: list[dict[str, Any]], v: int | None = None) -> list[Item]:
+def upgrade(sid: str, items: list[Any], v: int | None = None) -> list[Item]:
     """Raw-log items written under schema v (None: before schema v1) as v1 items."""
     if v == SCHEMA:
         return cast(list[Item], items)

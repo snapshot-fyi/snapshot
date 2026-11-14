@@ -215,6 +215,7 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1060)
         server._seen, server._window = None, server.Window()      # a restart: memory is read back from disk and log
         server._story_seen.clear()
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=1180)
         self.assertIsNotNone(self.word(server.poll_once(now=1180), "ash"))
 
@@ -306,6 +307,7 @@ class Replay(unittest.TestCase):
     def log_history(self, days=2):
         for t in range(self.NOW - days * 86400, self.NOW, 60):   # two days of "a" alone
             server.rawlog.append(server.RAW_DIR, t, "a", items("Volcano erupts", "Volcano ash spreads"))
+        server.backfill()   # as at startup: the log goes into the fact store first
 
     def rise_now(self):
         return {w["key"]: w for w in server.poll_once(now=self.NOW)["words"]}["volcano"]["rise"]
@@ -329,6 +331,7 @@ class Replay(unittest.TestCase):
         log = server.rawlog.append
         log(server.RAW_DIR, self.NOW - 5400, "a", items("Volcano erupts"))                          # baseline fetch
         log(server.RAW_DIR, self.NOW - 600, "a", items("Volcano erupts", "Volcano ash spreads"))     # ash arrives
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=self.NOW)
         new = {s["title"]: s["new"] for s in server.poll_once(now=self.NOW)["stories"]}
         self.assertFalse(new["Volcano erupts"])
@@ -343,6 +346,7 @@ class Replay(unittest.TestCase):
         log(server.RAW_DIR, self.NOW - 300, "a", items("Ash cloud grows", "Budget passes"))   # it rotates out
         with open(server.SEEN_FILE, "w") as f:   # and "ash" was showing when the server stopped
             json.dump({"rules": server.rules_version(), "words": {"ash": [0, (self.NOW - 300) * 1000, 1.9, 1.9, 1.9]}}, f)
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=self.NOW)
         server.SOURCES = [("a", "A", lambda: items("Ash cloud grows", "Budget passes"))]
         ash = next(w for w in server.poll_once(now=self.NOW)["words"] if w["key"] == "ash")
@@ -353,11 +357,13 @@ class Replay(unittest.TestCase):
         for t in range(self.NOW - 7200, self.NOW, 60):
             heads = ("Ash cloud grows", "Ash closes airports") if t < self.NOW - 3600 else ("Ash cloud grows", "Budget passes")
             server.rawlog.append(server.RAW_DIR, t, "a", items(*heads))
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.replay(now=self.NOW)
         self.assertGreater(server._seen["ash"][1], (self.NOW - 1800) * 1000)   # last in the cloud well after the drop
 
     def test_replay_keeps_first_seen_times_and_saves(self):
         self.log_history()
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.replay(now=self.NOW)
         with open(server.SEEN_FILE) as f:
             stored = json.load(f)
@@ -442,10 +448,12 @@ class MixedLog(unittest.TestCase):
         server.rawlog.append(server.RAW_DIR, 5060, "gnews", [{"title": old[0]["title"], "url": "https://n.example/1",
                                                               "since": 1000, "about": "Lava reaches the coast",
                                                               "extra": {"publisher": "The Post"}}], v=server.schema.SCHEMA)
+        server.backfill()
         got = [items for _, _, items in server.logged(0)]
         self.assertEqual(got[0], got[1])   # the same working item from either line
         self.assertEqual(got[1][0]["title"], "Volcano erupts")
         self.assertEqual((got[1][0]["ts"], got[1][0]["desc"], got[1][0]["meta"]), (1000, "Lava reaches the coast", "The Post"))
+        server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=5100)
         self.assertIn("https://n.example/1", server._story_seen)
 
@@ -591,6 +599,42 @@ class Backfill(unittest.TestCase):
     def test_nothing_in_the_log_nothing_added(self):
         self.assertEqual(server.backfill(), 0)
         self.assertEqual(self.stored(), [])
+
+
+class ReadsTheStore(unittest.TestCase):
+    """Restarts and replays read the fact store; the raw log is only the fallback."""
+
+    def setUp(self):
+        fresh(self, [])
+
+    def test_restarts_seed_from_the_store_not_the_log(self):
+        server._open_store().add(1000, "hn", "ok", items=v1("Only in the store"), schema=1)
+        server.rawlog.append(server.RAW_DIR, 1000, "hn", v1("Only in the log"), v=1)
+        server.seed_stories(now=1060)
+        self.assertEqual(set(server._story_seen), {"https://n.example/Only-in-the-store"})
+
+    def test_failed_fetches_in_the_store_are_not_replayed(self):
+        server._open_store().add(1000, "hn", "err", "upstream HTTP 500")
+        server._open_store().add(1000, "gnews", "ok", items=v1("Volcano ash"), schema=1)
+        self.assertEqual([sid for _, sid, _ in server.logged(0)], ["gnews"])
+
+    def test_a_store_that_wont_open_falls_back_to_the_log(self):
+        server.rawlog.append(server.RAW_DIR, 1000, "hn", v1("Only in the log"), v=1)
+        with mock.patch.object(server.store, "Store", side_effect=server.store.sqlite3.OperationalError("locked")), \
+                mock.patch("builtins.print") as said:
+            got = [items[0]["title"] for _, _, items in server.logged(0)]
+        self.assertEqual(got, ["Only in the log"])
+        self.assertIn("reading the raw log", said.call_args.args[0])
+
+    def test_another_store_file_is_read_and_closed(self):
+        other = os.path.join(os.path.dirname(server.DB_FILE), "copy.db")
+        facts = server.store.Store(other)
+        facts.add(1000, "hn", "ok", items=v1("From the copy"), schema=1)
+        facts.close()
+        with mock.patch.object(server.store.Store, "close", autospec=True, side_effect=server.store.Store.close) as closed:
+            self.assertEqual([items[0]["title"] for _, _, items in server.logged(0, db=other)], ["From the copy"])
+        self.assertEqual(closed.call_count, 1)
+        self.assertIsNone(server._store)   # the server's own store was never touched
 
 
 class Serving(unittest.TestCase):
