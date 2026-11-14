@@ -38,7 +38,7 @@ dependencies are fine where they help. No frontend build step.
 | `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
 | `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the raw log through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--json]`. |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
-| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_embed`, `test_metrics`). |
+| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
 
 ### Data flow (each minute, `server.poll_once`)
 

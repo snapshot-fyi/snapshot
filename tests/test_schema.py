@@ -78,5 +78,10 @@ class View(unittest.TestCase):
         self.assertEqual(schema.view("gtrends", items)[2]["value"], 1000 * schema.HEADLINE_SHARE)
 
 
+    def test_the_view_keeps_every_item_in_order(self):
+        for sid, old in OLD.items():
+            v1 = schema.upgrade(sid, old)
+            self.assertEqual([w["url"] for w in schema.view(sid, v1)], [it["url"] for it in v1], sid)
+
 if __name__ == "__main__":
     unittest.main()

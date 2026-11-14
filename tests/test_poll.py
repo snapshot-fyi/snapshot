@@ -1,5 +1,6 @@
 """The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
 import json, os, sys, tempfile, unittest
+from unittest import mock
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -352,6 +353,146 @@ class Replay(unittest.TestCase):
             stored = json.load(f)
         self.assertEqual(stored["rules"], server.rules_version())
         self.assertEqual(stored["words"]["volcano"][0], 0)
+
+
+def fresh(test, sources):
+    """A server with empty memory in a temporary folder, polling these sources; undone after the test."""
+    d = tempfile.TemporaryDirectory()
+    test.addCleanup(d.cleanup)
+    real = server.SEEN_FILE, server.RAW_DIR, server.SOURCES
+    test.addCleanup(lambda: setattr(server, "SOURCES", real[2]))
+    server.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
+    server._seen, server._rules, server._last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
+    server._story_seen.clear()
+    server._window = server.Window()
+    server.rawlog._hour.clear()
+    return d.name
+
+
+class Resilience(unittest.TestCase):
+    """One failing source, a disk error, or a failed replay must never stop the poller."""
+
+    def test_a_source_that_crashes_is_marked_and_the_rest_still_score(self):
+        def broken():
+            raise ValueError("bad JSON")
+        fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads")), ("b", "B", broken)])
+        snap = server.poll_once(now=1000)
+        self.assertEqual(snap["sources"][1]["status"], "err")
+        self.assertEqual(snap["sources"][1]["why"], "upstream failed: ValueError")
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+
+    def test_a_disk_that_wont_take_the_log_or_the_memory_doesnt_stop_the_cloud(self):
+        d = fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads"))])
+        blocker = os.path.join(d, "file")
+        open(blocker, "w").close()
+        server.RAW_DIR = os.path.join(blocker, "raw")              # a folder inside a file: every write fails
+        server.SEEN_FILE = os.path.join(blocker, "seen.json")
+        with mock.patch("builtins.print"):
+            snap = server.poll_once(now=1000)
+            snap = server.poll_once(now=1060)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertEqual(server._seen["volcano"][1], 1_060_000)  # the memory still works in-process
+
+    def test_the_poll_loop_outlives_failed_seeding_replay_and_polls(self):
+        class Stop(Exception):
+            pass
+        fresh(self, [])
+        sleeps = []
+
+        def sleep(s):
+            sleeps.append(s)
+            if len(sleeps) == 2:
+                raise Stop
+
+        def boom(*a, **k):
+            raise RuntimeError("boom")
+        with mock.patch.object(server, "seed_stories", boom), mock.patch.object(server, "replay", boom), \
+                mock.patch.object(server, "poll_once", boom), mock.patch.object(server.time, "sleep", sleep), \
+                mock.patch("builtins.print") as said:
+            with self.assertRaises(Stop):
+                server.poll_forever()
+        self.assertEqual(len(sleeps), 2)   # it kept polling after every failure
+        out = " ".join(str(c.args[0]) for c in said.call_args_list)
+        for what in ("seeding headlines failed", "replay failed", "poll failed"):
+            self.assertIn(what, out)
+
+
+class MixedLog(unittest.TestCase):
+    """Raw-log lines from before item schema v1 and after it read back alike, so restarts and replays span both."""
+
+    def test_old_and_v1_lines_seed_the_same_headline_memory_and_window(self):
+        fresh(self, [])
+        old = [{"title": "Volcano erupts - The Post", "url": "https://n.example/1", "meta": "The Post", "ts": 1000,
+                "desc": "Lava reaches the coast"}]
+        server.rawlog.append(server.RAW_DIR, 5000, "gnews", [{"title": "Volcano erupts", "url": "https://n.example/1",
+                                                              "meta": "The Post", "ts": 1000, "desc": "Lava reaches the coast"}])
+        server.rawlog.append(server.RAW_DIR, 5060, "gnews", [{"title": old[0]["title"], "url": "https://n.example/1",
+                                                              "since": 1000, "about": "Lava reaches the coast",
+                                                              "extra": {"publisher": "The Post"}}], v=server.schema.SCHEMA)
+        got = [items for _, _, items in server.logged(0)]
+        self.assertEqual(got[0], got[1])   # the same working item from either line
+        self.assertEqual(got[1][0]["title"], "Volcano erupts")
+        self.assertEqual((got[1][0]["ts"], got[1][0]["desc"], got[1][0]["meta"]), (1000, "Lava reaches the coast", "The Post"))
+        server.seed_stories(now=5100)
+        self.assertIn("https://n.example/1", server._story_seen)
+
+    def test_the_poller_logs_facts_tagged_with_the_schema(self):
+        fresh(self, [("gnews", "Google News", lambda: [{"title": "Volcano erupts - The Post", "url": "https://n.example/1",
+                                                         "extra": {"publisher": "The Post"}}])])
+        server.poll_once(now=1000)
+        path = os.path.join(server.RAW_DIR, os.listdir(server.RAW_DIR)[0])
+        with open(path) as f:
+            line = json.loads(f.readline())
+        self.assertEqual(line["v"], server.schema.SCHEMA)
+        self.assertEqual(line["items"][0]["title"], "Volcano erupts - The Post")   # the fact, not the view
+
+
+class Serving(unittest.TestCase):
+    """The HTTP side: the cloud as JSON, index.html, and nothing else (the .py files must never leak)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from http.server import ThreadingHTTPServer
+        import threading
+        cls.cwd = os.getcwd()
+        os.chdir(os.path.join(os.path.dirname(__file__), ".."))   # it serves index.html from where it runs
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (server.Handler,), {"log_message": lambda *a: None}))
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        os.chdir(cls.cwd)
+
+    def get(self, path):
+        from urllib.request import urlopen
+        try:
+            with urlopen(self.base + path) as r:
+                return r.status, r.headers.get("Content-Type", ""), r.read()
+        except HTTPError as e:
+            return e.code, "", b""
+
+    def test_the_cloud_is_json_once_warm(self):
+        real = server._snapshot
+        self.addCleanup(lambda: setattr(server, "_snapshot", real))
+        server._snapshot = None
+        self.assertEqual(self.get("/api/cloud")[0], 503)
+        server._snapshot = {"updated": 1, "sources": [], "stories": [], "words": []}
+        status, kind, body = self.get("/api/cloud?x=1")
+        self.assertEqual((status, kind, json.loads(body)["updated"]), (200, "application/json", 1))
+
+    def test_the_page_is_served_at_root_and_by_name(self):
+        for path in ("/", "/index.html", "/?utm=1"):
+            status, kind, body = self.get(path)
+            self.assertEqual((status, kind), (200, "text/html"), path)
+            self.assertIn(b"<html", body.lower())
+
+    def test_nothing_else_is_served(self):
+        for path in ("/server.py", "/sources.py", "/seen.json", "/raw/", "/tests/test_poll.py", "/../server.py",
+                     "/%2e%2e/server.py", "/index.html/../server.py", "/.git/config", "/Dockerfile"):
+            self.assertEqual(self.get(path)[0], 404, path)
 
 
 if __name__ == "__main__":

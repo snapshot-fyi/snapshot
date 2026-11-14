@@ -77,6 +77,137 @@ class Descriptions(unittest.TestCase):
             self.assertEqual([it["about"] for it in sources.bluesky()], ["Posts about the eruption in Iceland.", ""])
 
 
+def v1_problems(items):
+    """What is wrong with a fetch as item schema v1: [] when every item holds only facts in the agreed shape."""
+    out = []
+    for i, it in enumerate(items):
+        if set(it) - {"url", "title", "value", "about", "since", "extra"}:
+            out.append(f"{i}: unknown fields {set(it) - {'url', 'title', 'value', 'about', 'since', 'extra'}}")
+        if not (isinstance(it.get("url"), str) and it["url"].startswith("http")):
+            out.append(f"{i}: url {it.get('url')!r}")
+        if not (isinstance(it.get("title"), str) and it["title"]):
+            out.append(f"{i}: title {it.get('title')!r}")
+        if it.get("value") is not None and not isinstance(it["value"], (int, float)):
+            out.append(f"{i}: value {it['value']!r}")
+        if it.get("since") is not None and not isinstance(it["since"], (int, float)):
+            out.append(f"{i}: since {it['since']!r}")
+        if "about" in it and not isinstance(it["about"], str):
+            out.append(f"{i}: about {it['about']!r}")
+        if "extra" in it and not isinstance(it["extra"], dict):
+            out.append(f"{i}: extra {it['extra']!r}")
+    return out
+
+
+def routes(table):
+    """A stand-in for http_json: the canned response of the first table entry whose key is in the URL."""
+    def http_json(url, headers=None, data=None):
+        for part, body in table.items():
+            if part in url:
+                return body(url) if callable(body) else body
+        raise AssertionError("unexpected request " + url)
+    return http_json
+
+
+KEYS = {"REDDIT_CLIENT_ID": "id", "REDDIT_CLIENT_SECRET": "secret", "X_BEARER_TOKEN": "t", "YOUTUBE_API_KEY": "k"}
+CANNED = {
+    "access_token": {"access_token": "tok", "expires_in": 3600},
+    "oauth.reddit.com": {"data": {"children": [{"data": {"title": "Volcano erupts", "permalink": "/r/news/1/volcano/",
+                                                          "subreddit": "news", "ups": 5000, "created_utc": T}}]}},
+    "api.x.com": {"data": [{"trend_name": "#Volcano", "tweet_count": 1200}, {"trend_name": "Lava flow"}]},
+    "googleapis.com/youtube": {"items": [{"id": "abc", "snippet": {"title": "Song (Official Video)", "channelTitle": "Band",
+                                                                   "publishedAt": "2026-11-13T15:50:00Z"},
+                                          "statistics": {"viewCount": "1234"}}, {"id": "def", "snippet": {"title": "Quiet", "channelTitle": "C"}}]},
+    "topstories": [1, 2, 3],
+    "v0/item/1": {"id": 1, "title": "Show HN: a volcano", "score": 99, "time": T},       # no url: a text post
+    "v0/item/2": {"id": 2, "title": "FAA ground stop", "url": "https://n.example/faa", "score": 300, "time": T},
+    "v0/item/3": None,                                                                    # deleted
+    "api.github.com": {"items": [{"full_name": "a/sim", "html_url": "https://github.com/a/sim", "stargazers_count": 1200,
+                                  "description": "Volcano simulator", "created_at": "2026-11-13T15:50:00Z"},
+                                 {"full_name": "b/bare", "html_url": "https://github.com/b/bare", "stargazers_count": 3,
+                                  "description": None, "created_at": None}]},
+    "trends/links": lambda url: [] if "offset" in url else [
+        {"title": "Volcano erupts", "url": "https://n.example/1", "history": [{"uses": "5"}, {"uses": "2"}, {"uses": "99"}],
+         "published_at": "2026-11-13T15:50:00Z", "description": "Lava"}],
+    "getTrends": {"trends": [{"displayName": "Volcano", "link": "/profile/x", "startedAt": "2026-11-13T15:50:00Z"}]},
+    "wikimedia.org": {"items": [{"articles": [{"article": "Main_Page", "views": 9}, {"article": "Special:Search", "views": 8},
+                                              {"article": "Mount_St._Helens", "views": 7}, {"article": "-", "views": 6}]}]},
+}
+
+
+class Contract(unittest.TestCase):
+    """Every fetcher, from canned responses, returns v1 facts and nothing it concluded."""
+
+    def setUp(self):
+        sources._reddit_token.update(value=None, expires=0)
+
+    def fetch(self, fn):
+        with mock.patch.dict(os.environ, KEYS), mock.patch.object(sources, "http_json", routes(CANNED)):
+            return fn()
+
+    def test_every_json_source_returns_only_v1_facts(self):
+        for sid, _, fn in sources.SOURCES:
+            if sid in ("gtrends", "gnews"):
+                continue   # RSS: see Descriptions
+            with self.subTest(sid):
+                items = self.fetch(fn)
+                self.assertTrue(items)
+                self.assertEqual(v1_problems(items), [])
+
+    def test_rss_sources_return_only_v1_facts(self):
+        for fn, rss in ((sources.google_news, gnews_rss(("Volcano erupts", "The Post", ["Ash"]))),
+                        (sources.google_trends, trends_rss("volcano", "Volcano erupts in Iceland"))):
+            with mock.patch.object(sources, "urlopen", return_value=io.BytesIO(rss)):
+                self.assertEqual(v1_problems(fn()), [], fn.__name__)
+
+    def test_keyed_sources_say_what_to_set(self):
+        with mock.patch.dict(os.environ, {k: "" for k in KEYS}):
+            for fn in (sources.reddit, sources.x_trends, sources.youtube):
+                with self.assertRaises(sources.NotConfigured):
+                    fn()
+
+    def test_hacker_news_text_posts_link_to_hn_and_deleted_stories_are_skipped(self):
+        items = self.fetch(sources.hacker_news)
+        self.assertEqual([it["url"] for it in items], ["https://news.ycombinator.com/item?id=1", "https://n.example/faa"])
+        self.assertEqual(items[0]["value"], 99)
+
+    def test_reddit_keeps_its_subreddit_raw(self):
+        it = self.fetch(sources.reddit)[0]
+        self.assertEqual((it["url"], it["value"], it["since"], it["extra"]),
+                         ("https://reddit.com/r/news/1/volcano/", 5000, T, {"subreddit": "news"}))
+
+    def test_x_trend_without_a_count_has_no_value(self):
+        a, b = self.fetch(sources.x_trends)
+        self.assertEqual((a["value"], a["url"]), (1200, "https://x.com/search?q=%23Volcano"))
+        self.assertIsNone(b.get("value"))
+        self.assertEqual(b["url"], "https://x.com/search?q=Lava%20flow")
+
+    def test_youtube_keeps_the_raw_title_and_tolerates_missing_stats(self):
+        a, b = self.fetch(sources.youtube)
+        self.assertEqual((a["title"], a["value"], a["since"], a["extra"]), ("Song (Official Video)", 1234, T, {"channel": "Band"}))
+        self.assertEqual((b["value"], b["since"]), (0, None))
+
+    def test_github_name_is_the_title_and_its_description_the_about(self):
+        a, b = self.fetch(sources.github)
+        self.assertEqual((a["title"], a["about"], a["since"]), ("a/sim", "Volcano simulator", T))
+        self.assertNotIn("about", b)
+
+    def test_mastodon_counts_the_last_two_days_of_posts(self):
+        self.assertEqual(self.fetch(sources.mastodon)[0]["value"], 7)
+
+    def test_bluesky_relative_links_become_absolute(self):
+        self.assertEqual(self.fetch(sources.bluesky)[0]["url"], "https://bsky.app/profile/x")
+
+    def test_wikipedia_skips_its_own_pages_and_spells_titles_out(self):
+        items = self.fetch(sources.wikipedia)
+        self.assertEqual([(it["title"], it["url"]) for it in items],
+                         [("Mount St. Helens", "https://en.wikipedia.org/wiki/Mount_St._Helens")])
+
+    def test_a_validator_catches_conclusions(self):   # so the contract tests above can fail
+        self.assertTrue(v1_problems([{"url": "https://a", "title": "t", "meta": "5 pts"}]))
+        self.assertTrue(v1_problems([{"url": "https://a", "title": ""}]))
+        self.assertTrue(v1_problems([{"url": "https://a", "title": "t", "value": "5"}]))
+
+
 class Times(unittest.TestCase):
     def test_rss_pubdates_in_any_zone(self):
         self.assertEqual(sources.rfc822("Fri, 13 Nov 2026 15:50:00 GMT"), T)

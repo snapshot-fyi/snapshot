@@ -97,6 +97,11 @@ class Replay(unittest.TestCase):
         fs = list(metrics.frames(self.tmp.name, T0, T0 + 300, step=120))
         self.assertEqual([t - T0 for t, _, _ in fs], [0, 120, 240])
 
+    def test_polls_a_little_under_a_minute_apart_are_all_scored(self):
+        for i in range(4):   # real polls drift: 59.6s apart is still one a minute
+            self.log(T0 + 59.6 * i, "hn", "Volcano erupts", "Volcano ash spreads")
+        self.assertEqual(len(list(metrics.frames(self.tmp.name, T0, T0 + 300))), 4)
+
     def test_measure_reports_every_metric(self):
         for i in range(3):
             self.log(T0 + 60 * i, "hn", "Volcano erupts", "Volcano ash spreads")
@@ -107,6 +112,39 @@ class Replay(unittest.TestCase):
         self.assertIn("visible", metrics.text(m, "rules"))
         self.assertEqual(metrics.latest(self.tmp.name), T0 + 120)
 
+
+class Command(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        rawlog._hour.clear()
+        self._seen_file = server.SEEN_FILE
+        server.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
+
+    def tearDown(self):
+        server.SEEN_FILE = self._seen_file
+        self.tmp.cleanup()
+
+    def run_main(self, *args):
+        import contextlib, io, json
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            metrics.main(["--raw", self.tmp.name, "--no-embed", *args])
+        return out.getvalue()
+
+    def test_prints_a_report_or_json_for_the_logs_last_hours(self):
+        import json
+        for i in range(5):
+            rawlog.append(self.tmp.name, T0 + 60 * i, "hn", its("Volcano erupts", "Volcano ash spreads"), v=1)
+        self.assertIn("blinks", self.run_main("--hours", "1"))
+        m = json.loads(self.run_main("--hours", "1", "--json"))
+        self.assertEqual((m["frames"], m["to"]), (5, T0 + 240))
+        self.assertIn("rules", m)
+
+    def test_an_empty_log_says_so(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_main()
+        self.assertIn("no raw log", str(e.exception))
+        self.assertIsNone(metrics.latest(self.tmp.name))
 
 if __name__ == "__main__":
     unittest.main()

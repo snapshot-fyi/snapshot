@@ -59,5 +59,13 @@ class RawLog(unittest.TestCase):
         self.assertEqual([e[2][0]["title"] for e in rawlog.read(self.dir)], ["a", "b"])
 
 
+    def test_lines_carry_their_schema_and_upgrade_sees_it(self):
+        rawlog.append(self.dir, T0, "hn", its("Old line"))
+        rawlog.append(self.dir, T0 + 60, "hn", its("New line"), v=1)
+        seen = []
+        list(rawlog.read(self.dir, upgrade=lambda src, items, v: seen.append((src, items[0]["title"], v)) or items))
+        self.assertEqual(seen, [("hn", "Old line", None), ("hn", "New line", 1)])
+        self.assertEqual([items for _, _, items in rawlog.read(self.dir)], [its("Old line"), its("New line")])   # raw without one
+
 if __name__ == "__main__":
     unittest.main()
