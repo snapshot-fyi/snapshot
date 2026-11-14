@@ -1,4 +1,4 @@
-"""Snapshot's scoring: turn every source's items into ranked cloud words. Stdlib only.
+"""Snapshot's scoring: turn every source's items into ranked cloud words.
 
 A word's pull from one item is that item's share of its feed's biggest count (or its rank, when the feed has no counts),
 between 0.35 and 1. A story adds its pull once, however many of its items repeat the word. Only words found in two or

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Snapshot's server: polls every source each minute, scores the cloud, remembers
 each word, and serves the result at /api/cloud next to index.html. It runs
-whether or not anyone has the page open. Stdlib only. The fetchers, and the
+whether or not anyone has the page open. The fetchers, and the
 credentials they read from the environment, live in sources.py; the scoring
 lives in cloud.py, and the optional headline relatedness test in embed.py.
 Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.0.0.0 in a container;
@@ -123,7 +123,7 @@ POLL_EVERY = 60
 EVERY = {"gh": 600}     # GitHub search is rate-limited, and repos of the week change slowly
 _feeds = {}             # source id -> {"status": ok|setup|err, "why", "tried_at"}
 _snapshot = None        # what /api/cloud serves
-_embedder = None        # embed.load()'s Embedder, once loaded; None keeps the stdlib-only rules
+_embedder = None        # embed.load()'s Embedder, once loaded; None keeps the rules without embeddings
 
 
 # ---- headline memory, from every source whether or not a headline reaches the cloud: when each one (by URL) was

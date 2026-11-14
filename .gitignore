@@ -4,3 +4,5 @@ __pycache__/
 seen.json
 seen.json.tmp
 model/
+raw/
+.venv/

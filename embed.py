@@ -1,5 +1,5 @@
 """Snapshot's headline embeddings: are two headlines about the same thing, and which ones tell one story? Optional: needs numpy and model2vec, and the
-model saved in MODEL_DIR (default ./model). Without them the server runs the stdlib-only rules and logs why.
+model saved in MODEL_DIR (default ./model). Without them the server scores without embeddings and logs why.
 
 The model is potion-retrieval-32M, a static embedding model (a lookup table, no neural net at run time), quantised to
 int8 and cut to 256 dimensions: 17MB on disk, about 0.02 ms a headline on one CPU. On a hand-labelled snapshot of the

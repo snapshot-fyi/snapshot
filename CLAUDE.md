@@ -1,0 +1,95 @@
+# Snapshot
+
+A live word cloud of what the internet is talking about right now. A small Python server polls ten
+trending sources every minute (Hacker News, GitHub, Reddit, X, Google Trends, Google News, YouTube,
+Mastodon, Bluesky, Wikipedia), finds words that repeat across separate stories, scores them against
+their own recent history, and serves the result to a single-page frontend (`index.html`). A word's
+size shows how far it is above its usual level, its gray shows whether it is still climbing, and a
+vermilion tint marks the biggest movers of the last ~15 minutes. Clicking a word opens a card with
+the headlines behind it.
+
+Deployed on Fly.io (`fly.toml`, app `smltr-snapshot`) as one always-on machine with a persistent
+volume at `/data`. Personal-use license; closed source.
+
+## Running
+
+- Server: `python3 server.py` → http://127.0.0.1:8765 (also the `snapshot` entry in `.claude/launch.json`).
+  Env: `PORT`, `HOST`, `SEEN_FILE` (default `./seen.json`), `RAW_DIR` (default `raw/` next to `SEEN_FILE`),
+  `MODEL_DIR` (default `./model`).
+- Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
+  `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GITHUB_TOKEN`, `GTRENDS_GEO`.
+- Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
+- Tests: `python3 -m unittest discover tests` (embedding tests skip without the model).
+- Metrics: `python3 metrics.py` replays the last 24h of `RAW_DIR` and reports stability; run it before and after
+  any scoring change and compare the `--json` output.
+
+## Architecture
+
+Currently mostly Python stdlib, with the optional `embed.py` using numpy + model2vec; third-party
+dependencies are fine where they help. No frontend build step.
+
+| File | Role |
+|---|---|
+| `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/` (index.html only) and `/api/cloud`. |
+| `sources.py` | One fetcher per source, each returning `[{title, url, meta, value?, story?, ts?, desc?}]`. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. |
+| `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
+| `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
+| `rawlog.py` | Append-only log of every successful fetch (unscored) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Used for restart seeding and replays. |
+| `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the raw log through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--json]`. |
+| `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
+| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_embed`, `test_metrics`). |
+
+### Data flow (each minute, `server.poll_once`)
+
+1. Fetch every source that is due (most every 60s; GitHub every 600s via `EVERY`) in parallel. Each result
+   is appended to the raw log and added to the `Window`.
+2. `mark_stories` updates per-headline memory (`_story_seen`, by URL): first-seen time and running averages of pull.
+3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
+   carries count in full ("live"); dropped ones fade linearly over `WINDOW` (1h). Only live headlines can bring a
+   word in (needs 2+ live stories); fading ones can only keep a word that was already showing.
+4. With the embedder, headlines (title + `desc`) are clustered into events and `cloud.build` counts a word only
+   within events where it appears in 2+ stories.
+5. `mark_seen` updates per-word memory in `seen.json`: `[first_seen_ms, last_seen_ms, usual, quick, recent]` —
+   exponential running averages over 6h (`USUAL_TAU`, drives size/`surge`/`rise`), 15m (`QUICK_TAU`, drives
+   `fresh`/vermilion) and 1h (`RECENT_TAU`, drives `recent`/gray). Words are forgotten after 7 days unseen.
+6. The resulting snapshot `{updated, sources, stories, words}` is what `/api/cloud` returns.
+
+### Invariants worth knowing
+
+- **Baselines:** the first batch on an empty memory (words or headlines) counts as old and steady, so a fresh
+  start doesn't paint everything as new.
+- **Rules version:** `server.rules_version()` combines `cloud.RULES_VERSION`, the tau/window settings, and the
+  embedding model name. When it changes, usual levels reset and `replay()` relearns them from the last 48h of the
+  raw log on startup. Change any scoring constant → this happens automatically, except changes inside `cloud.py`
+  logic, which need `RULES_VERSION` bumped by hand.
+- **Restarts:** `seed_stories()` rebuilds headline memory and the window from the raw log's last day.
+- **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
+- **Static serving** is restricted to `index.html` so the `.py` files never leak.
+- Runtime data (`seen.json`, `raw/`, `model/`) is git-ignored; in production it lives on the `/data` volume.
+
+### Deployment
+
+`Dockerfile` installs requirements and fetches the model at build time (runs offline with `HF_HUB_OFFLINE=1`),
+then copies only the files whitelisted in `.dockerignore`. **A new top-level module must be added to both the
+Dockerfile `COPY` line and `.dockerignore`.** Fly keeps the one machine always running since the poller must
+never sleep.
+
+## Conventions
+
+- Conventional-commit messages (`feat:`, `fix:`, `refactor:`, `test:`, `tune:`, `style:`, `chore:`, `docs:`),
+  written in plain language describing the user-visible effect.
+- Comments explain *why* in plain prose, often citing the measurement behind a constant. Keep that style
+  when tuning numbers.
+
+## Roadmap
+
+`PLAN.md` holds the current core plan (ingest → persistent events → snapshot) and its status. Read it
+before starting algorithmic or storage work, and tick off or revise it as phases land.
+
+## Keeping this file current
+
+This file is the base context for every conversation about this project. **Whenever you change something it
+describes** — add, remove or rename a module or source, change the data flow, scoring, memory layout, window,
+tau constants, API shape, env vars, deployment, or conventions — **update the relevant section of this file in
+the same change.** Keep it a summary: describe structure and intent, not line-by-line detail, and remove
+anything that is no longer true.

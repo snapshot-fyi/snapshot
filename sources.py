@@ -2,7 +2,7 @@
 popularity count; items that share a story id (a Google trend and its headlines) count as one story; ts (optional) is
 when the item was published or started trending, in unix seconds; desc (optional) is the source's own words about the
 story (a link's summary, a trend's explanation, other publishers' headlines), kept where it tells what happened rather
-than what the thing is, so headlines can be grouped into events (see embed.py). Stdlib only.
+than what the thing is, so headlines can be grouped into events (see embed.py).
 
 Credentials come from the environment:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")

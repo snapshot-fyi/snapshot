@@ -1,7 +1,7 @@
 """Snapshot's raw log: every successful fetch, as the fetcher returned it, one JSON line each:
 {"t": unix seconds, "src": source id, "items": [...]}. Nothing derived (scores, embeddings, events) goes in, so any
 change to the rules can be replayed over it. Lines go to a plain file per UTC hour; once the hour is over it is
-xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAYS are dropped. Stdlib only.
+xz-compressed (about 1-5KB a poll instead of 75KB) and hours older than KEEP_DAYS are dropped.
 """
 import glob, json, lzma, os, time
 
