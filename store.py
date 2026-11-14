@@ -18,6 +18,7 @@ from typing import Iterator
 from schema import Item
 
 VERSION = 1   # of these tables; PRAGMA user_version
+TIME_DIGITS = 3      # fetch times are kept to the millisecond, as the raw log keeps them, so the two agree exactly
 CACHE_MAX = 50_000   # item ids kept in memory by their hash; a day brings a few thousand
 
 TABLES = """
@@ -109,7 +110,7 @@ class Store:
         """Record one fetch: its items (v1, as the fetcher returned them) when status is ok. Returns its id. A field
         that is None is the same as one left out."""
         try:
-            return self._add(t, source, status, error, items, schema)
+            return self._add(round(t, TIME_DIGITS), source, status, error, items, schema)
         except BaseException:
             # the transaction rolled back, so ids cached during it may now be free, and SQLite hands freed ids to
             # the next insert: forget them all rather than point a later list at the wrong headline

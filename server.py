@@ -336,10 +336,12 @@ def backfill() -> int:
     global _store
     if _store is None:
         _store = store.Store(DB_FILE)
-    newest = _store.newest()
+    # compared to the millisecond, as both keep times now: a store row from before that, kept to the microsecond,
+    # must not make the raw log's copy of the same fetch look newer
+    newest = {sid: round(t, store.TIME_DIGITS) for sid, t in _store.newest().items()}
     n = 0
     for t, sid, items in rawlog.read(RAW_DIR, since=min(newest.values(), default=0), upgrade=schema.upgrade):
-        if t > newest.get(sid, float("-inf")):
+        if round(t, store.TIME_DIGITS) > newest.get(sid, float("-inf")):
             _store.add(t, sid, "ok", items=items, schema=schema.SCHEMA)
             n += 1
     return n

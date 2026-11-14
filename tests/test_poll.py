@@ -573,6 +573,21 @@ class Backfill(unittest.TestCase):
         self.assertEqual(server.backfill(), 2)
         self.assertEqual([t for t, _, _ in self.stored()], [1000, 1060, 1120])
 
+    def test_a_restart_after_live_polls_adds_nothing(self):
+        # real poll times have microseconds; the raw log keeps milliseconds: the same fetch must not look newer
+        server.SOURCES = [("hn", "HN", lambda: v1("Volcano erupts")), ("gnews", "GN", lambda: v1("Volcano ash"))]
+        for t in (1794625223.4567, 1794625283.0004, 1794625343.9996):
+            server.poll_once(now=t)
+        close_store()
+        self.assertEqual(server.backfill(), 0)
+        self.assertEqual(len(self.stored()), 6)
+
+    def test_rows_stored_to_the_microsecond_before_the_fix_still_match_the_log(self):
+        self.log(1794625223.457, "hn", v1("Volcano erupts"))      # the log rounds up
+        server._store = server.store.Store(server.DB_FILE)
+        server._store.db.execute("INSERT INTO fetches (t, source, status) VALUES (1794625223.4567, 'hn', 'ok')")
+        self.assertEqual(server.backfill(), 0)
+
     def test_nothing_in_the_log_nothing_added(self):
         self.assertEqual(server.backfill(), 0)
         self.assertEqual(self.stored(), [])
