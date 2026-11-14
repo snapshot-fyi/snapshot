@@ -1,5 +1,5 @@
 """The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
-import io, json, os, sys, tempfile, unittest
+import io, json, os, sqlite3, sys, tempfile, unittest
 from unittest import mock
 from urllib.error import HTTPError
 
@@ -249,7 +249,7 @@ class Poller(unittest.TestCase):
         server._embedder = Fake(related=True, group=lambda t: "gh" if "sim" in t else "a")
         self.extra = True
         snap = server.poll_once(now=1000)
-        self.assertEqual([s["event"] for s in snap["stories"]], ["a", "a", "a"])
+        self.assertEqual([s["event"] for s in snap["stories"]], [1, 1, 1])   # the cluster's persistent event
 
     def test_a_word_counts_only_the_events_it_repeats_in(self):
         # "a" has three volcano headlines in one event; GitHub's lone volcano repo is another event, so it adds nothing
@@ -265,8 +265,36 @@ class Poller(unittest.TestCase):
         snap = server.poll_once(now=1000)
         self.assertEqual(sorted(fake.given), ["Volcano ash spreads", "Volcano erupts. Lava reached the coast overnight.",
                                               "volcano-sim — Volcano simulator"])
-        self.assertEqual([s["event"] for s in snap["stories"]], [0, 0, 0])
+        self.assertEqual([s["event"] for s in snap["stories"]], [1, 1, 1])
         self.assertTrue(all("desc" not in s for s in snap["stories"]))   # the page is not sent descriptions
+
+
+    def test_events_keep_their_ids_across_a_restart(self):
+        server._embedder = Fake(related=True)
+        server.load_events(now=1000)
+        first = {s["url"]: s["event"] for s in server.poll_once(now=1000)["stories"]}
+        close_store()
+        server._window = server.Window()   # a restart: nothing in memory
+        server.load_events(now=1300)
+        again = {s["url"]: s["event"] for s in server.poll_once(now=1300)["stories"]}
+        self.assertEqual(again, {u: first[u] for u in again})   # GitHub isn't due again yet
+        self.assertEqual(len(again), 2)
+        self.assertEqual(server._open_store().db.execute("SELECT id, last FROM events").fetchall(), [(1, 1300)])
+
+    def test_a_failing_store_never_stops_the_cloud_and_events_are_saved_later(self):
+        server._embedder = Fake(related=True)
+        server.load_events(now=1000)
+        with mock.patch.object(server.tracker, "save", side_effect=sqlite3.OperationalError("disk I/O error")):
+            snap = server.poll_once(now=1000)
+        self.assertTrue(snap["words"])
+        server.poll_once(now=1060)
+        self.assertEqual(server._open_store().db.execute("SELECT COUNT(*) FROM event_members").fetchone()[0], 3)
+
+    def test_without_a_loaded_tracker_nothing_is_saved(self):
+        server._embedder = Fake(related=True)
+        server.poll_once(now=1000)
+        self.assertEqual(server._open_store().db.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'events'").fetchone()[0], 0)
 
 
 class Window(unittest.TestCase):

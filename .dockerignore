@@ -3,6 +3,7 @@
 !sources.py
 !schema.py
 !store.py
+!tracker.py
 !cloud.py
 !rawlog.py
 !embed.py

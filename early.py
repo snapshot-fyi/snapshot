@@ -29,7 +29,7 @@ import argparse, json, sys, time
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-import embed, metrics, server
+import embed, metrics, server, tracker
 
 AGES = (15 * 60, 30 * 60, 60 * 60)   # scoring moments, seconds after birth
 GRACE = 5 * 60          # a track missing from the polls this long has ended: clusters flicker for a minute or two
@@ -79,17 +79,7 @@ class Track:
     best: tuple[float, int | None] = (0.0, None)               # (surge, rank) of its best word, this poll
 
 
-def event_text(it: Any) -> str:
-    """What a headline is matched to an event on: embed.text(), except that a search term names a topic, not an event.
-    A Google trend ("ground stop") is matched on its headlines alone, and each of those headlines without the term
-    the source tags it with, so two different ground stops aren't glued together by the words they were searched
-    under. On the FAA case this took the national headlines from 0.61 to 0.55 alike to the regional NYC event."""
-    desc = it.get("desc")
-    if it.get("story") and it.get("url", "").startswith("https://www.google.com/search"):
-        return desc or it["title"]          # the trend itself: its headlines
-    if it.get("story") and desc == it["story"]:
-        return it["title"]                  # one of its headlines: without the search term
-    return embed.text(it["title"], desc)
+event_text = tracker.event_text   # moved to tracker.py when Phase 2 adopted it
 
 
 def slope(points: list[tuple[float, float]]) -> float | None:
@@ -407,7 +397,7 @@ def main(argv=None):
     embedder, why = embed.load()
     if not embedder:
         sys.exit(f"embeddings off ({why}): no events to track")
-    out = run(metrics.polls(until - a.hours * 3600, until, 60, embedder, a.raw, db), embedder, a.trace, a.baselines)
+    out = run(metrics.polls(until - a.hours * 3600, until, 60, embedder, a.raw, db, track=False), embedder, a.trace, a.baselines)
     print(json.dumps({"rules": server.rules_version(), **out}, indent=1) if a.json else summary(out))
 
 

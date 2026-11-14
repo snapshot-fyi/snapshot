@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, rawlog, schema, sources, store
+import cloud, embed, rawlog, schema, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- word memory, shared by every visitor (so "new" means new to the server, not to one page load):
@@ -204,6 +204,7 @@ class Window:
         self.seen = {}     # sid -> {url: (item, pull, t)}: each headline at its last sighting
         self.latest = {}   # sid -> (t, items) of its last fetch
         self.shown = set()  # the words of the last cloud scored from this window
+        self.tracker = tracker.Tracker()   # its events, kept from poll to poll (the poller's is loaded and saved)
 
     def add(self, sid, items, t):
         heads = self.seen.setdefault(sid, {})
@@ -261,7 +262,8 @@ def logged(since: float, raw_dir: str | None = None, db: str | None = None
 def rules_version():
     """The rules the usual levels are learned under: scoring, the window they follow, and the relatedness test."""
     windows = f"+usual{USUAL_TAU // 60}m+recent{RECENT_TAU // 60}m+quick{QUICK_TAU // 60}m+window{WINDOW // 60}m"
-    return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}+events{embed.EVENT_SIMILARITY}" if _embedder else "")
+    return f"{cloud.RULES_VERSION}{windows}" + (f"+{embed.NAME}+events{embed.EVENT_SIMILARITY}+{tracker.RULES}"
+                                                if _embedder else "")
 
 
 def fetch(fn):
@@ -277,14 +279,24 @@ def fetch(fn):
             return "err", None, f"upstream failed: {type(e).__name__}", responses
 
 
-def events(items):
+def events(items, tk: tracker.Tracker | None = None, now: float | None = None):
     """{id(item): event id} for every headline in {source id: items}, grouped on the headline plus what its source says
-    about the story (which the cloud itself never shows or scores). Empty without the embedder."""
+    about the story (which the cloud itself never shows or scores). Given a Tracker, ids are its persistent events
+    (see tracker.py), and a headline no event owns has a negative id of its own; without one, this poll's clusters,
+    numbered from 0. Empty without the embedder."""
     if not _embedder:
         return {}
     texts = {id(it): embed.text(it["title"], it.get("desc")) for its in items.values() for it in its}
     ids = _embedder.events(texts.values())
-    return {k: ids[t] for k, t in texts.items()}
+    clusters = {k: ids[t] for k, t in texts.items()}
+    if tk is None:
+        return clusters
+    groups: dict[int, list[tuple[str, str]]] = {}
+    for its in items.values():
+        for it in its:
+            groups.setdefault(clusters[id(it)], []).append((it["url"], tracker.event_text(it)))
+    of = tk.step(time.time() if now is None else now, groups, getattr(_embedder, "vec", None))
+    return {id(it): of[it["url"]] for its in items.values() for it in its}
 
 
 def score(window, now, save=True):
@@ -292,7 +304,7 @@ def score(window, now, save=True):
     only keep a word that was in the window's last cloud. Returns (stories, words) for /api/cloud; with the embedder, words count only
     within the events they repeat in, and each story carries its event so the page can place its words together."""
     items, pull, live = window.headlines(now)
-    ev = events(items)
+    ev = events(items, window.tracker, now)
     event = (lambda it: ev[id(it)]) if ev else None
     words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
                         pull=lambda it: pull[id(it)])
@@ -390,6 +402,22 @@ def record(t: float, sid: str, status: str, why: str, items: list[schema.Item] |
         _store = None
 
 
+def load_events(now: float | None = None) -> None:
+    """Before the first poll: pick up the events the last run was following, so their ids carry on."""
+    _window.tracker = tracker.load(_open_store().db, tracker.rules(), time.time() if now is None else now)
+
+
+def save_events() -> None:
+    """Write this poll's event changes next to the facts. Like the facts, never at the cloud's expense: on failure
+    they are kept and written with the next poll's."""
+    if not _window.tracker.keep:
+        return
+    try:
+        tracker.save(_open_store().db, _window.tracker, tracker.rules())
+    except Exception as e:
+        print(f"saving events failed: {type(e).__name__}: {e}", flush=True)
+
+
 def poll_once(now=None):
     global _snapshot
     now = time.time() if now is None else now
@@ -413,6 +441,7 @@ def poll_once(now=None):
                 print(f"raw responses failed: {e}", flush=True)
     mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
+    save_events()
     for s in stories:
         first = _story_seen.get(s["url"], [0])[0]
         if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
@@ -451,6 +480,10 @@ def poll_forever():
         seed_stories()
     except Exception as e:   # without it the first poll is the baseline, as on a fresh start
         print(f"seeding headlines failed: {type(e).__name__}: {e}", flush=True)
+    try:
+        load_events()
+    except Exception as e:   # events start afresh: new ids, nothing else lost
+        print(f"loading events failed: {type(e).__name__}: {e}", flush=True)
     try:
         started = time.time()
         n = replay()

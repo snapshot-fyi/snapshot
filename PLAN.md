@@ -192,7 +192,23 @@ first 14 hours. Start from it rather than from scratch:
         `BODIES_DIR`, kept 14 days. Keys in URLs are blanked and Reddit's token request is never recorded. A live
         poll: 7 sources, 68 responses, 691KB plain, 116KB compressed for the first fetch of an hour.
 - [ ] Phase 2: event matching, lineage, scoring, titles
-  - Matching is prototyped offline in `early.Tracker` (E1): URL ownership, a 0.4 join bar, forks. See above.
+  - [x] Step 1, persistent events (`tracker.py`): E1's matching moved into the server. Events own headlines by URL,
+        join at 0.4, fork with a parent, and end 5 minutes after their last headline leaves the window (so a story
+        that drops out of a feed for under an hour keeps its id). Stored as `events` and `event_members` in the
+        store's file, tagged with the rules, and picked up again on restart. The cloud now counts words within these
+        events. Production's 24 hours to 2026-11-14 10:38 UTC (1,425 polls), clusters vs persistent events:
+
+        | Metric | Clusters | Persistent events |
+        |---|---|---|
+        | Event id churn | 32.7% | **0%** |
+        | Events born / ended | 903 / 911 | 668 / 674 (-26%) |
+        | Blink-outs back within 1h | 642 | 551 (-14%) |
+        | Cloud size | 137 words, 84 events | 138 words, 84 events |
+
+        Not done: a story back after its event ended is a new event (no revival yet); same-kind events still merge
+        (the FAA case); no merge links, since ownership makes merges rare.
+  - [ ] Step 2, event scoring: pull and running averages per event, and its rate of new headlines (E1's jumps).
+  - [ ] Step 3, titles.
 - [ ] Phase 3: snapshot v2, Today view, event cards
 
 ### Baseline (2026-11-13, rules 3 + embeddings, item schema v1)

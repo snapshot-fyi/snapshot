@@ -39,12 +39,13 @@ dependencies are fine where they help. No frontend build step.
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
 | `embed.py` | Optional static-embedding model (potion-retrieval-32M, int8, 256 dims). Groups headlines into *events* via average-linkage clustering, so words count only within events they repeat in. |
 | `store.py` | The fact store (SQLite, WAL, the poller its only writer): `items` (each headline's v1 facts, stored once; a reworded one is a new item) and `fetches` (every poll of every source, failures included, its list as `[[item id, value], ...]`, or `same_as` an identical earlier list). Append-only. `Store.read()` gives fetches back exactly as fetched. |
+| `tracker.py` | Persistent events (Phase 2): `Tracker.step()` turns each poll's clusters into events with lasting ids. An event owns its headlines by URL; a new headline joins the event owning most of its cluster if at least `JOIN` (0.4) alike, 2+ far ones fork a child event (`parent`), and an event ends `GRACE` after its last headline left the window. `load()`/`save()` keep them in the fact store's file (`events`, `event_members`), tagged with `rules()`, so ids survive restarts. Conclusions, not facts: rebuildable. |
 | `rawlog.py` | Append-only log of every successful fetch (v1 facts, tagged with the schema version) as hourly JSONL files, xz-compressed after the hour, kept 30 days. Feeds the fact store's startup backfill, and restarts and replays when the store can't be opened. |
-| `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the fact store (or a raw log) through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `python3 metrics.py --hours 24 [--db FILE \| --raw DIR] [--json]`. |
+| `metrics.py` | Phase 0 measurement (dev tool, not deployed): replays the fact store (or a raw log) through the current rules poll by poll, with in-process memory only, and reports event id churn, blink-outs and top-word visibility per hour. `--no-track` replays with each poll's clusters as events (the rules before Phase 2). `python3 metrics.py --hours 24 [--db FILE \| --raw DIR] [--no-track] [--json]`. |
 | `early.py` | Experiment E1 (dev tool, not deployed; see `EXPERIMENTS.md`): replays the fact store (or a raw log) via `metrics.polls()`, follows events across polls, scores each new one, and each sudden jump in an existing one, at 15/30/60 minutes (surprise, spread, acceleration, path, size) and labels whether it blew up within 6h. `python3 early.py --hours 24 [--db FILE \| --raw DIR] [--trace TEXT] [--baselines] [--json]`. |
 | `experiments/` | Dev-only scripts and data for `EXPERIMENTS.md` (not deployed; may need extra packages, e.g. sentence-transformers). |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event, shows word cards and the info panel. |
-| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_early`, `test_types`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
+| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_early`, `test_tracker`, `test_types`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
 
 ### Data flow (each minute, `server.poll_once`)
 
@@ -57,8 +58,9 @@ dependencies are fine where they help. No frontend build step.
 3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
    carries count in full ("live"); dropped ones fade linearly over `WINDOW` (1h). Only live headlines can bring a
    word in (needs 2+ live stories); fading ones can only keep a word that was already showing.
-4. With the embedder, headlines (title + `desc`) are clustered into events and `cloud.build` counts a word only
-   within events where it appears in 2+ stories.
+4. With the embedder, headlines (title + `desc`) are clustered, the poller's `Window.tracker` turns the clusters into
+   persistent events (`tracker.py`), and `cloud.build` counts a word only within events where it appears in 2+
+   stories. Each story carries its event id; the poller saves new events and members after each poll.
 5. `mark_seen` updates per-word memory in `seen.json`: `[first_seen_ms, last_seen_ms, usual, quick, recent]` —
    exponential running averages over 6h (`USUAL_TAU`, drives size/`surge`/`rise`), 15m (`QUICK_TAU`, drives
    `fresh`/vermilion) and 1h (`RECENT_TAU`, drives `recent`/gray). Words are forgotten after 7 days unseen.
@@ -73,14 +75,18 @@ dependencies are fine where they help. No frontend build step.
   start doesn't paint everything as new.
 - **Rules version:** `server.rules_version()` combines `cloud.RULES_VERSION`, the tau/window settings, and the
   embedding model name. When it changes, usual levels reset and `replay()` relearns them from the last 48h of the
-  fact store on startup. Change any scoring constant → this happens automatically, except changes inside `cloud.py`
+  fact store on startup. It includes `tracker.RULES`. Change any scoring constant → this happens automatically, except changes inside `cloud.py`
   logic, which need `RULES_VERSION` bumped by hand.
 - **Restarts:** before the first poll, `backfill()` adds to the fact store every raw-log fetch newer than the
   store's latest for that source (the whole log on first start), always in time order, so facts are never
-  rewritten. Then `seed_stories()` rebuilds headline memory and the window from the store's last day.
+  rewritten. Then `seed_stories()` rebuilds headline memory and the window from the store's last day, and
+  `load_events()` picks up the events seen in the last 20 minutes under the same `tracker.rules()`, so ids carry on.
+- **Each Window has its own Tracker:** replays and `metrics.py` follow events in memory; only the poller's is loaded
+  and saved.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
 - **Static serving** is restricted to `index.html` so the `.py` files never leak.
-- **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll.
+- **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll. Event
+  changes that fail to save are kept and written with the next poll's.
 - **No credentials in stored responses:** keys in URLs are blanked and secret requests skipped; test any new
   credential-bearing request the same way (`tests/test_sources.py`, `Responses`).
 - Runtime data (`seen.json`, `raw/`, `bodies/`, `snapshot.db`, `model/`) is git-ignored; in production it lives on the `/data` volume.

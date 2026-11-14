@@ -42,27 +42,29 @@ def latest(raw_dir=None, db=None):
     return max((t for t, _, _ in rawlog.read(raw_dir, since=since)), default=None)
 
 
-def frames(since, until, step=60, embedder=None, raw_dir=None, db=None):
+def frames(since, until, step=60, embedder=None, raw_dir=None, db=None, track=True):
     """Replays the log as the server would have scored it: yields (t, {word: score}, {event id: frozenset(urls)}) for
     one poll every `step` seconds from since to until. The window is filled from WINDOW seconds before `since`, so the
     first frame already sees an hour of headlines. Events are those with 2+ headlines, from every headline in the
     window (not only those behind cloud words)."""
-    for t, _, words, events in polls(since, until, step, embedder, raw_dir, db):
+    for t, _, words, events in polls(since, until, step, embedder, raw_dir, db, track):
         yield t, {w["key"]: w["score"] for w in words}, \
             {e: frozenset(it["url"] for _, it, _ in heads) for e, heads in events.items()}
 
 
-def polls(since, until, step=60, embedder=None, raw_dir=None, db=None):
+def polls(since, until, step=60, embedder=None, raw_dir=None, db=None, track=True):
     """frames() in full: yields (t, stories, words, events) per scored poll, where stories and words are what
     /api/cloud would have served, and events is {event id: [(source id, item, pull), ...]} for each event of 2+
-    headlines (by URL), every headline in the window with its pull at that moment."""
+    headlines (by URL), every headline in the window with its pull at that moment. Events are the server's persistent
+    ones (tracker.py), followed in memory from the start of the replay; with track=False, each poll's own clusters,
+    as before Phase 2 (what experiment E1 was measured on)."""
     server._seen, server._rules, server._last_batch, server._embedder = {}, None, 0, embedder   # memory: this run only
     seen_events: dict[int, list[tuple[str, Any, float]]] = {}
     pulls: dict[int, float] = {}
     real = server.events
 
-    def events(items):   # the server's own grouping, kept so the poll can report it
-        ev = real(items)
+    def events(items, tk=None, now=None):   # the server's own grouping, kept so the poll can report it
+        ev = real(items, tk if track else None, now)
         seen_events.clear()
         for sid, its in items.items():
             for it in its:
@@ -230,6 +232,8 @@ def main(argv=None):
     p.add_argument("--step", type=int, default=60, help="seconds between scored polls (default 60: every poll)")
     p.add_argument("--top", type=int, default=TOP, help=f"rank a word must reach to count for visibility (default {TOP})")
     p.add_argument("--no-embed", action="store_true", help="score without embeddings even if the model is there")
+    p.add_argument("--no-track", action="store_true",
+                   help="events as each poll's clusters, not persistent ones (the rules before Phase 2)")
     p.add_argument("--json", action="store_true", help="print the numbers as JSON, to save and compare")
     a = p.parse_args(argv)
     db = None if a.raw else a.db
@@ -241,7 +245,7 @@ def main(argv=None):
     embedder, why = (None, "--no-embed") if a.no_embed else embed.load()
     if not embedder:
         print(f"embeddings off ({why}): no events to measure", file=sys.stderr)
-    m = measure(frames(until - a.hours * 3600, until, a.step, embedder, a.raw, db), a.top)
+    m = measure(frames(until - a.hours * 3600, until, a.step, embedder, a.raw, db, not a.no_track), a.top)
     rules = server.rules_version()
     print(json.dumps({"rules": rules, **(m or {})}, indent=1) if a.json else text(m, rules))
 
