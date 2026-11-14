@@ -161,7 +161,7 @@ first 14 hours. Start from it rather than from scratch:
 
 1. Do words keep their own scoring, or come entirely from events? (Leaning: from events.)
 2. How much membership change triggers a new title?
-3. Retention: upstream bodies 14 days (measured ~30MB/day, ~420MB of the 904MB free; Reddit and X would add
+3. Retention: event scores add 2.4MB a day (every 5 minutes; `tracker.SCORE_EVERY`). Upstream bodies 14 days (measured ~30MB/day, ~420MB of the 904MB free; Reddit and X would add
    about half again), facts forever (~2.6GB a year), conclusions rebuildable.
 4. "Today": rolling 24 hours, or since midnight (in which time zone)?
 5. Backups for the database: where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
@@ -207,7 +207,15 @@ first 14 hours. Start from it rather than from scratch:
 
         Not done: a story back after its event ended is a new event (no revival yet); same-kind events still merge
         (the FAA case); no merge links, since ownership makes merges rare.
-  - [ ] Step 2, event scoring: pull and running averages per event, and its rate of new headlines (E1's jumps).
+  - [x] Step 2, event scoring (`Tracker.measure()`): every poll, an event's pull is its headlines' summed pull in the
+        window, followed by the word memory's three running averages (6h, 1h, 15m), with surge against the 6h level
+        (events born on a fresh start are the baseline; later ones start from nothing). Also its headlines, sources,
+        new headlines in the last 15 minutes, and E1's jump. Stored in `event_scores` every 5 minutes (2.4MB a day),
+        and picked up again on restart. Recorded only: the page doesn't use it yet. Replaying production's 24 hours to
+        2026-11-14 15:40 UTC: 541 events, 90 jumps (the FAA ground stop's at 21:15, as in E1); the FAA event led by
+        surge from 22:00 to 02:00. Most of the top 5 by surge are single-source Google Trends searches ("bryce
+        james", "mega millions"), since a trend's pull is high and it arrives all at once: worth weighing sources
+        when events start driving the page (open decision 1).
   - [ ] Step 3, titles.
 - [ ] Phase 3: snapshot v2, Today view, event cards
 

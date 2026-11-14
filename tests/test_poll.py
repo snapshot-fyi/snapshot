@@ -290,6 +290,14 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1060)
         self.assertEqual(server._open_store().db.execute("SELECT COUNT(*) FROM event_members").fetchone()[0], 3)
 
+    def test_each_events_score_is_stored_with_it(self):
+        server._embedder = Fake(related=True)
+        server.load_events(now=1000)
+        server.poll_once(now=1000)
+        server.poll_once(now=1060)   # within SCORE_EVERY: not stored again
+        rows = server._open_store().db.execute("SELECT event, t, heads, sources, surge FROM event_scores").fetchall()
+        self.assertEqual(rows, [(1, 1000, 3, 2, 0.0)])   # the first event of a fresh start is the baseline
+
     def test_without_a_loaded_tracker_nothing_is_saved(self):
         server._embedder = Fake(related=True)
         server.poll_once(now=1000)

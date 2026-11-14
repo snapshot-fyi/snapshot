@@ -306,6 +306,8 @@ def score(window, now, save=True):
     items, pull, live = window.headlines(now)
     ev = events(items, window.tracker, now)
     event = (lambda it: ev[id(it)]) if ev else None
+    if ev:   # each event's score, recorded with the events (nothing below reads it yet)
+        window.tracker.measure(now, ((ev[id(it)], sid, pull[id(it)]) for sid, its in items.items() for it in its))
     words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
                         pull=lambda it: pull[id(it)])
     live_ids = {id(it) for its in live.values() for it in its}

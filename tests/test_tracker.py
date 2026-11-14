@@ -1,6 +1,6 @@
 """Persistent events: headlines owned by URL, joins gated by similarity, forks, endings, and ids that survive a restart.
 Run: python3 -m unittest discover tests"""
-import os, sqlite3, sys, tempfile, unittest
+import math, os, sqlite3, sys, tempfile, unittest
 
 import numpy as np
 
@@ -111,6 +111,79 @@ class Joining(unittest.TestCase):
         self.assertEqual(tracker.event_text({"title": "Quake hits", "url": "u", "desc": "A big one"}), "Quake hits. A big one")
 
 
+def scored(tk, t, clusters, pulls=None, sources=None):
+    """step() then measure() as the server does: every headline at pull 1 from source "s" unless given."""
+    out = tk.step(t, clusters)
+    tk.measure(t, [(k, (sources or {}).get(u, "s"), (pulls or {}).get(u, 1.0)) for u, k in out.items()])
+    return out
+
+
+class Scoring(unittest.TestCase):
+    def test_pull_is_summed_over_its_headlines_and_sources_counted(self):
+        tk = tracker.Tracker()
+        scored(tk, T0, {0: heads("a1", "a2", "a3"), 1: heads("x")}, pulls={"a1": 0.5, "a2": 0.25},
+               sources={"a2": "hn"})
+        e = tk.alive[1]
+        self.assertEqual((e.pull, e.heads, e.sources), (1.75, 3, 2))   # the unowned "x" counts for nothing
+
+    def test_events_on_a_fresh_start_are_the_baseline_and_later_ones_all_surge(self):
+        tk = tracker.Tracker()
+        scored(tk, T0, {0: heads("a1", "a2")})
+        scored(tk, T0 + 60, {0: heads("a1", "a2"), 1: heads("b1", "b2", "b3")})
+        a, b = tk.alive[1], tk.alive[2]
+        self.assertEqual((a.surge, a.usual), (0.0, 2.0))   # as if it had always been there
+        self.assertEqual(b.surge, 3.0)                     # from nothing
+        self.assertAlmostEqual(b.quick, 3 * (1 - math.exp(-0 / tracker.QUICK_TAU)))   # first sample: no time passed
+
+    def test_levels_follow_pull_over_their_spans(self):
+        tk = tracker.Tracker()
+        scored(tk, T0, {0: heads("a1", "a2")})
+        scored(tk, T0 + 240, {0: heads("a1", "a2")}, pulls={"a1": 3.0, "a2": 3.0})
+        e = tk.alive[1]
+        self.assertAlmostEqual(e.quick, 2 + 4 * (1 - math.exp(-240 / tracker.QUICK_TAU)))
+        self.assertAlmostEqual(e.recent, 2 + 4 * (1 - math.exp(-240 / tracker.RECENT_TAU)))
+        self.assertAlmostEqual(e.usual, 2 + 4 * (1 - math.exp(-240 / tracker.USUAL_TAU)))
+        self.assertEqual(e.surge, 4.0)   # against its usual before this poll
+
+    def test_new_counts_headlines_joined_in_the_last_span(self):
+        tk = tracker.Tracker()
+        scored(tk, T0, {0: heads("a1", "a2")})
+        scored(tk, T0 + 60, {0: heads("a1", "a2", "a3")})
+        self.assertEqual(tk.alive[1].new, 1)   # the two it was born with aren't new headlines
+        for m in range(2, tracker.JUMP_SPAN // 60 + 2):
+            scored(tk, T0 + 60 * m, {0: heads("a1", "a2", "a3")})
+            self.assertEqual(tk.alive[1].new, 1 if m <= tracker.JUMP_SPAN // 60 else 0, m)
+
+    def jumping(self, quiet_minutes):
+        """An event born at T0, polled every minute, that takes one headline every 10 minutes, then three in one poll."""
+        tk = tracker.Tracker()
+        urls = ["a1", "a2"]
+        scored(tk, T0, {0: heads(*urls)})
+        for m in range(1, quiet_minutes + 1):
+            if m % 10 == 0:
+                urls.append(f"a{len(urls) + 1}")
+            scored(tk, T0 + 60 * m, {0: heads(*urls)})
+        t = T0 + 60 * (quiet_minutes + 1)
+        urls += ["b1", "b2", "b3"]
+        scored(tk, t, {0: heads(*urls)})
+        return tk.alive[1], t
+
+    def test_a_leap_in_new_headlines_is_a_jump(self):
+        e, t = self.jumping(60)
+        self.assertEqual(e.jumped, t)
+
+    def test_no_jump_too_soon_after_birth(self):
+        e, _ = self.jumping(10)
+        self.assertIsNone(e.jumped)
+
+    def test_a_steady_flow_is_not_a_jump(self):
+        self.assertFalse(tracker.jumped(tracker.Event(1, T0, T0, joins=[T0 + 60 * m for m in range(5, 120, 5)]),
+                                        T0 + 6960))   # 3 in the last 15 minutes, as in every 15 before
+        self.assertTrue(tracker.jumped(tracker.Event(1, T0, T0, joins=[T0 + 6400, T0 + 6600, T0 + 7000]), T0 + 7200))
+        self.assertFalse(tracker.jumped(tracker.Event(1, T0, T0, joins=[T0 + 6400, T0 + 6600, T0 + 7000],
+                                                      jumped=T0 + 6500), T0 + 7200))
+
+
 class Saved(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -167,6 +240,44 @@ class Saved(unittest.TestCase):
         tracker.save(self.db, tk, "r1")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM event_members").fetchone()[0], 2)
         self.assertEqual((tk.born, tk.joined, tk.seen), ([], [], {}))
+
+    def test_scores_are_stored_every_few_minutes_and_picked_up_after_a_restart(self):
+        tk = tracker.load(self.db, "r1", T0)
+        for m in range(0, 7):   # a poll a minute: stored at 0 and 5
+            scored(tk, T0 + 60 * m, {0: heads("a1", "a2")}, pulls={"a1": 1.0 + m})
+            tracker.save(self.db, tk, "r1")
+        rows = self.db.execute("SELECT t, pull, heads, sources, new FROM event_scores ORDER BY t").fetchall()
+        self.assertEqual(rows, [(T0, 2.0, 2, 1, 0), (T0 + 300, 7.0, 2, 1, 0)])
+        tk = self.restart(T0 + 420)
+        e = tk.alive[1]
+        self.assertEqual(e.at, T0 + 420)   # downtime doesn't age its levels
+        stored = self.db.execute("SELECT usual, recent, quick FROM event_scores WHERE t = ?", (T0 + 300,)).fetchone()
+        self.assertEqual((e.usual, e.recent, e.quick), stored)
+        self.assertFalse(tk.fresh)
+
+    def test_a_restart_remembers_recent_joins_and_the_last_jump(self):
+        tk = tracker.load(self.db, "r1", T0)
+        urls = ["a1", "a2"]
+        scored(tk, T0, {0: heads(*urls)})
+        for m in range(1, 61):
+            if m % 10 == 0:
+                urls.append(f"a{len(urls) + 1}")
+            scored(tk, T0 + 60 * m, {0: heads(*urls)})
+        urls += ["b1", "b2", "b3"]
+        scored(tk, T0 + 3660, {0: heads(*urls)})
+        tk.scored_at = None   # store now, whatever the time
+        tracker.save(self.db, tk, "r1")
+        again = self.restart(T0 + 3700).alive[1]
+        self.assertEqual(again.jumped, T0 + 3660)
+        self.assertEqual(again.joins, tk.alive[1].joins)
+
+    def test_an_event_picked_up_without_a_score_takes_its_next_pull_as_its_level(self):
+        tk = tracker.load(self.db, "r1", T0)
+        tk.step(T0, {0: heads("a1", "a2")})   # stepped, never measured: no score stored
+        tracker.save(self.db, tk, "r1")
+        tk = self.restart(T0 + 60)
+        scored(tk, T0 + 60, {0: heads("a1", "a2")})
+        self.assertEqual((tk.alive[1].surge, tk.alive[1].usual), (0.0, 2.0))
 
     def test_a_replays_tracker_keeps_nothing(self):
         tk = tracker.Tracker()
