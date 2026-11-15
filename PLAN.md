@@ -226,7 +226,8 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 - [x] **Unconfigured sources off the page** (2026-11-15): Reddit and X showed "Needs setup" with our setting names.
   Reddit closed self-service API access in Nov 2025 and stopped taking new requests on 2026-10-31 (third-party
   reports; its RSS and .json feeds also answer 403); X's API is paid. Both fetchers stay, ready for keys.
-- [x] **Blocklist** (`blocklist.py`): slurs and crude words never shown in the cloud.
+- [x] **Blocklist** (`blocklist.py`): slurs, crude words and porn sites never shown; a headline with one is left out
+  entirely, so it can't appear in a card either (2 of 2,731 headlines over two days).
 - [x] **Lemmy** (2026-11-15): lemmy.world's hot list across all communities, memes included (the internet in
   general, as Sam put it), NSFW-flagged posts left out; cross-posts of one link are one story. Compare `metrics.py`
   for the day before and after it went live: there is no Lemmy history to replay.

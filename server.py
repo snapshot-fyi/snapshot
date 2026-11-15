@@ -179,6 +179,9 @@ def score(window: Window, now: float, save: bool = True) -> tuple[list[dict[str,
     only keep a word that was in the window's last cloud. Returns (stories, words) for /api/cloud; with the embedder, words count only
     within the events they repeat in, and each story carries its event so the page can place its words together."""
     items, pull, live = window.headlines(now)
+    # a headline with a blocked word (slurs, crude words, porn) never reaches the cloud or a card
+    items = {sid: [it for it in its if not blocklist.headline_blocked(it["title"])] for sid, its in items.items()}
+    live = {sid: [it for it in its if not blocklist.headline_blocked(it["title"])] for sid, its in live.items()}
     ev = events(items, window.tracker, now)
     event = (lambda it: ev[id(it)]) if ev else None
     if ev:   # each event's score, recorded with the events (nothing below reads it yet)
@@ -190,7 +193,7 @@ def score(window: Window, now: float, save: bool = True) -> tuple[list[dict[str,
              len({(sid, it.get("story", id(it))) for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
     window.shown = {w["key"] for w in words}
     stories, out = cloud.payload(words, event)
-    out = [w for w in out if not blocklist.blocked(w["key"]) and not blocklist.blocked(w["label"])]   # never printed
+    out = [w for w in out if not blocklist.blocked(w["key"]) and not blocklist.blocked(w["label"])]   # and to be sure
     if out:
         mem = memory.mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version(), save=save)

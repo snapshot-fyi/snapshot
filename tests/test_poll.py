@@ -83,12 +83,12 @@ class Poller(unittest.TestCase):
         self.dir.cleanup()
 
     def test_a_blocked_word_never_reaches_the_cloud(self):
-        self.titles = ["Volcano shitstorm erupts", "Volcano shitstorm spreads"]
+        self.titles = ["Volcano shitstorm erupts", "Volcano shitstorm spreads", "Volcano ash spreads", "Volcano lava flows"]
         snap = server.poll_once(now=1000)
         keys = {w["key"] for w in snap["words"]}
         self.assertIn("volcano", keys)
         self.assertFalse(any(k.startswith("shit") for k in keys))
-        self.assertEqual(sum("shitstorm" in st["title"] for st in snap["stories"]), 2)   # its stories still count and show in volcano's card
+        self.assertFalse(any("shitstorm" in st["title"] for st in snap["stories"]))   # nor in any card
 
     def test_snapshot_has_words_stories_and_statuses(self):
         snap = server.poll_once(now=1000)
