@@ -4,23 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snapshot</title>
+<meta name="color-scheme" content="light dark">
+<script>
+  // the theme the toggle last chose, set before the first paint so a dark page never flashes white; none chosen: the system's
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..600&family=Inter+Tight:wght@500..700&display=swap">
 <style>
+  /* light and dark: the system's choice until the toggle picks one (data-theme on <html>). A word's gray runs from --quiet
+     (stopped climbing) to --loud (still climbing): light to dark on white, dim to bright on black. */
   :root {
     color-scheme: light;
-    --ink: #111; --ink2: #6f6f6f; --ink3: #a8a8a8; --line: #ececec;
+    --bg: #fff; --card: #fff; --ink: #111; --ink2: #6f6f6f; --ink3: #a8a8a8; --line: #ececec; --rule: #dcdcdc;
+    --hover: #f5f5f5; --edge: rgba(0,0,0,.08); --edge-strong: rgba(0,0,0,.22);
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2);
+    --quiet: 82%; --loud: 40%; --rel: 30%;
     --ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --display: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --ease: cubic-bezier(.2, .7, .2, 1);
     --accent: hsl(5 78% 52%); --accent-deep: hsl(5 78% 38%);   /* vermilion: what is moving right now */
   }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+    --bg: #151516; --card: #1f1f21; --ink: #ededed; --ink2: #9a9a9a; --ink3: #5e5e5e; --line: #2e2e30; --rule: #3d3d3f;
+    --hover: #2a2a2c; --edge: rgba(255,255,255,.08); --edge-strong: rgba(255,255,255,.24);
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 44px -10px rgba(0,0,0,.7);
+    --quiet: 36%; --loud: 84%; --rel: 80%;
+    --accent: hsl(9 90% 60%); --accent-deep: hsl(11 95% 72%); } }
+  :root[data-theme="dark"] { color-scheme: dark;
+    --bg: #151516; --card: #1f1f21; --ink: #ededed; --ink2: #9a9a9a; --ink3: #5e5e5e; --line: #2e2e30; --rule: #3d3d3f;
+    --hover: #2a2a2c; --edge: rgba(255,255,255,.08); --edge-strong: rgba(255,255,255,.24);
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 44px -10px rgba(0,0,0,.7);
+    --quiet: 36%; --loud: 84%; --rel: 80%;
+    --accent: hsl(9 90% 60%); --accent-deep: hsl(11 95% 72%); }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #fff; color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
-  /* the page is the cloud: just the logo and name top-left and an info button top-right, floating over it. The logo
+  /* the page is the cloud: just the logo and name top-left, a theme toggle top-right and an info button bottom-right. The logo
      ring is the live signal; everything else (sources, how to read it) is in the info panel. */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
@@ -31,7 +53,7 @@
   .brand.live .ring { border-color: var(--ink); animation: pulse 2.4s ease-out infinite; }
   .brand.down .ring { border-color: hsl(0 70% 50%); }                                          /* red: server unreachable */
   h1 { margin: 0; color: var(--ink2); font: 600 15px/1 var(--display); letter-spacing: -.02em; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(17,17,17,.35); } 70%, 100% { box-shadow: 0 0 0 7px rgba(17,17,17,0); } }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 35%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
 
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
   #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
@@ -43,7 +65,7 @@
      the last ~15 minutes against the cloud's biggest mover. */
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
   @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
-  .word { --c: hsl(0 0% calc(82% - 42% * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
+  .word { --c: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.new { transition: none; }
@@ -55,15 +77,22 @@
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
   /* while a word is focused its related words all go dark (orange stays), so a quiet light-gray one isn't mistaken
      for a faded one; their grays come back when the focus ends */
-  #cloud.focus .word.rel { --c: hsl(0 0% 30%); }
+  #cloud.focus .word.rel { --c: hsl(0 0% var(--rel)); }
   @keyframes word-in { from { opacity: 0; scale: .92; filter: blur(3px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
-  #info-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid #dcdcdc; background: #fff; color: #8c8c8c;
-    font: italic 600 12px/1 Georgia, serif; cursor: pointer; transition: color .15s, border-color .15s; }
-  #info-btn:hover, #info-btn:focus-visible, #info-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink3); outline: none; }
-  #info { position: fixed; z-index: 10; right: clamp(16px, 3vw, 40px); top: 54px; width: 340px; max-width: calc(100vw - 32px); background: #fff;
-    border: 1px solid rgba(0,0,0,.08); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2);
+  /* round buttons: the theme toggle top-right, the info button bottom-right with its panel opening above it */
+  .round { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--rule); background: var(--bg); color: var(--ink2);
+    display: grid; place-items: center; cursor: pointer; transition: color .15s, border-color .15s; -webkit-tap-highlight-color: transparent; }
+  .round:hover, .round:focus-visible, .round[aria-expanded="true"] { color: var(--ink); border-color: var(--ink3); outline: none; }
+  #theme-btn svg { width: 13px; height: 13px; }
+  #theme-btn .sun { display: none; }
+  .is-dark #theme-btn .sun { display: block; } .is-dark #theme-btn .moon { display: none; }
+  #info-btn { position: fixed; z-index: 5; right: clamp(16px, 3vw, 40px); bottom: max(20px, env(safe-area-inset-bottom));
+    font: italic 600 12px/1 Georgia, serif; }
+  #info { position: fixed; z-index: 10; right: clamp(16px, 3vw, 40px); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 34px);
+    width: 340px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 80px); overflow-y: auto; background: var(--card);
+    border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--shadow);
     padding: 16px; color: var(--ink2); font-size: 12px; animation: pop-in .16s var(--ease); }
   #info[hidden] { display: none; }
   #info h2 { margin: 0 0 2px; color: var(--ink); font: 600 16px/1.2 var(--display); letter-spacing: -.02em; }
@@ -78,13 +107,13 @@
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
     #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
-  @media (max-width: 600px) { header { padding-top: 14px; } #info { top: 46px; } }
+  @media (max-width: 600px) { header { padding-top: 14px; } }
 
-  #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px -10px rgba(0,0,0,.2); padding: 14px 8px 8px; animation: pop-in .16s var(--ease);
+  #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: var(--card); border: 1px solid var(--edge); border-radius: 14px;
+    box-shadow: var(--shadow); padding: 14px 8px 8px; animation: pop-in .16s var(--ease);
     max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
   #pop[hidden] { display: none; }
-  #pop.pinned { border-color: rgba(0,0,0,.22); }
+  #pop.pinned { border-color: var(--edge-strong); }
   @keyframes pop-in { from { opacity: 0; translate: 0 4px; } }
   #pop .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 8px 8px; color: var(--ink2); font-size: 12px; white-space: nowrap; }
   #pop .ph b { color: var(--ink); font: 600 18px/1.2 var(--display); letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere; }
@@ -92,10 +121,10 @@
   /* close: a card can fill a phone's screen, leaving nowhere to tap outside it. A 32px target, drawn smaller. */
   #pop .x { flex: none; align-self: center; width: 32px; height: 32px; margin: -8px -6px -8px -4px; padding: 0; border: 0; border-radius: 50%;
     background: none; color: var(--ink3); font: 300 22px/1 var(--ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  #pop .x:hover, #pop .x:focus-visible { color: var(--ink); background: #f2f2f2; outline: none; }
+  #pop .x:hover, #pop .x:focus-visible { color: var(--ink); background: var(--hover); outline: none; }
   #pop ul { list-style: none; margin: 0; padding: 0; }
   #pop li a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; transition: background .12s; }
-  #pop li a:hover, #pop li a:focus-visible { background: #f5f5f5; outline: none; }
+  #pop li a:hover, #pop li a:focus-visible { background: var(--hover); outline: none; }
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
@@ -105,7 +134,7 @@
      plain vermilion for the stories climbing right now, the ones sorted first (a part-mix reads as brown at this size).
      How strong a story is shows in the card's order. */
   #pop .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 0;
-    background: hsl(0 0% calc(82% - 42% * var(--recent))); }
+    background: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); }
   #pop .dot.lit { background: var(--accent); }
   #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
 </style>
@@ -114,8 +143,12 @@
 <div class="wrap">
   <header>
     <div id="status" class="brand" role="status" title="Connecting…"><i class="ring"></i><h1>Snapshot</h1><span class="sr">Connecting…</span></div>
-    <button id="info-btn" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
+    <button id="theme-btn" class="round" type="button" aria-label="Dark mode" aria-pressed="false">
+      <svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7z"/></svg>
+      <svg class="sun" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></g></svg>
+    </button>
   </header>
+  <button id="info-btn" class="round" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
   <div id="info" role="dialog" aria-label="About Snapshot" hidden>
     <h2>Snapshot</h2>
@@ -429,7 +462,23 @@ function summarize() {
     : `updated ${at} · ${live} of ${SOURCES.length} sources live`;
 }
 
-// ---- the info panel: opens from the button top-right, closes on a click elsewhere or Escape
+// ---- light or dark: the system's until the toggle is used, then the toggle's choice, remembered on this device
+const themeBtn = document.getElementById('theme-btn'), darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function showTheme() {
+  const t = document.documentElement.dataset.theme, dark = t ? t === 'dark' : darkQuery.matches;
+  document.documentElement.classList.toggle('is-dark', dark);
+  themeBtn.setAttribute('aria-pressed', dark);
+}
+themeBtn.addEventListener('click', () => {
+  const t = document.documentElement.classList.contains('is-dark') ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('theme', t); } catch {}
+  showTheme();
+});
+darkQuery.addEventListener('change', showTheme);
+showTheme();
+
+// ---- the info panel: opens from the button bottom-right, closes on a click elsewhere or Escape
 const infoBtn = document.getElementById('info-btn'), info = document.getElementById('info');
 function setInfo(open) { info.hidden = !open; infoBtn.setAttribute('aria-expanded', open); }
 infoBtn.addEventListener('click', e => { e.stopPropagation(); setInfo(info.hidden); });
