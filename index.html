@@ -87,7 +87,9 @@
   .word.out, .word.hop { opacity: 0 !important; pointer-events: none; }
   .word:focus-visible { outline: none; }
   /* hover/open: gray goes to near-black, and a growing word's vermilion goes deeper, as much as it is tinted */
-  .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
+  /* hover only where there is a real pointer: a phone keeps the last tapped word "hovered", which left it dark after a tap cleared the cloud */
+  @media (hover: hover) { .word:hover { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); } }
+  .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
   .word:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
   #cloud.focus .word:not([aria-expanded="true"]):not(.rel) { opacity: .22; }
   /* while a word is focused its related words all go dark (orange stays), so a quiet light-gray one isn't mistaken
@@ -328,8 +330,9 @@ function wordEl(t) {
   el.className = 'word new'; el.type = 'button';
   el.setAttribute('aria-expanded', 'false');
   // leaving waits a beat, so gliding onto a neighbour hands the fade straight over instead of flashing back to normal
-  el.addEventListener('mouseenter', () => { clearTimeout(leaveTimer); setFocus(el._t); });
-  el.addEventListener('mouseleave', () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(restoreFocus, 140); });
+  // a tap also sends made-up mouse events; taps are handled by click alone
+  el.addEventListener('mouseenter', () => { if (lastPointer === 'touch') return; clearTimeout(leaveTimer); setFocus(el._t); });
+  el.addEventListener('mouseleave', () => { if (lastPointer === 'touch') return; clearTimeout(leaveTimer); leaveTimer = setTimeout(restoreFocus, 140); });
   el.addEventListener('click', e => {
     e.stopPropagation();
     if (lastPointer === 'touch' && touched !== el && pinned !== el && !wasLit) {   // lit when the finger landed: open
