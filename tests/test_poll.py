@@ -797,6 +797,20 @@ class Serving(unittest.TestCase):
         status, kind, body = self.get("/api/cloud?x=1")
         self.assertEqual((status, kind, json.loads(body)["updated"]), (200, "application/json", 1))
 
+    def test_a_page_with_the_latest_cloud_gets_nothing_back(self):
+        real = server._snapshot
+        self.addCleanup(lambda: setattr(server, "_snapshot", real))
+        server._snapshot = {"updated": 5000, "sources": [], "stories": [], "words": []}
+        self.assertEqual(self.get("/api/cloud?since=5000")[:3:2], (204, b""))
+        self.assertEqual(self.get("/api/cloud?since=4000")[0], 200)
+        self.assertEqual(self.get("/api/cloud?since=junk")[0], 200)
+
+    def test_everything_is_checked_with_the_server_each_time(self):
+        from urllib.request import urlopen
+        for path in ("/", "/manifest.webmanifest"):
+            with urlopen(self.base + path) as r:
+                self.assertEqual(r.headers.get("Cache-Control"), "no-cache", path)
+
     def test_the_page_is_served_at_root_and_by_name(self):
         for path in ("/", "/index.html", "/?utm=1"):
             status, kind, body = self.get(path)

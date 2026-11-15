@@ -82,9 +82,9 @@
   @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
   .word { --c: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c)); -webkit-tap-highlight-color: transparent;
-    transition: transform .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
+    transition: transform .7s var(--ease), scale .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.new { transition: none; }
-  .word.out { opacity: 0; pointer-events: none; }
+  .word.out, .word.hop { opacity: 0 !important; pointer-events: none; }
   .word:focus-visible { outline: none; }
   /* hover/open: gray goes to near-black, and a growing word's vermilion goes deeper, as much as it is tinted */
   .word:hover, .word:focus-visible, .word[aria-expanded="true"] { color: color-mix(in srgb, var(--accent-deep) calc(var(--fresh) * 100%), var(--ink)); }
@@ -198,6 +198,7 @@ document.addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, 
 // on that word opens its stories. The click a finger leaves behind at the end of a drag is ignored.
 let dragging = false, dragMoved = false, dragFrom = null, dragWord = null, dragEnded = 0;
 let wasLit = false;   // the touched word was already lit before this touch lit it, so a tap on it opens its card
+let wasFocus = false; // something was lit when the finger landed, so a tap on an unlit word clears it all
 const cloudEl = document.getElementById('cloud');
 const wordAt = (x, y) => document.elementFromPoint(x, y)?.closest('.word') ?? null;
 const justDragged = () => performance.now() - dragEnded < 400;
@@ -205,8 +206,9 @@ cloudEl.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') return;
   dragging = true; dragMoved = false; dragFrom = { x: e.clientX, y: e.clientY };
   dragWord = wordAt(e.clientX, e.clientY);
-  wasLit = !!dragWord && cloudEl.classList.contains('focus') && dragWord.classList.contains('rel');
-  if (dragWord) setFocus(dragWord._t);
+  wasFocus = cloudEl.classList.contains('focus');
+  wasLit = !!dragWord && wasFocus && dragWord.classList.contains('rel');
+  if (dragWord && (wasLit || !wasFocus)) setFocus(dragWord._t);   // a tap that will clear doesn't flash a new highlight first
 });
 cloudEl.addEventListener('pointermove', e => {
   if (!dragging || e.pointerType !== 'touch') return;
@@ -231,7 +233,7 @@ function hidePop(force) {
   touched = null;
   pop.hidden = true;
   dropEntry();
-  if (resized) { resized = false; drawCloud(); }
+  if (resized) { resized = false; drawCloud(true); }
   document.getElementById('cloud').classList.remove('focus');
   document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
 }
@@ -354,9 +356,8 @@ function wordEl(t) {
     e.stopPropagation();
     if (justDragged()) return;
     if (lastPointer === 'touch' && touched !== el && pinned !== el && !wasLit) {   // lit when the finger landed: open
-      const closing = !pop.hidden;
       pinned = null; hidePop(true);
-      if (closing) return;   // a tap away from an open card only closes it, with its highlight, not lighting a new word
+      if (wasFocus) return;   // with words lit (a card open or not), a tap on an unlit word clears them all: back to the plain cloud
       touched = el; setFocus(el._t);
       return;
     }
@@ -400,7 +401,38 @@ function groupByEvent(list, cap) {
   }
   return out;
 }
-function drawCloud() {
+// Words keep their spots between updates: each one already showing is placed first, biggest first, at its last centre
+// (or the nearest free spot), so a word that grows or shrinks does it in place; new words then pack in around the
+// related word they sit with. If that leaves the cloud much looser than a fresh packing would be, or the window
+// changed shape, the whole cloud is packed afresh. Positions are in the layer's own space; the layer is moved and
+// scaled to fit, so recentring glides the whole cloud as one instead of nudging every word.
+const MOTION = new URLSearchParams(location.search).get('motion') || 'fade';     // experiment: fade | glide
+const LAYOUT = new URLSearchParams(location.search).get('layout') || 'keep';     // experiment: keep | fresh
+let fit = 0, sizeRef = 0;
+function pack(list, groups, aspect, anchors) {
+  const gx = 5, gy = 2, placed = [], at = new Map();
+  const put = (t, a, phase) => {
+    const el = WORDS.get(t.key), w = el.offsetWidth + gx * 2, h = el.offsetHeight + gy * 2;
+    for (let i = 0; i < 20000; i++) {
+      const th = i * 0.07, r = 1.5 * th;
+      const x = a.x + r * Math.cos(th + phase) * aspect - w / 2, y = a.y + r * Math.sin(th + phase) - h / 2;
+      if (placed.some(p => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y)) continue;
+      placed.push({ el, x, y, w, h });
+      at.set(t.key, { x: x + w / 2, y: y + h / 2 });
+      return;
+    }
+  };
+  if (anchors) for (const t of list) if (anchors.has(t.key)) put(t, anchors.get(t.key), 0);   // list is biggest first
+  groups.forEach((c, ci) => c.forEach(t => {
+    if (at.has(t.key)) return;
+    const near = c.find(o => at.has(o.key));   // the group's head, or failing that whichever member is already down
+    put(t, near ? at.get(near.key) : { x: 0, y: 0 }, ci * 2.4);
+  }));
+  const minX = Math.min(...placed.map(p => p.x)), maxX = Math.max(...placed.map(p => p.x + p.w));
+  const minY = Math.min(...placed.map(p => p.y)), maxY = Math.max(...placed.map(p => p.y + p.h));
+  return { placed, at, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
+}
+function drawCloud(fresh = false) {
   const cloud = document.getElementById('cloud'), layer = document.getElementById('layer');
   const W = cloud.clientWidth, H = cloud.clientHeight;
   const narrow = W < 600;
@@ -413,16 +445,21 @@ function drawCloud() {
     if (keep.has(key)) continue;
     WORDS.delete(key); el.classList.add('out'); setTimeout(() => el.remove(), 300);
   }
-  const first = WORDS.size === 0, top = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
+  const first = WORDS.size === 0, biggest = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
+  // sizes are relative to the biggest word; that reference holds until the biggest moves by 20%, so one word's change
+  // doesn't resize every other word
+  if (first || fresh || biggest > sizeRef * 1.2 || biggest < sizeRef / 1.2) sizeRef = biggest;
+  const before = new Map();   // each word already showing: its centre and width, to resize it in place or hop it
+  for (const t of list) { const el = WORDS.get(t.key); if (el && el._at) before.set(t.key, { ...el._at, w: el.offsetWidth }); }
   const els = list.map((t, i) => {
     let el = WORDS.get(t.key);
     if (!el) {
       WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
-      el.style.animationDelay = (first ? i * 12 : 0) + 'ms';
+      el.style.animationDelay = (first ? i * 12 : MOTION === 'fade' ? 250 : 0) + 'ms';   // fade: arrive once the leavers have gone
     }
     el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);     // the biggest movers orange
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
-    const r = Math.pow(t.size / top, 0.8);
+    const r = Math.min(1.15, Math.pow(t.size / sizeRef, 0.8));
     el._t = t; el.textContent = t.label;
     el.style.fontSize = (narrow ? 13 + 46 * r : 10 + 70 * r).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
     el.style.fontWeight = Math.round(500 + 100 * r);
@@ -431,37 +468,51 @@ function drawCloud() {
   });
 
   // group words that share stories: a big word, with its related words packed around it
-  const aspect = Math.max(0.5, Math.min(2.4, W / H));
-  const gx = 5, gy = 2, placed = [], at = new Map();
-  groupTerms(list).forEach((c, ci) => {
-    c.forEach((t, k) => {
-      const el = WORDS.get(t.key), w = el.offsetWidth + gx * 2, h = el.offsetHeight + gy * 2;
-      const a = k ? at.get(c[0].key) : { x: 0, y: 0 }, phase = ci * 2.4;
-      for (let i = 0; i < 20000; i++) {
-        const th = i * 0.07, r = 1.5 * th;
-        const x = a.x + r * Math.cos(th + phase) * aspect - w / 2, y = a.y + r * Math.sin(th + phase) - h / 2;
-        if (placed.some(p => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y)) continue;
-        placed.push({ el, x, y, w, h });
-        at.set(t.key, { x: x + w / 2, y: y + h / 2 });
-        break;
-      }
-    });
-  });
-  // centre the finished cluster on the layer's origin and scale it to fit
-  const minX = Math.min(...placed.map(p => p.x)), maxX = Math.max(...placed.map(p => p.x + p.w));
-  const minY = Math.min(...placed.map(p => p.y)), maxY = Math.max(...placed.map(p => p.y + p.h));
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const fit = Math.min(1.5, (W - 16) / (maxX - minX), (H - 16) / (maxY - minY));
+  const aspect = Math.max(0.5, Math.min(2.4, W / H)), groups = groupTerms(list);
+  const room = L => Math.min(1.5, (W - 16) / L.w, (H - 16) / L.h);
+  let L = pack(list, groups, aspect, null);
+  if (!first && !fresh && LAYOUT === 'keep' && before.size) {
+    const kept = pack(list, groups, aspect, new Map([...before].map(([k, b]) => [k, b])));
+    if (room(kept) > room(L) * 0.8) L = kept;   // otherwise it has drifted loose: start over
+  }
+  // the scale only changes when the cloud no longer fits, or could be a good deal bigger, so it doesn't breathe each minute
+  const want = room(L);
+  if (first || fresh || want < fit || want > fit * 1.12) fit = want;
   if (first) layer.style.transition = 'none';          // the first draw appears at its final scale
-  layer.style.transform = `scale(${fit.toFixed(3)})`;
-  for (const p of placed) p.el.style.transform = `translate(${(p.x - cx + gx).toFixed(1)}px, ${(p.y - cy + gy).toFixed(1)}px)`;
+  layer.style.transform = `translate(${(-L.cx * fit).toFixed(1)}px, ${(-L.cy * fit).toFixed(1)}px) scale(${fit.toFixed(3)})`;
+  const hops = [];
+  for (const p of L.placed) {
+    const el = p.el, key = el._t.key, c = L.at.get(key), b = before.get(key);
+    const T = `translate(${(c.x - el.offsetWidth / 2).toFixed(1)}px, ${(c.y - el.offsetHeight / 2).toFixed(1)}px)`;
+    el._at = c;
+    clearTimeout(el._hop);
+    if (!b || MOTION !== 'fade') { el.style.transform = T; continue; }
+    // a nudge glides; a real jump (24px or more on screen) fades out and back in at its new spot
+    const d = Math.hypot(c.x - b.x, c.y - b.y) * fit;
+    if (d >= 24) { hops.push([el, T]); continue; }
+    // the new size starts drawn at the old one, then grows or shrinks into it about the word's centre; a word that
+    // stays put takes its new spot at once (only its corner moved, with the size), a nudged one glides there
+    el.style.transition = 'none';
+    if (d <= 1) el.style.transform = T;
+    el.style.scale = (b.w / el.offsetWidth).toFixed(3);
+    el.offsetWidth; el.style.transition = ''; el.style.scale = '';
+    el.style.transform = T;
+  }
+  // fade: a word that has to move fades out, jumps, and fades back in, instead of sliding across the cloud
+  for (const [el, T] of hops) {
+    el.classList.add('hop');
+    el._hop = setTimeout(() => {
+      el.style.transition = 'none'; el.style.transform = T; el.offsetWidth; el.style.transition = '';
+      el.classList.remove('hop');
+    }, 260);
+  }
   layer.offsetWidth;                                   // new words start in place; only existing ones glide
   for (const el of els) el.classList.remove('new');
   layer.style.transition = '';
 }
 let resizeTimer, resized = false;   // a resize while a card is open waits for it to close, so the card doesn't jump
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
-  if (pop.hidden) drawCloud(); else resized = true;
+  if (pop.hidden) drawCloud(true); else resized = true;
 }, 200); });
 
 const LABEL = { ok: 'Live', setup: 'Needs setup', err: 'Failing' };
@@ -517,20 +568,27 @@ document.fonts.addEventListener('loadingdone', () => { if (pop.hidden) drawCloud
 
 // Words arrive with their items as [story index, pull]; the stories list is shared, so words that share a story point
 // at the same object, which is how hover finds related words.
-let updated;
+// The page checks every few seconds with the time of the cloud it has (`since`); the server answers 204 until a newer
+// one is out, so a new cloud shows within seconds of the server making it, and coming back to the page or the app
+// checks at once. A cloud that arrives while a card is open or a finger is down waits until they're done.
+let updated, waiting = null, checking = false;
+const CHECK_EVERY = 10000;
 async function refresh() {
-  let snap;
+  if (checking || document.hidden) return;
+  checking = true;
   try {
-    const r = await fetch('/api/cloud');
-    if (r.status === 503) { setTimeout(refresh, 5000); return; }   // server just started: first poll still running
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    snap = await r.json();
-  } catch {
-    updated = null; summarize();
-    return;
-  }
-  await fontReady;
-  if (!pop.hidden || touched || dragging) return;    // don't yank the cloud out from under a hover or tap; next minute will do
+    const have = waiting?.updated ?? updated;
+    let r;
+    try { r = await fetch('/api/cloud' + (have ? '?since=' + have : '')); }
+    catch { updated = null; summarize(); return; }
+    if (r.status === 200) { try { waiting = await r.json(); } catch { return; } }
+    else if (r.status !== 204 && r.status !== 503) { updated = null; summarize(); return; }   // 503: first poll still running
+    if (waiting) { await fontReady; show(); }
+  } finally { checking = false; }
+}
+function show() {
+  if (!pop.hidden || touched || dragging) return;    // don't yank the cloud out from under a hover or tap
+  const snap = waiting; waiting = null;
   updated = snap.updated;
   SOURCES = snap.sources;
   SRC_NAME = Object.fromEntries(SOURCES.map(s => [s.id, s.name]));
@@ -546,7 +604,9 @@ async function refresh() {
   if (!lastList.length) document.getElementById('msg').textContent = 'Nothing to show yet · retrying in a minute';
 }
 refresh();
-setInterval(refresh, 60000);
+setInterval(refresh, CHECK_EVERY);
+document.addEventListener('visibilitychange', refresh);   // back to the tab or the app: catch up at once
+addEventListener('pageshow', refresh);
 </script>
 </body>
 </html>

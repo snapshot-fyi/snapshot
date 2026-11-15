@@ -9,7 +9,7 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
      by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE;
      BODIES_DIR overrides where each source's raw responses go, by default bodies/ next to SEEN_FILE)
 """
-import json, math, os, threading, time
+import json, math, os, threading, time, urllib.parse
 from typing import Any, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -558,6 +558,12 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/manifest.webmanifest
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
 
+    def end_headers(self):
+        # the page, its app files and the cloud are always checked with the server, so an installed app or a reopened
+        # tab never shows a stale page or cloud (an unchanged file still comes back as a small 304)
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def send_json(self, status, body):
         raw = json.dumps(body).encode()
         self.send_response(status)
@@ -567,9 +573,18 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
         if path == "/api/cloud":
-            return self.send_json(200, _snapshot) if _snapshot else self.send_json(503, {"error": "warming up"})
+            if not _snapshot:
+                return self.send_json(503, {"error": "warming up"})
+            # ?since=<updated> from a page that already has that cloud: 204, nothing to send. Lets the page check every
+            # few seconds and pick up each new cloud as soon as it is out, for a few bytes when nothing changed.
+            since = urllib.parse.parse_qs(query).get("since", [""])[0]
+            if since.isdigit() and int(since) >= _snapshot["updated"]:
+                self.send_response(204)
+                self.end_headers()
+                return
+            return self.send_json(200, _snapshot)
         if path not in STATIC:
             return self.send_error(404)
         self.path = "/" + STATIC[path]
