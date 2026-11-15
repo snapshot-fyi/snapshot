@@ -15,7 +15,7 @@ except ImportError:   # the server still runs; previews fall back to the static 
 
 W, H = 1200, 630
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "InterTight.ttf")
-WORDS = 25          # few enough to read in a chat bubble (40 was too small on a phone, 2026-11-15); the page shows up to 180
+WORDS = 30          # few enough to read in a chat bubble (40 was too small on a phone, 25 a little sparse; 2026-11-15); the page shows up to 180
 BG, INK, INK3 = (21, 21, 22), (240, 240, 240), (120, 120, 120)   # the page's dark theme (#151516)
 QUIET, LOUD = 0.36, 0.84                                         # its gray from stopped (dim) to still climbing (bright)
 ACCENT = (247, 112, 51)                                          # hsl(20 94% 57%), vermilion: moving right now
