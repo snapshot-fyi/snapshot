@@ -108,7 +108,8 @@ def routes(table):
     return http_json
 
 
-KEYS = {"REDDIT_CLIENT_ID": "id", "REDDIT_CLIENT_SECRET": "secret", "X_BEARER_TOKEN": "t", "YOUTUBE_API_KEY": "k"}
+KEYS = {"REDDIT_CLIENT_ID": "id", "REDDIT_CLIENT_SECRET": "secret", "X_BEARER_TOKEN": "t", "YOUTUBE_API_KEY": "k",
+        "TWITCH_CLIENT_ID": "tid", "TWITCH_CLIENT_SECRET": "tsecret"}
 CANNED = {
     "access_token": {"access_token": "tok", "expires_in": 3600},
     "oauth.reddit.com": {"data": {"children": [{"data": {"title": "Volcano erupts", "permalink": "/r/news/1/volcano/",
@@ -124,6 +125,11 @@ CANNED = {
     "trends/links": lambda url: [] if "offset" in url else [
         {"title": "Volcano erupts", "url": "https://n.example/1", "history": [{"uses": "5"}, {"uses": "2"}, {"uses": "99"}],
          "published_at": "2026-11-13T15:50:00Z", "description": "Lava"}],
+    "id.twitch.tv/oauth2/token": {"access_token": "ttok", "expires_in": 5000000},
+    "api.twitch.tv/helix/streams": {"data": [
+        {"user_login": "burntpeanut", "user_name": "TheBurntPeanut", "game_name": "Arc Raiders",
+         "title": "!drops 24/7 day 3 GRIND", "viewer_count": 41200, "started_at": "2026-11-13T15:50:00Z"},
+        {"user_login": "quiet", "user_name": "Quiet", "game_name": "", "title": "", "viewer_count": 12}]},
     "lemmy.world/api/v3/post/list": {"posts": [
         {"post": {"id": 7, "name": "Volcano erupts near Reykjavik", "url": "https://n.example/volcano", "body": " Lava. ",
                   "published": "2026-11-13T15:50:00Z"}, "community": {"name": "news"}, "counts": {"score": 412, "comments": 9}},
@@ -163,7 +169,7 @@ class Contract(unittest.TestCase):
 
     def test_keyed_sources_say_what_to_set(self):
         with mock.patch.dict(os.environ, {k: "" for k in KEYS}):
-            for fn in (sources.reddit, sources.x_trends, sources.youtube):
+            for fn in (sources.reddit, sources.x_trends, sources.youtube, sources.twitch):
                 with self.assertRaises(sources.NotConfigured):
                     fn()
 
@@ -198,6 +204,14 @@ class Contract(unittest.TestCase):
                                   "value": 412, "since": T, "about": "Lava.",
                                   "extra": {"community": "news", "comments": 9, "link": "https://n.example/volcano"}})
         self.assertNotIn("link", got[1]["extra"])   # an image or text post: the post is the thing
+
+    def test_twitch_keeps_what_twitch_said(self):
+        sources._twitch_token.update(value=None, expires=0)
+        got = self.fetch(sources.twitch)
+        self.assertEqual(got[0], {"url": "https://www.twitch.tv/burntpeanut", "title": "!drops 24/7 day 3 GRIND",
+                                  "value": 41200, "since": T,
+                                  "extra": {"game": "Arc Raiders", "streamer": "TheBurntPeanut"}})
+        self.assertEqual(got[1]["title"], "Quiet")   # no title: the streamer, so the fact still has words
 
     def test_bluesky_relative_links_become_absolute(self):
         self.assertEqual(self.fetch(sources.bluesky)[0]["url"], "https://bsky.app/profile/x")
@@ -293,6 +307,14 @@ class Responses(unittest.TestCase):
                  "oauth.reddit.com": json.dumps({"data": {"children": []}}).encode()}
         got = self.record(sources.reddit, table, {"REDDIT_CLIENT_ID": "id", "REDDIT_CLIENT_SECRET": "sekrit-secret"})
         self.assertEqual([r["url"] for r in got], ["https://oauth.reddit.com/r/all/hot?limit=60&raw_json=1"])
+        self.assertNotIn("sekrit", json.dumps(got))
+
+    def test_twitchs_secret_and_token_are_never_recorded(self):
+        sources._twitch_token.update(value=None, expires=0)
+        table = {"oauth2/token": b'{"access_token": "sekrit-token", "expires_in": 5000000}',
+                 "helix/streams": json.dumps({"data": []}).encode()}
+        got = self.record(sources.twitch, table, {"TWITCH_CLIENT_ID": "id", "TWITCH_CLIENT_SECRET": "sekrit-secret"})
+        self.assertEqual([r["url"] for r in got], ["https://api.twitch.tv/helix/streams?first=100&language=en"])
         self.assertNotIn("sekrit", json.dumps(got))
 
     def test_a_failing_request_is_recorded_then_raised(self):

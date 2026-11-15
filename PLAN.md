@@ -230,10 +230,11 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 - [x] **Lemmy** (2026-11-15): lemmy.world's hot list across all communities, memes included (the internet in
   general, as Sam put it), NSFW-flagged posts left out; cross-posts of one link are one story. Compare `metrics.py`
   for the day before and after it went live: there is no Lemmy history to replay.
-- [ ] **Twitch** (planned): the top 100 English live streams (`helix/streams`, app access token from a client id and
+- [x] **Twitch** (2026-11-15): the top 100 English live streams (`helix/streams`, app access token from a client id and
   secret, never recorded). Facts keep the stream title, game and streamer; `view()` scores and shows
   "Game · Streamer" only (the titles are noise), so a game many streams carry becomes a word and a streamer's name
-  only when other sources pick it up. Waiting on Sam's TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET.
+  only when other sources pick it up. First fetch: Just Chatting 16 of 100 streams, Minecraft 8, WoW 7; a constant
+  category like Just Chatting should settle small once its usual level is learned. Watch it for a day.
 - [ ] **A `Source` object per source** (proposed): id, name, `fetch()` and `read(item) -> Working` together, in place
   of the `if sid ==` branches in `schema.view()`/`_title()`/`_meta()`. Scoring stays shared. No behaviour change.
 

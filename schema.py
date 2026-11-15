@@ -72,6 +72,8 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
     v = it.get("value")
     if sid == "hn":
         return f"{v or 0} pts"
+    if sid == "twitch":
+        return f"{fmt(v or 0)} watching"
     if sid == "lemmy":
         return f"{x.get('community', '')} · {v or 0} pts"
     if sid == "reddit":
@@ -95,6 +97,8 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
 
 def _title(sid: str, it: Item, x: dict[str, Any]) -> str:
     t = it["title"]
+    if sid == "twitch":   # the game and the streamer: when many streams carry one game, the game is a story
+        return " · ".join(p for p in (x.get("game"), x.get("streamer")) if p) or t
     if sid == "gnews" and x.get("publisher") and t.endswith(" - " + x["publisher"]):
         return t[: -len(x["publisher"]) - 3].strip()   # publisher names would pile up in the cloud
     if sid == "yt":

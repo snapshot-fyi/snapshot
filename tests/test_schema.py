@@ -88,6 +88,18 @@ class View(unittest.TestCase):
             self.assertEqual([w["url"] for w in schema.view(sid, v1)], [it["url"] for it in v1], sid)
 
 
+class Twitch(unittest.TestCase):
+    def test_a_stream_is_scored_as_its_game_and_streamer(self):
+        from schema import view
+        w = view("twitch", [{"url": "https://www.twitch.tv/a", "title": "!drops 24/7 GRIND", "value": 41200,
+                             "extra": {"game": "Arc Raiders", "streamer": "TheBurntPeanut"}},
+                            {"url": "https://www.twitch.tv/b", "title": "chill", "value": 9,
+                             "extra": {"game": "", "streamer": "Quiet"}}])
+        self.assertEqual([x["title"] for x in w], ["Arc Raiders · TheBurntPeanut", "Quiet"])
+        self.assertEqual(w[0]["meta"], "41.2k watching")
+        self.assertEqual(w[0]["desc"], "")   # the stream title stays in the facts only
+
+
 class Lemmy(unittest.TestCase):
     def test_cross_posts_of_one_link_are_one_story(self):
         from schema import view

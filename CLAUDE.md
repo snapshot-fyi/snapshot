@@ -1,7 +1,7 @@
 # Snapshot
 
-A live word cloud of what the internet is talking about right now. A small Python server polls ten
-trending sources every minute (Hacker News, Lemmy, Reddit, X, Google Trends, Google News, YouTube,
+A live word cloud of what the internet is talking about right now. A small Python server polls eleven
+trending sources every minute (Hacker News, Lemmy, Reddit, X, Google Trends, Google News, YouTube, Twitch,
 Mastodon, Bluesky, Wikipedia), finds words that repeat across separate stories, scores them against
 their own recent history, and serves the result to a single-page frontend (`index.html`). A word's
 size shows how far it is above its usual level, its gray shows whether it is still climbing, and a
@@ -18,7 +18,7 @@ volume at `/data`. Personal-use license; closed source.
   `DB_FILE` (default `snapshot.db` next to `SEEN_FILE`), `BODIES_DIR` (default `bodies/` next to `SEEN_FILE`),
   `MODEL_DIR` (default `./model`), `ANALYTICS_FILE` (default `analytics.db` next to `SEEN_FILE`), `STATS_PASSWORD` (the `/stats` page's password, a Fly secret set by Sam; no page without it).
 - Source credentials (all optional; a source without its credentials is left out of the page's source list): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
-  `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GTRENDS_GEO`.
+  `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`/`TWITCH_CLIENT_SECRET`, `GTRENDS_GEO`.
 - Off-site copies (optional, `offsite.py`): `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (Fly secrets, set by Sam). Without all four the server says "off-site copies: off" and carries on.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
 - Tests: `python3 -m unittest discover tests` (embedding tests skip without the model, the page tests without Playwright and Google Chrome; the type check skips without

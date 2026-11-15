@@ -7,6 +7,7 @@ summary, a trend's explanation, other publishers' headlines), so headlines can b
 Credentials come from the environment:
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   (reddit.com/prefs/apps -> "script" or "web app")
   X_BEARER_TOKEN                           (X developer portal; paid API tier)
+  TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET   (dev.twitch.tv/console/apps: an app, Confidential; free)
   YOUTUBE_API_KEY                          (Google Cloud console, YouTube Data API v3; free quota)
   GTRENDS_GEO                              (optional; country code for Google Trends, default US; no key needed)
 """
@@ -25,6 +26,7 @@ from schema import Item, item
 
 UA = "snapshot-prototype/0.1"
 _reddit_token: dict[str, Any] = {"value": None, "expires": 0}
+_twitch_token: dict[str, Any] = {"value": None, "expires": 0}
 
 
 def rfc822(s: str | None) -> float | None:
@@ -203,6 +205,32 @@ def google_news() -> list[Item]:
     return items
 
 
+def twitch() -> list[Item]:
+    """The 100 most-watched English live streams. Stored as Twitch gave them (the stream's title, its game or category,
+    the streamer); schema.view() scores them as "Game · Streamer", since the titles are mostly noise ("!drops 24/7")."""
+    cid, secret = os.environ.get("TWITCH_CLIENT_ID"), os.environ.get("TWITCH_CLIENT_SECRET")
+    if not (cid and secret):
+        raise NotConfigured("Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to enable Twitch")
+    if time.time() > _twitch_token["expires"] - 300:   # an app token lasts about 60 days
+        tok = http_json("https://id.twitch.tv/oauth2/token",
+                        data=urlencode({"client_id": cid, "client_secret": secret,
+                                        "grant_type": "client_credentials"}).encode(),
+                        secret=True)   # the secret goes in, the token comes back: neither is recorded
+        _twitch_token.update(value=tok["access_token"], expires=time.time() + tok.get("expires_in", 3600))
+    try:
+        d = http_json("https://api.twitch.tv/helix/streams?first=100&language=en",
+                      headers={"Client-Id": cid, "Authorization": f"Bearer {_twitch_token['value']}"})
+    except HTTPError as e:
+        if e.code == 401:   # revoked or expired early: get a new token next poll
+            _twitch_token.update(value=None, expires=0)
+        raise
+    return [
+        item("https://www.twitch.tv/" + s["user_login"], s.get("title") or s["user_name"], value=s.get("viewer_count", 0),
+             since=iso(s.get("started_at")), extra={"game": s.get("game_name") or "", "streamer": s["user_name"]})
+        for s in d.get("data", []) if s.get("user_login")
+    ]
+
+
 def youtube() -> list[Item]:
     # chart=mostPopular: since YouTube dropped its Trending page (July 2025) this is trending music, movies and gaming.
     key = os.environ.get("YOUTUBE_API_KEY")
@@ -299,6 +327,7 @@ SOURCES = [
     ("gtrends", "Google Trends", google_trends),
     ("gnews", "Google News", google_news),
     ("yt", "YouTube", youtube),
+    ("twitch", "Twitch", twitch),
     ("masto", "Mastodon", mastodon),
     ("bsky", "Bluesky", bluesky),
     ("wiki", "Wikipedia", wikipedia),
