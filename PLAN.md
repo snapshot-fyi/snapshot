@@ -167,6 +167,13 @@ first 14 hours. Start from it rather than from scratch:
 5. Backups for the database: where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
    `VACUUM INTO` copy is simplest; Litestream streams every change).
 
+## Loose ends (outside the core plan)
+
+- **Installed app's navigation bar on Android** (left as is on 2026-11-14): Chrome paints it from the manifest's
+  `theme_color` / `color_scheme_dark`, by the phone's system theme, not the page's toggle. It comes out a slightly
+  different shade from the page's dark background (#151516), probably Android adjusting it for contrast; a screenshot
+  of the bar in each mode would give the exact color to match. In light mode a faint gray line showed above it.
+
 ## Status
 
 - [x] Phase 0: replay metrics — `metrics.py` (event id churn, blink-outs, top-word visibility; titles wait for
