@@ -155,7 +155,35 @@ first 14 hours. Start from it rather than from scratch:
   without slowing down the live cloud.
 - **Event card:** title timeline, headline count over time, related events.
 - **Stored snapshots:** every snapshot (or one every N minutes) saved, for looking back and for
-  comparing algorithms. Served as API v2.
+  comparing algorithms. Served as API v2. (Now step 1 of the next section.)
+
+## Next: scrubbing through time and notifications (planned 2026-11-15, nothing built)
+
+Both share one piece: a notification points at a moment, and the scrubber is where tapping it lands. So history first.
+
+**Order**
+1. **Snapshot history.** Save every published snapshot (85KB JSON, 25KB gzipped today; slimmed to what the page
+   reads, likely under 10MB/day) in a `snapshots(t, blob)` table in the fact store's file. Keep 7 days at full
+   resolution, then one every 15 minutes. Storing beats recomputing from facts: it shows what people actually saw,
+   even after the rules change. Start early: every day not saved can't be scrubbed back to.
+2. **Spike detector in shadow mode.** Logs would-be notifications, and is replayed over the fact store to count how
+   often it fires. First rule to try: one event on **4+ platforms** entering the **top 3 by surge**, not notified about in the
+   last 6h. E1 found early "jump" signals noisy (the cloud itself was ahead on the ground stop), so the rule leans on
+   breadth. Target: some days none or one, busy days a few. Tune on a week of logs before any push goes out.
+3. **Scrubber.** `/api/cloud?at=<ms>` (nearest saved snapshot) and `/api/timeline` (one activity number a minute,
+   plus spike markers). A bar along the bottom: activity sparkline, spike dots, drag handle, play, and **Live**.
+   The keep-in-place layout and fade make dragging read as a time-lapse. Auto-refresh pauses while scrubbed back.
+4. **Push notifications, for anyone who installs the app.** Web Push: a small service worker (push and
+   notification clicks only, **no caching**, or stale pages come back), VAPID keys, `pywebpush` on the server,
+   subscriptions in SQLite. Opt-in from a 🔔 button (iPhone needs a tap, and only the home-screen app, iOS 16.4+, can
+   get pushes). Each subscription keeps its time zone for quiet hours. Maybe a badge on the app icon too.
+   - **Looks like:** the event's signature as the title ("FAA × ground stop × flights"), "On 5 platforms · 23 stories in
+     30 min" as the body, and on Android a small rendered cloud as the image (Pillow on the server; iPhone shows
+     text only; a first version can skip the image). Tapping it opens the cloud at that moment with that word's card open.
+   - Ruled out: periodic background sync (Chrome only, vague timing, can't react to a spike).
+
+**Still to decide:** the quiet hours by default; whether people can choose how many notifications they get (a single
+"big stories only" setting to start); where history older than 7 days thins to.
 
 ## Open decisions
 
