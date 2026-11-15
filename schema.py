@@ -16,6 +16,7 @@ view(sid, items) turns a fetch into the working items cloud.py and server.py sco
 biggest one in the same list. upgrade() reads raw-log lines written before v1, so old logs replay alike.
 """
 import re
+from urllib.parse import quote
 from typing import Any, Callable, NotRequired, TypedDict, cast
 
 SCHEMA = 1
@@ -72,8 +73,6 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
     v = it.get("value")
     if sid == "hn":
         return f"{v or 0} pts"
-    if sid == "twitch":
-        return f"{fmt(v or 0)} watching"
     if sid == "lemmy":
         return f"{x.get('community', '')} · {v or 0} pts"
     if sid == "reddit":
@@ -97,8 +96,6 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
 
 def _title(sid: str, it: Item, x: dict[str, Any]) -> str:
     t = it["title"]
-    if sid == "twitch":   # the game and the streamer: when many streams carry one game, the game is a story
-        return " · ".join(p for p in (x.get("game"), x.get("streamer")) if p) or t
     if sid == "gnews" and x.get("publisher") and t.endswith(" - " + x["publisher"]):
         return t[: -len(x["publisher"]) - 3].strip()   # publisher names would pile up in the cloud
     if sid == "yt":
@@ -106,8 +103,33 @@ def _title(sid: str, it: Item, x: dict[str, Any]) -> str:
     return t
 
 
+def _twitch_games(items: list[Item]) -> list[Working]:
+    """Twitch read one game at a time: each game or category its streams carry, in order of its top stream, valued at
+    all their viewers and linking to the game's page, with its top streamers on the card. A game is one story, so it
+    can't bring itself into the cloud however many people stream it (7 streams of World of Warcraft on an ordinary
+    Sunday used to count as 7 stories); it adds Twitch to a game other sources are talking about."""
+    games: dict[str, list[Item]] = {}
+    for it in items:
+        x = it.get("extra") or {}
+        games.setdefault(x.get("game") or "", []).append(it)
+    out: list[Working] = []
+    for game, its in games.items():
+        names = [(it.get("extra") or {}).get("streamer", "") for it in its]
+        viewers = sum(it.get("value") or 0 for it in its)
+        if not game:   # streams without a category: each as itself
+            out += [{"title": n or it["title"], "url": it["url"], "meta": f"{fmt(it.get('value') or 0)} watching",
+                     "value": it.get("value"), "ts": None, "desc": ""} for it, n in zip(its, names)]
+            continue
+        top = ", ".join(n for n in names[:3] if n) + (f" +{len(its) - 3}" if len(its) > 3 else "")
+        out.append({"title": game, "url": "https://www.twitch.tv/directory/game/" + quote(game, safe=""),
+                    "meta": f"{fmt(viewers)} watching · {top}", "value": viewers, "ts": None, "desc": ""})
+    return out
+
+
 def view(sid: str, items: list[Item]) -> list[Working]:
-    """The working items for one fetch of source sid, in the same order."""
+    """The working items for one fetch of source sid, in the same order (Twitch: one per game, see _twitch_games)."""
+    if sid == "twitch":
+        return _twitch_games(items)
     searches = {it["extra"]["trend"]: it.get("value") or 0 for it in items
                 if sid == "gtrends" and "headlines" in (it.get("extra") or {})}   # each trend's own count
     out: list[Working] = []

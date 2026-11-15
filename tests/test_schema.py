@@ -89,15 +89,30 @@ class View(unittest.TestCase):
 
 
 class Twitch(unittest.TestCase):
-    def test_a_stream_is_scored_as_its_game_and_streamer(self):
+    def stream(self, login, game, viewers, name=None):
+        return {"url": "https://www.twitch.tv/" + login, "title": "!drops 24/7 GRIND", "value": viewers,
+                "extra": {"game": game, "streamer": name or login}}
+
+    def test_each_game_is_one_item_linking_to_its_page(self):
         from schema import view
-        w = view("twitch", [{"url": "https://www.twitch.tv/a", "title": "!drops 24/7 GRIND", "value": 41200,
-                             "extra": {"game": "Arc Raiders", "streamer": "TheBurntPeanut"}},
-                            {"url": "https://www.twitch.tv/b", "title": "chill", "value": 9,
-                             "extra": {"game": "", "streamer": "Quiet"}}])
-        self.assertEqual([x["title"] for x in w], ["Arc Raiders · TheBurntPeanut", "Quiet"])
-        self.assertEqual(w[0]["meta"], "41.2k watching")
-        self.assertEqual(w[0]["desc"], "")   # the stream title stays in the facts only
+        w = view("twitch", [self.stream("a", "World of Warcraft", 40000, "zackrawrr"), self.stream("b", "Minecraft", 20000),
+                            self.stream("c", "World of Warcraft", 9000), self.stream("d", "World of Warcraft", 800),
+                            self.stream("e", "World of Warcraft", 500), self.stream("f", "", 300, "NoCategory")])
+        self.assertEqual([x["title"] for x in w], ["World of Warcraft", "Minecraft", "NoCategory"])
+        self.assertEqual(w[0]["url"], "https://www.twitch.tv/directory/game/World%20of%20Warcraft")
+        self.assertEqual(w[0]["value"], 50300)
+        self.assertEqual(w[0]["meta"], "50.3k watching · zackrawrr, c, d +1")
+        self.assertEqual(w[2]["url"], "https://www.twitch.tv/f")   # no category: the stream itself
+        self.assertNotIn("drops", " ".join(x["title"] + x["desc"] for x in w))   # stream titles stay in the facts
+
+    def test_a_game_only_twitch_streams_never_makes_the_cloud_alone(self):
+        import cloud
+        from schema import view
+        feed = view("twitch", [self.stream(c, "World of Warcraft", 1000 - i) for i, c in enumerate("abcdefg")])
+        self.assertEqual(cloud.build([("twitch", feed)]), [])   # seven streams, one story
+        yt = [{"title": "World of Warcraft Midnight launch trailer", "url": "https://y/1", "meta": "", "value": 9,
+               "ts": None, "desc": ""}]
+        self.assertEqual([w["key"] for w in cloud.build([("twitch", feed), ("yt", yt)])][:2], ["world", "warcraft"])
 
 
 class Lemmy(unittest.TestCase):

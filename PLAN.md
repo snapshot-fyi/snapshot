@@ -233,7 +233,11 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 - [x] **Twitch** (2026-11-15): the top 100 English live streams (`helix/streams`, app access token from a client id and
   secret, never recorded). Facts keep the stream title, game and streamer; `view()` scores and shows
   "Game · Streamer" only (the titles are noise), so a game many streams carry becomes a word and a streamer's name
-  only when other sources pick it up. First fetch: Just Chatting 16 of 100 streams, Minecraft 8, WoW 7; a constant
+  only when other sources pick it up. **Changed the same day:** game names crowded the cloud (11 words from Twitch
+  alone, "Chatting" at #5), since 7 streams of one game counted as 7 stories. Now `view()` reads Twitch one game at a
+  time: one item per game (all its viewers, a link to its page, its top streamers on the card), one story, so a game
+  needs another source to enter the cloud and Twitch only confirms it (on a saved poll: 98 streams, 47 games, 0
+  words from Twitch alone). First fetch: Just Chatting 16 of 100 streams, Minecraft 8, WoW 7; a constant
   category like Just Chatting should settle small once its usual level is learned. Watch it for a day.
 - [ ] **A `Source` object per source** (proposed): id, name, `fetch()` and `read(item) -> Working` together, in place
   of the `if sid ==` branches in `schema.view()`/`_title()`/`_meta()`. Scoring stays shared. No behaviour change.
