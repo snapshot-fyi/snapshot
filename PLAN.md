@@ -204,6 +204,46 @@ rebuild also shows today's rules and different event ids, not what was shown.
 midnight or a rolling 24h (frames make either cheap); the quiet hours by default; whether people can choose how many notifications they get (a single
 "big stories only" setting to start); where history older than 7 days thins to.
 
+## Launch, analytics and durable storage (planned 2026-11-15, nothing built)
+
+**Before posting anywhere**
+- **Link previews:** the page has no `og:` tags, so shared links show bare. Add `og:title`/`og:description` and an
+  `og:image`, ideally a picture of the live cloud (rendered on the server, refreshed every few minutes).
+- **Load:** every open tab checks every 10s, so 1,000 visitors from an HN front page is ~100 requests/s on one
+  shared CPU and a stdlib `ThreadingHTTPServer`. Mostly 204s, probably fine, but load-test it first, and slow the
+  check for a tab nobody has touched in a while.
+- **Analytics** (below), so launch traffic and its referrers are counted.
+
+**Where to post:** Show HN (HN is one of the sources); r/InternetIsBeautiful; a "how it works" write-up (nine sources,
+event embeddings, scoring against each word's own history) for HN/Lobsters; Bluesky and Mastodon with a screenshot
+during a big breaking story; r/dataisbeautiful with a time-lapse of a news day (needs the scrubber); newsletters
+(Garbage Day, Waxy, Kottke, Data Is Plural, FlowingData, Sidebar, Nieman Lab); Product Hunt and r/SideProject.
+Best hook: post while a big story is breaking, with a clip of it taking over the cloud.
+
+**Analytics: our own, no cookies, no banner.** Count in SQLite: page loads of `/` (not the 10s checks), referrers,
+daily unique visitors as a hash of IP + user agent with a salt that changes daily (never stored raw), and a small
+`/api/hit` for events: card opens, clicks out to a story (by source), installs (`appinstalled`) and installed vs
+browser (`display-mode: standalone`). "Watching now" falls out of the 10s checks. Fallback if we don't want to draw
+a dashboard: GoatCounter (free, one script tag). Ruled out: Google Analytics (needs a consent banner in the EU),
+PostHog (more than we need).
+
+**Durable storage.** Today everything lives on one 1GB Fly volume in `iad` (50MB used on 2026-11-15): one disk on
+one host, with Fly's daily snapshots kept 5 days (172MB stored). That covers a bad write, not losing the volume,
+the host or the account. Growth measured over the first 3 days: fact store ~7MB/day (~2.5GB/year), raw log
+~2MB/day (kept 30 days), bodies ~12MB/day (kept 14 days, ~170MB steady); per-minute frames would add ~3MB/day. **The 1GB volume
+fills around March 2027** even without frames: grow it (Fly volumes are about $0.15/GB-month, so 5GB is ~$0.75).
+- **Plan:** an off-Fly copy in S3-compatible object storage.
+  1. Upload each finished hourly raw-log file (append-only, never rewritten, ~0.75GB/year) and keep it forever. The
+     facts can then always be rebuilt: startup's `backfill()` already rebuilds the fact store from a raw log.
+  2. Copy the database nightly (`VACUUM INTO`, gzipped): keep the last 7 nightly copies and one a month.
+  - Optional later: Litestream, for a continuous copy, restorable to within seconds. More moving parts (a second
+    process in the container), so not to start with.
+- **Where (approximate prices, check before choosing):** Cloudflare R2 (~$0.015/GB-month, 10GB free, no egress fees),
+  Backblaze B2 (~$0.006/GB-month, 10GB free), Tigris on Fly (~$0.02/GB-month, a free tier, and `fly storage create`
+  sets the app's secrets itself), AWS S3 (~$0.023). At ~4GB in the first year, any of them is free or under $1 a
+  month. Leaning: R2 or B2, so the backup isn't with the same provider as the app.
+- The storage keys are Fly secrets, set by Sam; uploads must keep the no-credentials-in-stored-responses rule.
+
 ## Open decisions
 
 1. Do words keep their own scoring, or come entirely from events? (Leaning: from events.)
@@ -211,7 +251,7 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 3. Retention: event scores add 2.4MB a day (every 5 minutes; `tracker.SCORE_EVERY`). Upstream bodies 14 days (measured ~30MB/day, ~420MB of the 904MB free; Reddit and X would add
    about half again), facts forever (~2.6GB a year), conclusions rebuildable.
 4. "Today": rolling 24 hours, or since midnight (in which time zone)?
-5. Backups for the database: where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
+5. Backups for the database (proposal in "Launch, analytics and durable storage" above): where to (Fly's Tigris object storage, or elsewhere) and how often (a nightly
    `VACUUM INTO` copy is simplest; Litestream streams every change).
 
 ## Loose ends (outside the core plan)
