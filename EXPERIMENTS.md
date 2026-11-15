@@ -514,8 +514,12 @@ source adds half what the last did); today's factor is 1, 1.5, 2, 2.5.
   15%).
 - Without the minimum and without "same story", generic words pile up across unrelated headlines: "State", "Game",
   "people", "Family", "Day", "Team".
-- Keeping "same story" but dropping the minimum gives the cleanest top, but loses most of the lead (−32m): today a
-  word counts in every story it repeats in, which is what lets a story's words rise while it is still small.
+- Keeping "same story" but dropping the minimum gives the cleanest top. Its median lead looks much shorter (−32m vs
+  −165m), but story by story the two rules show the same timing: on the 30 wide stories both show, the median
+  difference is 0 (identical on 15, later on 9, earlier on 6; bootstrap 90% interval 0 to 0). The leads are spread
+  from about −7h to 0 (quartiles −414/−177/−6m vs −431/−58/0m), so the medians land at different points of a wide
+  spread; the gap between them is not a real difference. Its real costs are elsewhere: single-headline words in the
+  rest of the cloud and a little more flicker (below).
 - **The curve alone is a free improvement**: with today's minimum kept, `g` keeps the lead, recall and turnover and
   cuts single-platform words in the top from 20% to 12%. Not adopted yet (a change to `cloud.py`'s score, which needs
   `RULES_VERSION` bumped and a startup replay).
