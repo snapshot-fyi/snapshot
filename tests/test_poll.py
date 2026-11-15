@@ -4,7 +4,7 @@ from unittest import mock
 from urllib.error import HTTPError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import server, sources
+import memory, server, sources
 from sources import NotConfigured
 
 
@@ -35,13 +35,13 @@ class Fake:
 class Poller(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        memory.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
         server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
         self.addCleanup(close_store)
-        server._seen, server._last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
-        server._story_seen.clear()
+        memory.seen, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
+        memory.story_seen.clear()
         server._window = server.Window()
         self.calls = {"a": 0, "slow": 0}
         self.fail_a = False
@@ -105,7 +105,7 @@ class Poller(unittest.TestCase):
         new = {s["title"]: s["new"] for s in snap["stories"]}
         self.assertTrue(new["Volcano lava reaches the sea"])
         self.assertFalse(new["Volcano erupts"])
-        snap = server.poll_once(now=1060 + server.RECENT_TAU)
+        snap = server.poll_once(now=1060 + memory.RECENT_TAU)
         self.assertFalse(any(s["new"] for s in snap["stories"]))
 
     def test_orange_is_growth_against_the_biggest_mover(self):
@@ -118,8 +118,8 @@ class Poller(unittest.TestCase):
         self.assertTrue(all("recent" in w for w in snap["words"]))
 
     def test_orange_is_squared_so_half_the_top_growth_tints_a_quarter(self):
-        real = server.mark_seen
-        server.mark_seen = lambda keys, scores, **kw: {
+        real = memory.mark_seen
+        memory.mark_seen = lambda keys, scores, **kw: {
             "age": {k: 0 for k in keys}, "rise": {}, "surge": {}, "recent": {},
             "growth": {"volcano": 2.0, "ash": 1.0}}
         try:
@@ -127,7 +127,7 @@ class Poller(unittest.TestCase):
             window.add("a", items("Volcano ash erupts", "Volcano ash spreads"), 1000)
             words = {w["key"]: w for w in server.score(window, 1000)[1]}
         finally:
-            server.mark_seen = real
+            memory.mark_seen = real
         self.assertEqual(words["volcano"]["fresh"], 1.0)
         self.assertEqual(words["ash"]["fresh"], 0.25)
 
@@ -216,8 +216,8 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1000)
         self.titles = ["Ash cloud grows", "Budget passes"]
         server.poll_once(now=1060)
-        server._seen, server._window = None, server.Window()      # a restart: memory is read back from disk and log
-        server._story_seen.clear()
+        memory.seen, server._window = None, server.Window()      # a restart: memory is read back from disk and log
+        memory.story_seen.clear()
         server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=1180)
         self.assertIsNotNone(self.word(server.poll_once(now=1180), "ash"))
@@ -238,13 +238,13 @@ class Poller(unittest.TestCase):
         server._embedder = Fake(related=True)
         snap = server.poll_once(now=1060)
         self.assertIn("volcano", {w["key"] for w in snap["words"]})
-        self.assertEqual(server._rules, server.rules_version())
-        self.assertIn(server.embed.NAME, str(server._rules))
+        self.assertEqual(memory.learned, server.rules_version())
+        self.assertIn(server.embed.NAME, str(memory.learned))
 
     def test_rules_stay_plain_without_the_test(self):
         server.poll_once(now=1000)
-        self.assertEqual(server._rules, server.rules_version())
-        self.assertNotIn(server.embed.NAME, server._rules)
+        self.assertEqual(memory.learned, server.rules_version())
+        self.assertNotIn(server.embed.NAME, memory.learned)
         self.assertTrue(all("event" not in s for s in server._snapshot["stories"]))
 
     def test_stories_carry_their_event(self):
@@ -352,20 +352,20 @@ class Replay(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        memory.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
         server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
         self.addCleanup(close_store)
-        server._seen, server._rules, server._last_batch, server._feeds, server._embedder = None, None, 0, {}, None
-        server._story_seen.clear()
+        memory.seen, memory.learned, memory.last_batch, server._feeds, server._embedder = None, None, 0, {}, None
+        memory.story_seen.clear()
         server._window = server.Window()
         server.rawlog._hour.clear()
         self._sources = server.SOURCES
         # live: volcano is in two sources, so it scores 1.5x what it did when only "a" carried it
         server.SOURCES = [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads")),
                           ("slow", "Slow", lambda: items("volcano-sim — Volcano simulator"))]
-        with open(server.SEEN_FILE, "w") as f:   # learned under rules that no longer apply
+        with open(memory.SEEN_FILE, "w") as f:   # learned under rules that no longer apply
             json.dump({"rules": "old", "words": {"volcano": [0, self.NOW - 60_000, 9.9]}}, f)
 
     def tearDown(self):
@@ -391,7 +391,7 @@ class Replay(unittest.TestCase):
 
     def test_unchanged_rules_skip_the_replay(self):
         self.log_history()
-        with open(server.SEEN_FILE, "w") as f:
+        with open(memory.SEEN_FILE, "w") as f:
             json.dump({"rules": server.rules_version(), "words": {"volcano": [0, self.NOW - 60_000, 2.0]}}, f)
         self.assertEqual(server.replay(now=self.NOW), 0)
 
@@ -405,14 +405,14 @@ class Replay(unittest.TestCase):
         self.assertFalse(new["Volcano erupts"])
         self.assertTrue(new["Volcano ash spreads"])
         # and their pull levels are learned from the log too: ash, which arrived 10 minutes ago, is still climbing
-        self.assertEqual(len(server._story_seen["https://example.com/Volcano-ash-spreads"]), 8)
-        self.assertGreater(server._story_seen["https://example.com/Volcano-ash-spreads"][6], 0.5)
+        self.assertEqual(len(memory.story_seen["https://example.com/Volcano-ash-spreads"]), 8)
+        self.assertGreater(memory.story_seen["https://example.com/Volcano-ash-spreads"][6], 0.5)
 
     def test_a_restart_remembers_the_headlines_feeds_dropped(self):
         log = server.rawlog.append
         log(server.RAW_DIR, self.NOW - 600, "a", items("Ash cloud grows", "Ash closes airports"))
         log(server.RAW_DIR, self.NOW - 300, "a", items("Ash cloud grows", "Budget passes"))   # it rotates out
-        with open(server.SEEN_FILE, "w") as f:   # and "ash" was showing when the server stopped
+        with open(memory.SEEN_FILE, "w") as f:   # and "ash" was showing when the server stopped
             json.dump({"rules": server.rules_version(), "words": {"ash": [0, (self.NOW - 300) * 1000, 1.9, 1.9, 1.9]}}, f)
         server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=self.NOW)
@@ -427,13 +427,13 @@ class Replay(unittest.TestCase):
             server.rawlog.append(server.RAW_DIR, t, "a", items(*heads))
         server.backfill()   # as at startup: the log goes into the fact store first
         server.replay(now=self.NOW)
-        self.assertGreater(server._seen["ash"][1], (self.NOW - 1800) * 1000)   # last in the cloud well after the drop
+        self.assertGreater(memory.seen["ash"][1], (self.NOW - 1800) * 1000)   # last in the cloud well after the drop
 
     def test_replay_keeps_first_seen_times_and_saves(self):
         self.log_history()
         server.backfill()   # as at startup: the log goes into the fact store first
         server.replay(now=self.NOW)
-        with open(server.SEEN_FILE) as f:
+        with open(memory.SEEN_FILE) as f:
             stored = json.load(f)
         self.assertEqual(stored["rules"], server.rules_version())
         self.assertEqual(stored["words"]["volcano"][0], 0)
@@ -443,14 +443,14 @@ def fresh(test, sources):
     """A server with empty memory in a temporary folder, polling these sources; undone after the test."""
     d = tempfile.TemporaryDirectory()
     test.addCleanup(d.cleanup)
-    real = server.SEEN_FILE, server.RAW_DIR, server.SOURCES
+    real = memory.SEEN_FILE, server.RAW_DIR, server.SOURCES
     test.addCleanup(lambda: setattr(server, "SOURCES", real[2]))
-    server.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
+    memory.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
     server.DB_FILE, server._store = os.path.join(d.name, "snapshot.db"), None
     server.BODIES_DIR = os.path.join(d.name, "bodies")
     test.addCleanup(close_store)
-    server._seen, server._rules, server._last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
-    server._story_seen.clear()
+    memory.seen, memory.learned, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
+    memory.story_seen.clear()
     server._window = server.Window()
     server.rawlog._hour.clear()
     return d.name
@@ -473,12 +473,12 @@ class Resilience(unittest.TestCase):
         blocker = os.path.join(d, "file")
         open(blocker, "w").close()
         server.RAW_DIR = os.path.join(blocker, "raw")              # a folder inside a file: every write fails
-        server.SEEN_FILE = os.path.join(blocker, "seen.json")
+        memory.SEEN_FILE = os.path.join(blocker, "seen.json")
         with mock.patch("builtins.print"):
             snap = server.poll_once(now=1000)
             snap = server.poll_once(now=1060)
         self.assertIn("volcano", {w["key"] for w in snap["words"]})
-        self.assertEqual(server._seen["volcano"][1], 1_060_000)  # the memory still works in-process
+        self.assertEqual(memory.seen["volcano"][1], 1_060_000)  # the memory still works in-process
 
     def test_the_poll_loop_outlives_failed_seeding_replay_and_polls(self):
         class Stop(Exception):
@@ -524,7 +524,7 @@ class MixedLog(unittest.TestCase):
         self.assertEqual((got[1][0]["ts"], got[1][0]["desc"], got[1][0]["meta"]), (1000, "Lava reaches the coast", "The Post"))
         server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=5100)
-        self.assertIn("https://n.example/1", server._story_seen)
+        self.assertIn("https://n.example/1", memory.story_seen)
 
     def test_the_poller_logs_facts_tagged_with_the_schema(self):
         fresh(self, [("gnews", "Google News", lambda: [{"title": "Volcano erupts - The Post", "url": "https://n.example/1",
@@ -680,7 +680,7 @@ class ReadsTheStore(unittest.TestCase):
         server._open_store().add(1000, "hn", "ok", items=v1("Only in the store"), schema=1)
         server.rawlog.append(server.RAW_DIR, 1000, "hn", v1("Only in the log"), v=1)
         server.seed_stories(now=1060)
-        self.assertEqual(set(server._story_seen), {"https://n.example/Only-in-the-store"})
+        self.assertEqual(set(memory.story_seen), {"https://n.example/Only-in-the-store"})
 
     def test_failed_fetches_in_the_store_are_not_replayed(self):
         server._open_store().add(1000, "hn", "err", "upstream HTTP 500")

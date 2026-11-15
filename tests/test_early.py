@@ -3,7 +3,7 @@ Run: python3 -m unittest discover tests"""
 import os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import early, metrics, rawlog, server
+import early, memory, metrics, rawlog, server
 
 try:
     import numpy as np
@@ -215,11 +215,11 @@ class Replay(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         rawlog._hour.clear()
-        self._seen_file = server.SEEN_FILE
-        server.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
+        self._seen_file = memory.SEEN_FILE
+        memory.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
 
     def tearDown(self):
-        server.SEEN_FILE = self._seen_file
+        memory.SEEN_FILE = self._seen_file
         server._embedder = None
         self.tmp.cleanup()
 

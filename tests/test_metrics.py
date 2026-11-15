@@ -3,7 +3,7 @@ Run: python3 -m unittest discover tests"""
 import os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import metrics, rawlog, server, store
+import memory, metrics, rawlog, server, store
 
 T0 = 1794528000   # 2026-11-13T00:00 UTC
 
@@ -67,11 +67,11 @@ class Replay(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         rawlog._hour.clear()
-        self._seen_file = server.SEEN_FILE
-        server.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
+        self._seen_file = memory.SEEN_FILE
+        memory.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
 
     def tearDown(self):
-        server.SEEN_FILE = self._seen_file
+        memory.SEEN_FILE = self._seen_file
         server._embedder = None
         self.tmp.cleanup()
 
@@ -88,7 +88,7 @@ class Replay(unittest.TestCase):
         _, words, events = fs[0]
         self.assertIn("volcano", words)
         self.assertEqual(list(events.values()), [frozenset({"u/Volcano erupts", "u/Volcano ash spreads", "u/Volcano lava"})])
-        self.assertFalse(os.path.exists(server.SEEN_FILE))                # a replay writes nothing
+        self.assertFalse(os.path.exists(memory.SEEN_FILE))                # a replay writes nothing
         self.assertIs(server.events, real)                                # and puts the server's grouping back
 
     def test_step_skips_polls(self):
@@ -117,11 +117,11 @@ class Command(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         rawlog._hour.clear()
-        self._seen_file = server.SEEN_FILE
-        server.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
+        self._seen_file = memory.SEEN_FILE
+        memory.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
 
     def tearDown(self):
-        server.SEEN_FILE = self._seen_file
+        memory.SEEN_FILE = self._seen_file
         self.tmp.cleanup()
 
     def run_main(self, *args):
@@ -152,8 +152,8 @@ class FromTheStore(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         rawlog._hour.clear()
-        self._seen_file = server.SEEN_FILE
-        server.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
+        self._seen_file = memory.SEEN_FILE
+        memory.SEEN_FILE = os.path.join(self.tmp.name, "seen.json")
         self.raw, self.db = os.path.join(self.tmp.name, "raw"), os.path.join(self.tmp.name, "snapshot.db")
         facts = store.Store(self.db)
         for i in range(5):
@@ -164,7 +164,7 @@ class FromTheStore(unittest.TestCase):
         facts.close()
 
     def tearDown(self):
-        server.SEEN_FILE = self._seen_file
+        memory.SEEN_FILE = self._seen_file
         self.tmp.cleanup()
 
     def test_the_store_replays_exactly_as_the_raw_log(self):

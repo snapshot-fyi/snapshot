@@ -11,7 +11,7 @@ import json, os, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-import embed, metrics, server
+import embed, memory, metrics, server
 
 LOG = os.path.join(HERE, "fixtures", "replay")
 START = 1794752440.0          # just before the fixture's first poll
@@ -26,7 +26,7 @@ def expected_file(embedded):
 def run(embedder=None):
     """The top words, every CHECK_EVERY seconds: {minutes in: [[key, score, surge, fresh], ...]}. The server's memory
     is this run's own and put back afterwards."""
-    keep = server._seen, server._rules, server._last_batch, server._embedder
+    keep = memory.seen, memory.learned, memory.last_batch, server._embedder
     out, last = {}, None
     try:
         for t, _, words, _ in metrics.polls(SINCE, UNTIL, embedder=embedder, raw_dir=LOG):
@@ -35,7 +35,7 @@ def run(embedder=None):
                                                       round(w["fresh"], 3)] for w in words[:TOP]]
                 last = t
     finally:
-        server._seen, server._rules, server._last_batch, server._embedder = keep
+        memory.seen, memory.learned, memory.last_batch, server._embedder = keep
     return out
 
 

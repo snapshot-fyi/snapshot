@@ -19,7 +19,7 @@ are read as the server reads them. Replaying a day with embeddings takes about a
 import argparse, calendar, glob, json, os, statistics, sys, time
 from typing import Any
 
-import embed, rawlog, server, store
+import embed, memory, rawlog, server, store
 
 SAME_STORY = 0.5   # Jaccard of two events' headline URLs at which they count as one story told a poll apart
 BLINK = 3600       # a word back within this many seconds of leaving was a blink, not a story ending
@@ -58,7 +58,8 @@ def polls(since, until, step=60, embedder=None, raw_dir=None, db=None, track=Tru
     headlines (by URL), every headline in the window with its pull at that moment. Events are the server's persistent
     ones (tracker.py), followed in memory from the start of the replay; with track=False, each poll's own clusters,
     as before Phase 2 (what experiment E1 was measured on)."""
-    server._seen, server._rules, server._last_batch, server._embedder = {}, None, 0, embedder   # memory: this run only
+    memory.reset()   # memory: this run only
+    server._embedder = embedder
     seen_events: dict[int, list[tuple[str, Any, float]]] = {}
     pulls: dict[int, float] = {}
     real = server.events

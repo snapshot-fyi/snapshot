@@ -2,27 +2,27 @@
 import math, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import server
+import memory, server
 
 H = 3600 * 1000   # one hour in ms
-TAU = server.USUAL_TAU * 1000   # the usual level's window in ms
+TAU = memory.USUAL_TAU * 1000   # the usual level's window in ms
 
 
 class WordMemory(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        server.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
-        server._seen, server._last_batch, server._rules = None, 0, None
+        memory.SEEN_FILE = os.path.join(self.dir.name, "seen.json")
+        memory.seen, memory.last_batch, memory.learned = None, 0, None
 
     def tearDown(self):
         self.dir.cleanup()
 
     def batch(self, scores, t, rules=1):
-        return server.mark_seen(list(scores), scores, now=t, rules=rules)
+        return memory.mark_seen(list(scores), scores, now=t, rules=rules)
 
     def test_keys_only_returns_plain_ages(self):
-        server.mark_seen(["a"], now=1000)
-        self.assertEqual(server.mark_seen(["a", "b"], now=5000), {"a": 5000, "b": 0})
+        memory.mark_seen(["a"], now=1000)
+        self.assertEqual(memory.mark_seen(["a", "b"], now=5000), {"a": 5000, "b": 0})
 
     def test_first_batch_is_baseline_not_rising(self):
         r = self.batch({"a": 3.0, "b": 1.0}, 0)
@@ -40,7 +40,7 @@ class WordMemory(unittest.TestCase):
 
     def test_growth_is_how_far_a_word_is_above_its_last_quarter_hour(self):
         M = 60 * 1000
-        Q = server.QUICK_TAU // 60                     # the quick window in minutes
+        Q = memory.QUICK_TAU // 60                     # the quick window in minutes
         self.batch({"a": 2.0}, 0)                      # baseline: steady
         r = self.batch({"a": 2.0, "b": 3.0}, M)
         self.assertEqual(r["growth"]["a"], 0.0)         # steady word: not growing
@@ -68,15 +68,15 @@ class WordMemory(unittest.TestCase):
         self.assertEqual(r["recent"]["a"], 0.0)
 
     def test_entries_from_before_newer_levels_start_steady(self):
-        server._seen = {"a": [0, 0, 2.0]}               # stored with a usual level only
+        memory.seen = {"a": [0, 0, 2.0]}               # stored with a usual level only
         r = self.batch({"a": 3.0}, H)
         self.assertEqual(r["growth"]["a"], 0.0)
-        self.assertEqual(len(server._seen["a"]), 5)
+        self.assertEqual(len(memory.seen["a"]), 5)
 
     def test_new_word_rises_by_score_over_k(self):
         self.batch({"a": 2.0}, 0)
         r = self.batch({"a": 2.0, "b": 3.0}, H)
-        self.assertEqual(r["rise"]["b"], round((3.0 + server.RISE_K) / server.RISE_K, 3))
+        self.assertEqual(r["rise"]["b"], round((3.0 + memory.RISE_K) / memory.RISE_K, 3))
         self.assertEqual(r["rise"]["a"], 1.0)   # steady word stays at 1
 
     def test_usual_level_follows_score_over_its_window(self):
@@ -84,7 +84,7 @@ class WordMemory(unittest.TestCase):
         self.batch({"a": 1.0, "b": 5.0}, 1)            # b appears with usual 0
         for i in range(1, 25):                         # one window's worth of batches at 5
             self.batch({"a": 1.0, "b": 5.0}, i * TAU // 24)
-        usual = server._seen["b"][2]
+        usual = memory.seen["b"][2]
         self.assertAlmostEqual(usual, 5.0 * (1 - math.exp(-1)), delta=0.05)   # ~63% of the way after one tau
         r = self.batch({"a": 1.0, "b": 5.0}, 25 * TAU // 24)
         self.assertGreater(r["rise"]["b"], 1.0)
@@ -103,10 +103,10 @@ class WordMemory(unittest.TestCase):
         self.assertEqual(r["rise"]["a"], 1.0)
 
     def test_entries_from_before_usual_levels_start_steady(self):
-        server._seen = {"a": [0, 0]}                   # old two-field format
+        memory.seen = {"a": [0, 0]}                   # old two-field format
         r = self.batch({"a": 3.0}, H)
         self.assertEqual(r["rise"]["a"], 1.0)
-        self.assertEqual(len(server._seen["a"]), 5)   # first, last, usual, quick, recent
+        self.assertEqual(len(memory.seen["a"]), 5)   # first, last, usual, quick, recent
 
     def test_new_scoring_rules_restart_usual_levels(self):
         self.batch({"a": 1.0, "b": 1.0}, 0)
@@ -119,13 +119,13 @@ class WordMemory(unittest.TestCase):
         self.assertGreater(r["rise"]["b"], 1.5)                  # and real changes still show
 
     def test_file_round_trip_keeps_rules_and_reads_the_old_format(self):
-        with open(server.SEEN_FILE, "w") as f:
+        with open(memory.SEEN_FILE, "w") as f:
             f.write('{"a": [0, 0, 2.0]}')                       # old format: words only
         r = self.batch({"a": 4.0}, H, rules=2)
         self.assertEqual(r["rise"]["a"], 1.0)                    # unversioned levels restart
-        server._seen = None
+        memory.seen = None
         r = self.batch({"a": 4.0}, 2 * H, rules=2)               # reload from disk: same rules, no restart
-        self.assertEqual(server._rules, 2)
+        self.assertEqual(memory.learned, 2)
         self.assertEqual(r["rise"]["a"], 1.0)
         self.assertEqual(r["age"]["a"], 2 * H)
 

@@ -180,7 +180,8 @@ first 14 hours. Start from it rather than from scratch:
   - [x] Page tests (`tests/test_page.py`, Playwright on the system Chrome): drawing, refresh, cards, phone taps, theme.
   - [x] Fixed-replay test (`tests/test_replay.py`): 90 minutes of real facts under `tests/fixtures/`, top words checked
         against a stored result, with and without embeddings.
-  - [ ] Word and headline memory out of `server.py` into `memory.py`; types on the server's untyped functions.
+  - [x] Word and headline memory out of `server.py` into `memory.py`; types on the server's untyped functions
+        (the fixed replay's output unchanged).
   - [ ] Experiment switches (`?motion`, `?layout`) off the page; `experiments/` tidied.
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:

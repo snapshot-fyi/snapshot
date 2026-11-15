@@ -33,7 +33,8 @@ dependencies are fine where they help. No frontend build step.
 
 | File | Role |
 |---|---|
-| `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/api/cloud` (204 for `?since=` the latest `updated`; everything sent `Cache-Control: no-cache`) and only the files in `STATIC`: `index.html`, the app manifest and icons. |
+| `server.py` | HTTP server + background poller thread; rolling window; restart seeding (`seed_stories`); replay. Serves `/api/cloud` (204 for `?since=` the latest `updated`; everything sent `Cache-Control: no-cache`) and only the files in `STATIC`: `index.html`, the app manifest and icons. |
+| `memory.py` | Word and headline memory, shared by every visitor: `mark_seen` (words, kept in `SEEN_FILE`, with the tau constants and `SEEN_FORGET`), `mark_stories` (headlines by URL, in memory only), `reset()` for replays. Module state (`seen`, `learned`: the rules its levels were learned under, `last_batch`, `story_seen`) behind `lock`. |
 | `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. All requests go through `get()`, which records each raw response inside `recording()`, with credentials blanked (`redact()`) and secret requests (Reddit's token) never recorded. |
 | `schema.py` | Item schema v1 (`SCHEMA`), typed as `Item`; fetchers build items with `item()`, which leaves out what a source didn't say. `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*; keep words found in 2+ separate stories, boost by number of sources with `spread()` (1, 2, 2.5, 2.75…: the second source doubles). `RULES_VERSION` must be bumped whenever scoring changes. |
@@ -56,7 +57,7 @@ dependencies are fine where they help. No frontend build step.
    `schema.view()` is added to the `Window`. Every raw response the fetch received (failures too) goes to the hourly
    bodies log in `BODIES_DIR`, kept `BODY_DAYS` (14), so a parsing change can be replayed. Restart seeding, replays and `metrics.py` read the same facts back
    through `server.logged()`: from the fact store, or the raw log if the store can't be opened.
-2. `mark_stories` updates per-headline memory (`_story_seen`, by URL): first-seen time and running averages of pull.
+2. `memory.mark_stories` updates per-headline memory (`memory.story_seen`, by URL): first-seen time and running averages of pull.
 3. `score()` builds the cloud from the **Window**: the last hour of our own fetches. Headlines the source still
    carries count in full ("live"); dropped ones fade linearly over `WINDOW` (1h). Only live headlines can bring a
    word in (needs 2+ live stories); fading ones can only keep a word that was already showing.
@@ -64,7 +65,7 @@ dependencies are fine where they help. No frontend build step.
    persistent events (`tracker.py`), and `cloud.build` counts a word only within events where it appears in 2+
    stories. Each story carries its event id; each event is scored (`Tracker.measure()`), and the poller saves new
    events, members and (every 5 minutes) scores after each poll.
-5. `mark_seen` updates per-word memory in `seen.json`: `[first_seen_ms, last_seen_ms, usual, quick, recent]` —
+5. `memory.mark_seen` updates per-word memory in `seen.json`: `[first_seen_ms, last_seen_ms, usual, quick, recent]` —
    exponential running averages over 6h (`USUAL_TAU`, drives size/`surge`/`rise`), 15m (`QUICK_TAU`, drives
    `fresh`/vermilion) and 1h (`RECENT_TAU`, drives `recent`/gray). Words are forgotten after 7 days unseen.
 6. `top_events()` picks the events behind the cloud's stories with the biggest surge (`EVENTS_SHOWN`, 10), each with its

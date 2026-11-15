@@ -12,7 +12,7 @@ import argparse, gzip, os, pickle, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-import embed, metrics, server
+import embed, memory, metrics, server
 
 
 def record(db, hours, step=60):
@@ -21,7 +21,8 @@ def record(db, hours, step=60):
         sys.exit(why)
     until = metrics.latest(None, db)
     since = until - hours * 3600
-    server._seen, server._rules, server._last_batch, server._embedder = {}, None, 0, emb
+    memory.reset()
+    server._embedder = emb
     urls: dict[str, int] = {}
     meta: list[tuple[str, str, str]] = []          # url id -> (url, source id, title)
     seen: dict[int, list] = {}                    # this poll's headlines, by id(item): [url id, sid, event]
