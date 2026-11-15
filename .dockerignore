@@ -2,6 +2,9 @@
 !server.py
 !memory.py
 !offsite.py
+!preview.py
+!fonts/InterTight.ttf
+!fonts/OFL.txt
 !sources.py
 !schema.py
 !store.py

@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, memory, offsite, rawlog, schema, signature, sources, store, tracker
+import cloud, embed, memory, offsite, preview, rawlog, schema, signature, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- where runtime data goes: next to the word memory (memory.SEEN_FILE) unless set
@@ -424,6 +424,28 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/manifest.webmanifest
     + ["apple-touch-icon-light.png", "apple-touch-icon-dark.png"]}
 
 
+# ---- the link preview (/og.png): the live cloud as a picture, redrawn at most every PREVIEW_EVERY seconds. The page's
+# og:image link carries the same 5-minute stamp (?t=), so a link shared now gets today's picture, not one a platform
+# cached last week.
+PREVIEW_EVERY = 300
+_preview: dict[str, Any] = {"at": 0.0, "png": None}
+_preview_lock = threading.Lock()
+
+
+def preview_png(now: float | None = None) -> bytes | None:
+    now = time.time() if now is None else now
+    with _preview_lock:
+        if _preview["png"] is None or now - _preview["at"] >= PREVIEW_EVERY:
+            try:
+                png = preview.render(_snapshot)
+            except Exception as e:   # a bad picture must never break the page
+                print(f"preview failed: {type(e).__name__}: {e}", flush=True)
+                png = None
+            if png:
+                _preview.update(at=now, png=png)
+        return _preview["png"]
+
+
 class Server(ThreadingHTTPServer):
     # the stdlib's backlog of 5 waiting connections overflowed when every open page fetched a new cloud at once: in a
     # load test (loadtest.py, 3,000 viewers on one CPU, 2026-11-15) 1% of those fetches waited a full second for a
@@ -466,6 +488,26 @@ class Handler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return
             return self.send_json(200, _snapshot)
+        if path == "/og.png":
+            png = preview_png()
+            if not png:
+                return self.send_error(404)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(png)))
+            self.end_headers()
+            self.wfile.write(png)
+            return
+        if STATIC.get(path) == "index.html":
+            # the preview link gets the current 5-minute stamp, so platforms that cache by URL fetch a fresh picture
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), "rb") as f:
+                page = f.read().replace(b"/og.png\"", f"/og.png?t={int(time.time() // PREVIEW_EVERY)}\"".encode())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+            return
         if path not in STATIC:
             return self.send_error(404)
         self.path = "/" + STATIC[path]

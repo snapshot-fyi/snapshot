@@ -1,3 +1,5 @@
-# optional: only embed.py's relatedness test needs these; the server runs stdlib-only without them
+# optional: embed.py's relatedness test needs model2vec and numpy, the link preview's picture Pillow; the server runs
+# stdlib-only without them
 model2vec==0.10.0
 numpy==2.5.4
+pillow==13.0.0   # the link preview's picture (preview.py); without it previews have no image

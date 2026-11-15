@@ -207,7 +207,7 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 ## Launch, analytics and durable storage (planned 2026-11-15, nothing built)
 
 **Before posting anywhere**
-- **Link previews:** the page has no `og:` tags, so shared links show bare. Add `og:title`/`og:description` and an
+- [x] **Link previews** (2026-11-15: `preview.py`, `/og.png`, the live cloud as a picture). Before, the page had no `og:` tags, so shared links showed bare. Add `og:title`/`og:description` and an
   `og:image`, ideally a picture of the live cloud (rendered on the server, refreshed every few minutes).
 - **Load:** every open tab checks every 10s, so 1,000 visitors from an HN front page is ~100 requests/s on one
   shared CPU and a stdlib `ThreadingHTTPServer`. Mostly 204s, probably fine, but load-test it first, and slow the
