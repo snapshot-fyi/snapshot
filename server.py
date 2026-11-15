@@ -547,7 +547,17 @@ def poll_forever():
         time.sleep(max(1, POLL_EVERY - (time.time() - started)))
 
 
+# the files the page may fetch, by path: the page, and what installing it as an app needs (manifest and icons). Nothing
+# else is served, so the .py files and runtime data never leak.
+STATIC = {"/": "index.html", "/index.html": "index.html", "/manifest.webmanifest": "manifest.webmanifest",
+          "/icon.svg": "icons/icon.svg"} | {
+    f"/icons/{n}": f"icons/{n}" for n in [f"icon-{t}-{s}.png" for t in ("light", "dark") for s in (192, 512)]
+    + ["apple-touch-icon-light.png", "apple-touch-icon-dark.png"]}
+
+
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
+
     def send_json(self, status, body):
         raw = json.dumps(body).encode()
         self.send_response(status)
@@ -560,10 +570,9 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/cloud":
             return self.send_json(200, _snapshot) if _snapshot else self.send_json(503, {"error": "warming up"})
-        # static files only: index.html, nothing else (the .py files would leak otherwise)
-        if path not in ("/", "/index.html"):
+        if path not in STATIC:
             return self.send_error(404)
-        self.path = "/index.html"
+        self.path = "/" + STATIC[path]
         return super().do_GET()
 
 

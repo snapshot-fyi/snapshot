@@ -33,7 +33,7 @@ dependencies are fine where they help. No frontend build step.
 
 | File | Role |
 |---|---|
-| `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/` (index.html only) and `/api/cloud`. |
+| `server.py` | HTTP server + background poller thread; word and headline memory; rolling window; replay. Serves `/api/cloud` and only the files in `STATIC`: `index.html`, the app manifest and icons. |
 | `sources.py` | One fetcher per source, each returning its list in the source's order as item schema v1: `[{url, title, value?, about?, since?, extra?}]`, facts only. `SOURCES` lists `(id, name, fn)` in display order. Raises `NotConfigured` when credentials are missing. All requests go through `get()`, which records each raw response inside `recording()`, with credentials blanked (`redact()`) and secret requests (Reddit's token) never recorded. |
 | `schema.py` | Item schema v1 (`SCHEMA`), typed as `Item`; fetchers build items with `item()`, which leaves out what a source didn't say. `view(sid, items)` makes the working items scoring and the page use (`{title, url, meta, value, ts, desc, story?}`: display text, cleaned titles, the Trends headline share); `upgrade()` reads raw-log lines from before v1. |
 | `cloud.py` | Scoring: tokenize titles, compute each item's *pull*, keep words found in 2+ separate stories, boost by number of sources. `RULES_VERSION` must be bumped whenever scoring changes. |
@@ -46,6 +46,7 @@ dependencies are fine where they help. No frontend build step.
 | `early.py` | Experiment E1 (dev tool, not deployed; see `EXPERIMENTS.md`): replays the fact store (or a raw log) via `metrics.polls()`, follows events across polls, scores each new one, and each sudden jump in an existing one, at 15/30/60 minutes (surprise, spread, acceleration, path, size) and labels whether it blew up within 6h. `python3 early.py --hours 24 [--db FILE \| --raw DIR] [--trace TEXT] [--baselines] [--json]`. |
 | `experiments/` | Dev-only scripts and data for `EXPERIMENTS.md` (not deployed; may need extra packages, e.g. sentence-transformers). |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Polls `/api/cloud` every 60s, lays out the cloud, groups words by event; clicking a word opens a card of its stories (closed by its ×, a click elsewhere, Escape, or the browser's back button: an open card is one history entry). Light/dark theme toggle top-right (the system's choice until used, then remembered in `localStorage`; colors are CSS variables on `:root`); info button and panel bottom-right. (The event list by signature was taken off the page on 2026-11-14 as too cramped; the API still serves `events`.) |
+| `manifest.webmanifest`, `icons/` | Installable app (PWA, no service worker): the manifest, the ring logo as a theme-aware SVG favicon, and PNG app icons in light and dark (`icons/make_icons.py` redraws them; dev only, needs Pillow). The manifest uses the light icons; iPhones pick light or dark by the system theme at the time of adding. |
 | `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_early`, `test_tracker`, `test_signature`, `test_types`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
 
 ### Data flow (each minute, `server.poll_once`)
@@ -92,7 +93,7 @@ dependencies are fine where they help. No frontend build step.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller.
 - **Retired sources:** a source taken out of `SOURCES` goes in `server.RETIRED`; its facts stay in the store, but
   restarts, replays and `metrics.py` leave them out (`logged()`). GitHub was retired on 2026-11-14 (spam forks).
-- **Static serving** is restricted to `index.html` so the `.py` files never leak.
+- **Static serving** is restricted to the paths in `server.STATIC` so the `.py` files and runtime data never leak; a new served file goes there, in the Dockerfile and in `.dockerignore`.
 - **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll. Event
   changes that fail to save are kept and written with the next poll's.
 - **No credentials in stored responses:** keys in URLs are blanked and secret requests skipped; test any new

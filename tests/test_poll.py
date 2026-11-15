@@ -803,8 +803,18 @@ class Serving(unittest.TestCase):
             self.assertEqual((status, kind), (200, "text/html"), path)
             self.assertIn(b"<html", body.lower())
 
+    def test_the_app_manifest_and_icons_are_served(self):
+        status, kind, body = self.get("/manifest.webmanifest")
+        self.assertEqual((status, kind), (200, "application/manifest+json"))
+        icons = [i["src"] for i in json.loads(body)["icons"]]
+        for path in icons + ["/icon.svg", "/icons/apple-touch-icon-light.png", "/icons/apple-touch-icon-dark.png",
+                             "/icons/icon-dark-192.png", "/icons/icon-dark-512.png"]:
+            status, kind, _ = self.get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn(kind, ("image/png", "image/svg+xml"), path)
+
     def test_nothing_else_is_served(self):
-        for path in ("/server.py", "/sources.py", "/seen.json", "/raw/", "/tests/test_poll.py", "/../server.py",
+        for path in ("/icons/make_icons.py", "/icons/", "/server.py", "/sources.py", "/seen.json", "/raw/", "/tests/test_poll.py", "/../server.py",
                      "/%2e%2e/server.py", "/index.html/../server.py", "/.git/config", "/Dockerfile"):
             self.assertEqual(self.get(path)[0], 404, path)
 

@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snapshot</title>
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151516" media="(prefers-color-scheme: dark)">
+<meta name="description" content="What the internet is talking about, right now">
+<meta name="apple-mobile-web-app-title" content="Snapshot">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-light.png" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-dark.png" media="(prefers-color-scheme: dark)">
 <script>
   // the theme the toggle last chose, set before the first paint so a dark page never flashes white; none chosen: the system's
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
@@ -468,6 +478,8 @@ function showTheme() {
   const t = document.documentElement.dataset.theme, dark = t ? t === 'dark' : darkQuery.matches;
   document.documentElement.classList.toggle('is-dark', dark);
   themeBtn.setAttribute('aria-pressed', dark);
+  // the browser bar and an installed app's title bar take the page's background, as the toggle has it
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? '#151516' : '#ffffff';
 }
 themeBtn.addEventListener('click', () => {
   const t = document.documentElement.classList.contains('is-dark') ? 'light' : 'dark';

@@ -10,3 +10,6 @@
 !embed.py
 !requirements.txt
 !index.html
+!manifest.webmanifest
+!icons/*.png
+!icons/*.svg
