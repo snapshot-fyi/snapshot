@@ -782,9 +782,14 @@ class Serving(unittest.TestCase):
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (server.Handler,), {"log_message": lambda *a: None}))
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+        import analytics
+        cls.tmp = tempfile.TemporaryDirectory()   # the ?since= checks count as watching: never in the project's file
+        server._analytics = analytics.Analytics(os.path.join(cls.tmp.name, "analytics.db"))
 
     @classmethod
     def tearDownClass(cls):
+        server._analytics = None
+        cls.tmp.cleanup()
         cls.httpd.shutdown()
         cls.httpd.server_close()
         os.chdir(cls.cwd)

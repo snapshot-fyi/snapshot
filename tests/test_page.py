@@ -4,11 +4,11 @@ Needs Playwright (requirements-dev.txt) and Google Chrome installed; the whole m
 system Chrome (channel "chrome"), so no browser download is needed. The server runs on a free port with a hand-built
 snapshot and no poller; Google Fonts requests are blocked so the page draws at once with its fallback font.
 """
-import copy, os, sys, threading, unittest
+import copy, os, sys, tempfile, threading, unittest
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import server
+import analytics, server
 
 try:
     from playwright.sync_api import sync_playwright
@@ -49,6 +49,8 @@ class Page(unittest.TestCase):
         cls.cwd = os.getcwd()
         os.chdir(os.path.join(os.path.dirname(__file__), ".."))   # it serves index.html from where it runs
         cls.real = server._snapshot
+        cls.tmp = tempfile.TemporaryDirectory()
+        server._analytics = analytics.Analytics(os.path.join(cls.tmp.name, "analytics.db"))   # the page's beacons land here
         server._snapshot = copy.deepcopy(SNAP)
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (server.Handler,), {"log_message": lambda *a: None}))
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -66,6 +68,8 @@ class Page(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
         server._snapshot = cls.real
+        server._analytics = None
+        cls.tmp.cleanup()
         os.chdir(cls.cwd)
 
     @classmethod
@@ -132,6 +136,20 @@ class Page(unittest.TestCase):
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_timeout(200)
         self.assertEqual(page.evaluate("updated"), T0 + 60_000)
+
+    def test_a_visit_a_card_and_a_click_through_are_counted(self):
+        server._analytics.db.execute("DELETE FROM hits")
+        page = self.open(user_agent="Mozilla/5.0 (X11; Linux x86_64) Chrome/157.0 Safari/537.36")   # headless is a bot
+        page.context.route(lambda url: not url.startswith(self.base), lambda route: route.abort())
+        self.word(page, "apple").click()
+        page.wait_for_selector("#pop:not([hidden])")
+        page.locator("#pop li a").first.click()
+        kinds = lambda: [(k, d) for k, d in server._analytics.db.execute("SELECT kind, detail FROM hits ORDER BY t")]
+        for _ in range(50):
+            if len(kinds()) >= 3:
+                break
+            page.wait_for_timeout(50)
+        self.assertEqual(kinds(), [("view", ""), ("card", "apple"), ("out", SNAP["stories"][0]["source"])])
 
     def test_a_card_opens_on_click_and_closes_every_way(self):
         page = self.open()

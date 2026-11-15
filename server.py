@@ -9,19 +9,20 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
      by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE;
      BODIES_DIR overrides where each source's raw responses go, by default bodies/ next to SEEN_FILE)
 """
-import json, os, threading, time, urllib.parse
+import base64, hmac, json, os, threading, time, urllib.parse
 from typing import Any, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import blocklist, cloud, embed, memory, offsite, preview, rawlog, schema, signature, sources, store, tracker
+import analytics, blocklist, cloud, embed, memory, offsite, preview, rawlog, schema, signature, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- where runtime data goes: next to the word memory (memory.SEEN_FILE) unless set
 RAW_DIR = os.environ.get("RAW_DIR") or os.path.join(os.path.dirname(memory.SEEN_FILE), "raw")   # every fetch, unscored
 BODIES_DIR = os.environ.get("BODIES_DIR") or os.path.join(os.path.dirname(memory.SEEN_FILE), "bodies")   # raw responses
 BODY_DAYS = 14   # of raw responses: enough to replay a parsing change over two weeks (measured ~30MB a day)
+ANALYTICS_FILE = os.environ.get("ANALYTICS_FILE") or os.path.join(os.path.dirname(memory.SEEN_FILE), "analytics.db")   # visits, cookie-free
 DB_FILE = os.environ.get("DB_FILE") or os.path.join(os.path.dirname(memory.SEEN_FILE), "snapshot.db")   # every fetch, as facts
 
 
@@ -449,6 +450,22 @@ def preview_png(now: float | None = None) -> bytes | None:
         return _preview["png"]
 
 
+# ---- visit counting (analytics.py): opened on first use; if it fails, the page and the cloud carry on uncounted
+_analytics: analytics.Analytics | None = None
+_analytics_lock = threading.Lock()
+
+
+def _counter() -> analytics.Analytics | None:
+    global _analytics
+    with _analytics_lock:
+        if _analytics is None:
+            try:
+                _analytics = analytics.Analytics(ANALYTICS_FILE)
+            except Exception as e:
+                print(f"analytics unavailable: {type(e).__name__}: {e}", flush=True)
+        return _analytics
+
+
 class Server(ThreadingHTTPServer):
     # the stdlib's backlog of 5 waiting connections overflowed when every open page fetched a new cloud at once: in a
     # load test (loadtest.py, 3,000 viewers on one CPU, 2026-11-15) 1% of those fetches waited a full second for a
@@ -478,14 +495,65 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def client(self) -> tuple[str, str]:
+        """The visitor's IP (Fly's proxy passes it on) and browser string, only ever hashed by analytics.py."""
+        return self.headers.get("Fly-Client-IP") or self.client_address[0], self.headers.get("User-Agent", "")
+
+    def do_POST(self) -> None:
+        if self.path != "/api/hit":
+            return self.send_error(404)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(min(n, 2048)) or b"{}") if n <= 2048 else {}
+            counter = _counter()
+            if counter and isinstance(body, dict):
+                counter.hit(*self.client(), body)
+        except Exception as e:   # a bad beacon is dropped; counting never breaks the page
+            print(f"analytics hit failed: {type(e).__name__}: {e}", flush=True)
+        self.send_response(204)
+        self.end_headers()
+
+    def stats(self) -> None:
+        """The private /stats page, behind HTTP basic auth with STATS_PASSWORD (a Fly secret); gone without it."""
+        password = os.environ.get("STATS_PASSWORD", "")
+        counter = _counter()
+        if not password or not counter:
+            return self.send_error(404)
+        given = self.headers.get("Authorization", "")
+        try:
+            _, _, pw = base64.b64decode(given.removeprefix("Basic ")).decode().partition(":")
+        except Exception:
+            pw = ""
+        if not given.startswith("Basic ") or not hmac.compare_digest(pw.encode(), password.encode()):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Snapshot stats"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        page = analytics.page(counter.report()).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
+
     def do_GET(self) -> None:
         path, _, query = self.path.partition("?")
+        if path == "/stats":
+            return self.stats()
         if path == "/api/cloud":
             if not _snapshot:
                 return self.send_json(503, {"error": "warming up"})
             # ?since=<updated> from a page that already has that cloud: 204, nothing to send. Lets the page check every
             # few seconds and pick up each new cloud as soon as it is out, for a few bytes when nothing changed.
             since = urllib.parse.parse_qs(query).get("since", [""])[0]
+            if since:   # an open page checking in: counts it as watching now
+                try:
+                    counter = _counter()
+                    if counter:
+                        counter.check(*self.client())
+                except Exception:
+                    pass
             if since.isdigit() and int(since) >= _snapshot["updated"]:
                 self.send_response(204)
                 self.end_headers()

@@ -126,6 +126,8 @@
   #info h2 { margin: 0 0 2px; color: var(--ink); font: 600 16px/1.2 var(--display); letter-spacing: -.02em; }
   #info p { margin: 0 0 12px; }
   #info p:last-child { margin: 0; color: var(--ink3); }
+  #info p:has(+ .fine) { color: var(--ink3); }   /* the how-to line keeps its gray above the privacy note */
+  #info .fine { font-size: 11px; }
   #sources { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; padding: 0; }
   #sources li { display: flex; align-items: center; gap: 6px; }
   #sources li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
@@ -188,11 +190,24 @@
       by each one says the same about that story, and the ones climbing fastest come first.</p>
     <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Tap a word to see
       related ones, then tap any lit one for its stories.</span></p>
+    <p class="fine">No cookies. Visits are counted without keeping who you are.</p>
   </div>
 </div>
 
 <script>
 // The server polls every source, scores the cloud and remembers each word; this page only draws /api/cloud.
+
+// ---- counting visits (analytics.py): a view, a card opened, a story clicked through, the app installed. No cookies;
+// the server keeps a visitor id that changes every day, and only the referring site's name.
+function hit(k, d) {
+  try {
+    const body = { k, d, s: matchMedia('(display-mode: standalone)').matches };
+    if (k === 'view') { body.r = document.referrer; body.ref = new URLSearchParams(location.search).get('ref'); }
+    navigator.sendBeacon('/api/hit', JSON.stringify(body));
+  } catch {}
+}
+hit('view');
+addEventListener('appinstalled', () => hit('install'));
 let SOURCES = [];    // [{id, name, status: ok|setup|err, why}], from the server
 let SRC_NAME = {};
 
@@ -266,6 +281,7 @@ function showPop(t, el) {
     const li = document.createElement('li');
     const a = document.createElement('a');
     a.href = it.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.addEventListener('click', () => hit('out', id));
     const title = document.createElement('span'); title.textContent = it.title;
     const sm = document.createElement('small');
     const src = document.createElement('b'); src.textContent = SRC_NAME[id];
@@ -289,7 +305,7 @@ function showPop(t, el) {
   pop.hidden = false;
   pop.scrollTop = 0;
   placePop(el);
-  if (pinned === el) openEntry();
+  if (pinned === el) { openEntry(); hit('card', t.key); }
 }
 // the browser's back button closes an open card: opening one adds a history entry (one, however many cards are opened
 // in turn), and closing it any other way takes that entry back, so back then leaves the page as usual

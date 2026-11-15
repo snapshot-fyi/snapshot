@@ -10,3 +10,4 @@ snapshot.db*
 .coverage
 .mypy_cache/
 bodies/
+analytics.db*
