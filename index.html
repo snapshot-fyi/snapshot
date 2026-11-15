@@ -173,7 +173,7 @@
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
     <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
-      see related words, tap one again for its stories.</span></p>
+      see related words, then tap any lit one for its stories.</span></p>
   </div>
 </div>
 
@@ -187,13 +187,16 @@ const pop = document.createElement('div');
 pop.id = 'pop'; pop.hidden = true;
 document.body.appendChild(pop);
 let hideTimer = null, leaveTimer = null, pinned = null;
-// touch has no hover, so the first tap on a word highlights it (and its related words) and a second tap opens its card
+// touch has no hover, so the first tap on a word highlights it (and its related words) and a second tap on any of the
+// lit words opens that word's card: lit neighbours mostly carry the same stories (on the live cloud of 2026-11-14, 75%
+// of them a subset either way), so a tap that lands on a neighbour should open, not just move the highlight
 let touched = null, lastPointer = 'mouse';
 document.addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
 
 // touch drag: slide a finger over the cloud and the word under it lights up with its related words; lift, and a tap
 // on that word opens its stories. The click a finger leaves behind at the end of a drag is ignored.
 let dragging = false, dragMoved = false, dragFrom = null, dragWord = null, dragEnded = 0;
+let wasLit = false;   // the touched word was already lit before this touch lit it, so a tap on it opens its card
 const cloudEl = document.getElementById('cloud');
 const wordAt = (x, y) => document.elementFromPoint(x, y)?.closest('.word') ?? null;
 const justDragged = () => performance.now() - dragEnded < 400;
@@ -201,6 +204,7 @@ cloudEl.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') return;
   dragging = true; dragMoved = false; dragFrom = { x: e.clientX, y: e.clientY };
   dragWord = wordAt(e.clientX, e.clientY);
+  wasLit = !!dragWord && cloudEl.classList.contains('focus') && dragWord.classList.contains('rel');
   if (dragWord) setFocus(dragWord._t);
 });
 cloudEl.addEventListener('pointermove', e => {
@@ -348,7 +352,8 @@ function wordEl(t) {
   el.addEventListener('click', e => {
     e.stopPropagation();
     if (justDragged()) return;
-    if (lastPointer === 'touch' && touched !== el && pinned !== el) {
+    const lit = (touched || pinned) && wasLit;
+    if (lastPointer === 'touch' && touched !== el && pinned !== el && !lit) {
       pinned = null; hidePop(true);
       touched = el; setFocus(el._t);
       return;
