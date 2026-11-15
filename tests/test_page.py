@@ -1,0 +1,198 @@
+"""The page itself, in a real browser: drawing, refresh, cards, taps on a phone, the theme. Run: python3 -m unittest tests.test_page
+
+Needs Playwright (requirements-dev.txt) and Google Chrome installed; the whole module skips without them. It drives the
+system Chrome (channel "chrome"), so no browser download is needed. The server runs on a free port with a hand-built
+snapshot and no poller; Google Fonts requests are blocked so the page draws at once with its fallback font.
+"""
+import copy, os, sys, threading, unittest
+from http.server import ThreadingHTTPServer
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import server
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:   # pragma: no cover - depends on the machine
+    sync_playwright = None
+
+T0 = 1_700_000_000_000
+
+
+def story(n, source, event):
+    return {"title": f"Story {n}", "url": f"https://example.com/{n}", "source": source, "meta": "", "ts": T0 / 1000 - 600,
+            "event": event, "pull": 1.0, "fresh": 0.0, "recent": 0.5, "new": False}
+
+
+def word(key, items, surge, fresh=0.0):
+    return {"key": key, "label": key, "score": surge, "surge": surge, "fresh": fresh, "recent": 0.5,
+            "sources": ["hn", "rd"], "items": [[i, 1.0] for i in items]}
+
+
+# three stories: apple, banana and cherry share stories 0-1, delta and echo share 2-3, foxtrot and golf 4-5. So a
+# focus on apple lights banana and cherry and leaves the others unlit.
+SNAP = {
+    "updated": T0,
+    "sources": [{"id": "hn", "name": "Hacker News", "status": "ok", "why": ""},
+                {"id": "rd", "name": "Reddit", "status": "ok", "why": ""}],
+    "stories": [story(0, "hn", 1), story(1, "rd", 1), story(2, "hn", 2), story(3, "rd", 2), story(4, "hn", 3),
+                story(5, "rd", 3)],
+    "words": [word("apple", [0, 1], 9), word("banana", [0, 1], 6), word("cherry", [0, 1], 4), word("delta", [2, 3], 8),
+              word("echo", [2, 3], 5), word("foxtrot", [4, 5], 7), word("golf", [4, 5], 3)],
+    "events": [],
+}
+
+
+@unittest.skipIf(sync_playwright is None, "playwright not installed (pip install -r requirements-dev.txt)")
+class Page(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cwd = os.getcwd()
+        os.chdir(os.path.join(os.path.dirname(__file__), ".."))   # it serves index.html from where it runs
+        cls.real = server._snapshot
+        server._snapshot = copy.deepcopy(SNAP)
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (server.Handler,), {"log_message": lambda *a: None}))
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}/"
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(channel="chrome")
+        except Exception as e:   # pragma: no cover - no Chrome on this machine
+            cls.pw.stop()
+            cls.tearDownServer()
+            raise unittest.SkipTest(f"Chrome not available: {e}")
+
+    @classmethod
+    def tearDownServer(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        server._snapshot = cls.real
+        os.chdir(cls.cwd)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.tearDownServer()
+
+    def setUp(self):
+        server._snapshot = copy.deepcopy(SNAP)
+
+    def open(self, **ctx):
+        context = self.browser.new_context(**ctx)
+        self.addCleanup(context.close)
+        context.route("**/fonts.{googleapis,gstatic}.com/**", lambda route: route.abort())
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        self.addCleanup(lambda: self.assertEqual(errors, [], "errors on the page"))
+        page.goto(self.base)
+        page.wait_for_function("document.querySelectorAll('#layer .word').length === 7")
+        return page
+
+    def word(self, page, key):
+        return page.locator("#layer .word", has_text=key)
+
+    def state(self, page):
+        """What is lit: whether the cloud is focused, which words are related, which one has its card open."""
+        return page.evaluate("""() => ({
+            focus: document.getElementById('cloud').classList.contains('focus'),
+            rel: [...document.querySelectorAll('#layer .word.rel')].map(w => w.textContent).sort(),
+            open: [...document.querySelectorAll('#layer .word[aria-expanded="true"]')].map(w => w.textContent),
+            card: !document.getElementById('pop').hidden,
+        })""")
+
+    def test_the_page_draws_every_word_and_says_it_is_live(self):
+        page = self.open()
+        labels = sorted(page.locator("#layer .word").all_text_contents())
+        self.assertEqual(labels, sorted(w["key"] for w in SNAP["words"]))
+        self.assertTrue(page.locator("#msg").is_hidden())
+        self.assertIn("live", page.get_attribute("#status", "class"))
+        # bigger surge, bigger word
+        size = lambda k: float(self.word(page, k).evaluate("e => parseFloat(e.style.fontSize)"))
+        self.assertGreater(size("apple"), size("golf"))
+
+    def test_a_newer_cloud_is_picked_up_and_words_that_stay_keep_their_spot(self):
+        page = self.open()
+        spots = lambda: page.evaluate("Object.fromEntries([...WORDS].map(([k, e]) => [k, e._at]))")
+        before = spots()
+        newer = copy.deepcopy(SNAP)
+        newer["updated"] = T0 + 60_000
+        newer["words"][1]["surge"] = newer["words"][1]["score"] = 7   # banana grows a little
+        newer["words"].append(word("hotel", [4, 5], 2))
+        server._snapshot = newer
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")   # coming back to the page checks at once
+        page.wait_for_function("document.querySelectorAll('#layer .word').length === 8")
+        after = spots()
+        for key, at in before.items():
+            # a word that grew may be nudged off a neighbour; the rest stay exactly where they were
+            near = 20 if key == "banana" else 1
+            self.assertAlmostEqual(after[key]["x"], at["x"], delta=near, msg=key)
+            self.assertAlmostEqual(after[key]["y"], at["y"], delta=near, msg=key)
+        # nothing newer: the page keeps what it has (204) and doesn't redraw
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(200)
+        self.assertEqual(page.evaluate("updated"), T0 + 60_000)
+
+    def test_a_card_opens_on_click_and_closes_every_way(self):
+        page = self.open()
+        closers = {
+            "its ×": lambda: page.click("#pop .x"),
+            "Escape": lambda: page.keyboard.press("Escape"),
+            "a click elsewhere": lambda: page.mouse.click(5, page.viewport_size["height"] - 5),
+            "the back button": lambda: page.go_back(),
+        }
+        for how, close in closers.items():
+            with self.subTest(how):
+                self.word(page, "apple").click()
+                page.wait_for_selector("#pop:not([hidden])")
+                self.assertEqual(page.locator("#pop .ph b").text_content(), "apple")
+                self.assertEqual(page.locator("#pop li").count(), 2)
+                self.assertEqual(self.state(page)["rel"], ["apple", "banana", "cherry"])
+                close()
+                page.wait_for_selector("#pop", state="hidden")
+                page.mouse.move(5, 5)   # off the word, so its hover highlight goes too
+                page.wait_for_function("!document.getElementById('cloud').classList.contains('focus')")
+                self.assertEqual(self.state(page)["open"], [])
+        # closing it took its history entry back: back from here leaves the page, not into a closed card
+        self.assertFalse(page.evaluate("cardEntry"))
+
+    def test_on_a_phone_taps_light_open_and_clear(self):
+        page = self.open(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        color = lambda k: self.word(page, k).evaluate("e => getComputedStyle(e).color")
+        plain = color("delta")
+        # first tap: lights the word and its related ones, no card
+        self.word(page, "apple").tap()
+        self.assertEqual(self.state(page), {"focus": True, "rel": ["apple", "banana", "cherry"], "open": [], "card": False})
+        # a tap on a lit one opens its card
+        self.word(page, "banana").tap()
+        page.wait_for_selector("#pop:not([hidden])")
+        self.assertEqual(self.state(page)["open"], ["banana"])
+        # a tap on an unlit word clears everything, and that word doesn't stay dark
+        self.word(page, "delta").tap()
+        page.wait_for_selector("#pop", state="hidden")
+        s = self.state(page)
+        self.assertEqual((s["focus"], s["open"], s["card"]), (False, [], False))
+        page.wait_for_timeout(250)   # past the color transition
+        self.assertEqual(color("delta"), plain)
+        # with only a highlight (no card), a tap on an unlit word clears it too
+        self.word(page, "apple").tap()
+        self.word(page, "foxtrot").tap()
+        self.assertFalse(self.state(page)["focus"])
+        self.assertFalse(self.state(page)["card"])
+
+    def test_the_theme_toggle_switches_and_is_remembered(self):
+        page = self.open(color_scheme="light")
+        dark = lambda: page.evaluate("document.documentElement.classList.contains('is-dark')")
+        self.assertFalse(dark())
+        page.click("#theme-btn")
+        self.assertTrue(dark())
+        self.assertEqual(page.get_attribute("#theme-btn", "aria-pressed"), "true")
+        page.reload()
+        page.wait_for_selector("#layer .word")
+        self.assertTrue(dark())
+        page.click("#theme-btn")
+        self.assertFalse(dark())
+
+
+if __name__ == "__main__":
+    unittest.main()

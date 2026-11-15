@@ -174,7 +174,13 @@ first 14 hours. Start from it rather than from scratch:
   different shade from the page's dark background (#151516), probably Android adjusting it for contrast; a screenshot
   of the bar in each mode would give the exact color to match. In light mode a faint gray line showed above it.
   On 2026-11-15 a reinstall brought the white bar back (a fresh install seemed to read the light `theme_color`, not
-  `color_scheme_dark`), so the manifest's base colors are now dark too: the bar is dark in both modes, as accepted.
+  `color_scheme_dark`), so the manifest's base colors are now dark too: the bar is dark in both modes, as accepted. It
+  stayed white until the page linked the manifest as `?v=2` (the phone held a cached copy); confirmed dark after.
+- **Cleanup and tests** (2026-11-15; CI left out for now):
+  - [x] Page tests (`tests/test_page.py`, Playwright on the system Chrome): drawing, refresh, cards, phone taps, theme.
+  - [ ] Fixed-replay test: an hour of real facts under `tests/fixtures/`, top words checked against a stored result.
+  - [ ] Word and headline memory out of `server.py` into `memory.py`; types on the server's untyped functions.
+  - [ ] Experiment switches (`?motion`, `?layout`) off the page; `experiments/` tidied.
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:
   stronger when one story has everyone, softer when attention is scattered. No new word rules; see EXPERIMENTS.md E5.

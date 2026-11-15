@@ -2,3 +2,4 @@
 -r requirements.txt
 mypy==2.4.1
 coverage==7.17.3
+playwright==1.65.2   # tests/test_page.py drives the system Google Chrome; the page tests skip without it

@@ -20,8 +20,8 @@ volume at `/data`. Personal-use license; closed source.
 - Source credentials (all optional; missing ones show as "Needs setup"): `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`,
   `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `GTRENDS_GEO`.
 - Optional embeddings: `pip install -r requirements.txt && python3 embed.py --fetch` (saves the model to `model/`).
-- Tests: `python3 -m unittest discover tests` (embedding tests skip without the model; the type check skips without
-  mypy). Dev tools: `pip install -r requirements-dev.txt` (mypy, coverage); `mypy` alone runs the type check.
+- Tests: `python3 -m unittest discover tests` (embedding tests skip without the model, the page tests without Playwright and Google Chrome; the type check skips without
+  mypy). Dev tools: `pip install -r requirements-dev.txt` (mypy, coverage, playwright); `mypy` alone runs the type check.
 - Metrics: `python3 metrics.py` replays the last 24h of the fact store (`DB_FILE`, or `--raw DIR` for a raw log)
   and reports stability; run it before and after
   any scoring change and compare the `--json` output.
@@ -47,7 +47,7 @@ dependencies are fine where they help. No frontend build step.
 | `experiments/` | Dev-only scripts and data for `EXPERIMENTS.md` (not deployed; may need extra packages, e.g. sentence-transformers). |
 | `index.html` | The whole frontend (HTML/CSS/JS inline). Checks `/api/cloud?since=<updated>` every 10s and when the page comes back into view (the server answers 204 until a newer cloud is out), lays out the cloud keeping each word at its last spot (it resizes in place; a word that must move far fades out and back in; `?motion=glide` / `?layout=fresh` bring back the old sliding and full repacking, for comparison), groups words by event; clicking a word opens a card of its stories (closed by its ×, a click elsewhere, Escape, or the browser's back button: an open card is one history entry). Light/dark theme toggle top-right (the system's choice until used, then remembered in `localStorage`; colors are CSS variables on `:root`); info button and panel bottom-right. (The event list by signature was taken off the page on 2026-11-14 as too cramped; the API still serves `events`.) |
 | `manifest.webmanifest`, `icons/` | Installable app (PWA, no service worker): the manifest, the ring logo as a theme-aware SVG favicon, and PNG app icons in light and dark (`icons/make_icons.py` redraws them; dev only, needs Pillow). The manifest uses the light icons; iPhones pick light or dark by the system theme at the time of adding. Chrome on Android colors an installed app's navigation bar from the manifest's `theme_color`, not the page, so the manifest's colors are all the dark background: its bar is dark in both themes (a light `theme_color` came back white after a reinstall). The page links it as `manifest.webmanifest?v=N`: bump N whenever the manifest changes, since phones may hold a copy cached before the server sent `no-cache`. |
-| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_early`, `test_tracker`, `test_signature`, `test_types`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. |
+| `tests/` | `unittest` suites per module (`test_cloud`, `test_poll`, `test_seen`, `test_rawlog`, `test_sources`, `test_schema`, `test_embed`, `test_metrics`, `test_early`, `test_tracker`, `test_signature`, `test_types`, `test_page`). `test_sources` holds the v1 contract every fetcher must pass; `test_poll` also covers the HTTP side and the never-stop-polling invariants. `test_page` drives `index.html` in the system Chrome via Playwright (drawing, refresh keeping spots, cards and their four ways to close, phone taps, theme) against a hand-built snapshot. |
 
 ### Data flow (each minute, `server.poll_once`)
 
