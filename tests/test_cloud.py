@@ -70,7 +70,10 @@ class Build(unittest.TestCase):
     def test_spread_boosts_words_carried_by_more_sources(self):
         one = words([("hn", [item("Volcano erupts", 1), item("Volcano ash", 1)])])["volcano"]["score"]
         two = words([("hn", [item("Volcano erupts", 1)]), ("wiki", [item("Volcano", 1)])])["volcano"]["score"]
-        self.assertAlmostEqual(two, one * 1.5, places=6)
+        self.assertAlmostEqual(two, one * 2, places=6)                  # a second source doubles a word
+
+    def test_each_further_source_adds_half_what_the_last_did(self):
+        self.assertEqual([cloud.spread(n) for n in (1, 2, 3, 4)], [1, 2, 2.5, 2.75])
 
     def test_words_that_always_appear_together_stay_separate(self):
         w = words([("hn", [item("Jensen Huang resigns", 2), item("Who replaces Jensen Huang", 1)])])

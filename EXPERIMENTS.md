@@ -396,7 +396,7 @@ and 153MB at peak.
   from then on can come back.
 - The FAA case (nationwide ground stop vs NYC's) is still not split: both stories share "ground stop" and "FAA".
 
-## E5: What is a snapshot? (2026-11-15, exploratory; nothing adopted)
+## E5: What is a snapshot? (2026-11-15, exploratory; one rule adopted: the source curve)
 
 **Question.** Open play with the fundamentals, after a survey of how others decide what is surprising (Twitter's
 "velocity over its baseline", Google Trends' forecasting, SigniTrend's z-scores, Kleinberg's bursts, and in the brain
@@ -521,8 +521,17 @@ source adds half what the last did); today's factor is 1, 1.5, 2, 2.5.
   spread; the gap between them is not a real difference. Its real costs are elsewhere: single-headline words in the
   rest of the cloud and a little more flicker (below).
 - **The curve alone is a free improvement**: with today's minimum kept, `g` keeps the lead, recall and turnover and
-  cuts single-platform words in the top from 20% to 12%. Not adopted yet (a change to `cloud.py`'s score, which needs
-  `RULES_VERSION` bumped and a startup replay).
+  cuts single-platform words in the top from 20% to 12%. **Adopted** as `cloud.spread()` (`RULES_VERSION` 4).
+- Per-story + curve was built in the server too, and `metrics.py` on production's last 24h showed what the rebuild
+  hid (it capped words at 140 and skipped the live/fading gate): with no minimum, far more words qualify than the
+  cloud's 180 slots, single-headline words become 37% of it (7% of its biggest 30), and they trade places at the
+  bottom. Not adopted:
+
+  | `metrics.py`, last 24h | before | curve only | per-story + curve |
+  |---|---|---|---|
+  | words | 122 | 122 | 180 (at the cap) |
+  | back within 1h of leaving | 497 | 506 | 3,047 |
+  | top-10 median run | 6.0h | 5.7h | 4.4h |
 
 ### What a snapshot is
 
@@ -533,7 +542,7 @@ breadth, turns it into a different thing: **the consensus**, what many platforms
 The two are different questions ("what's starting?" vs "what's everyone on?"), and the stories-by-breadth list
 answers the second well. A third, cheap view came out of it: **focus**, how concentrated attention is right now.
 
-Nothing adopted. Threads, if ever wanted: focus as one number on the page; a "what everyone's on" view by breadth
+Adopted from E5: the source curve (`cloud.spread()`, above). Threads, if ever wanted: focus as one number on the page; a "what everyone's on" view by breadth
 next to the wave front; telling new stories from returning ones.
 
 ### Caveats

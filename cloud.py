@@ -2,7 +2,8 @@
 
 A word's pull from one item is that item's share of its feed's biggest count (or its rank, when the feed has no counts),
 between 0.35 and 1. A story adds its pull once, however many of its items repeat the word. Only words found in two or
-more separate stories make the cloud, boosted by how many sources carry them.
+more separate stories make the cloud, boosted by how many sources carry them (spread(): one source x1, two x2, three
+x2.5, each new one adding half what the last did).
 
 Given a related(title_a, title_b) test (see embed.py), two stories only count if some pair of their headlines is about
 the same thing, so "Six" in a measles story and a film story no longer makes a repeat.
@@ -16,8 +17,8 @@ from typing import Any
 
 # Bump this whenever the scoring changes: scores then shift for every word, so the server restarts usual levels
 # instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source. 3: given events,
-# a word counts only the stories of events it repeats in.
-RULES_VERSION = 3
+# a word counts only the stories of events it repeats in. 4: sources boost by spread(), x2 for a second one, not x1.5.
+RULES_VERSION = 4
 
 STOP = set("""
 a an the and or but if of to in on at by for with from as into over under about after before up down out off
@@ -67,6 +68,13 @@ def has_related_stories(t, related):
     return False
 
 
+def spread(n):
+    """The boost for a word carried by n sources: 1, 2, 2.5, 2.75... A second source is the strongest sign that separate
+    crowds are on a story, so it doubles a word; each one after adds half what the one before did. (Experiment E5: on
+    production's 46h, top words from a single platform fell from 20% to 12%, with the same lead and stability.)"""
+    return 3 - 2 * 0.5 ** (n - 1)
+
+
 def pulls(items):
     """Each item's pull, 0.35-1: its share of its feed's biggest count, or its rank when the feed has no counts."""
     top = max([i.get("value") or 0 for i in items], default=0)
@@ -112,7 +120,7 @@ def build(feeds, related=None, event=None, pull=None):
         # keep only words that turn up in two or more separate (and, given a test, related) stories; boost by spread
         if len(stories) < 2 or (related and not event and not has_related_stories(t, related)):
             continue
-        t["score"] = sum(stories.values()) * (1 + 0.5 * (len(sources) - 1))
+        t["score"] = sum(stories.values()) * spread(len(sources))
         t["items"] = sorted(((it, sid, w) for it, sid, w, _, _ in hits), key=lambda x: -x[2])
         words.append(t)
     words.sort(key=lambda t: -t["score"])
