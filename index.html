@@ -121,7 +121,7 @@
   #sources li.err { text-decoration: line-through; }
   .for-touch { display: none; }
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
-    #cloud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a drag over the cloud highlights words instead of scrolling */
+    #cloud { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* taps only: no double-tap zoom, no text selection */
   @media (max-width: 600px) { header { padding-top: 14px; } }
 
   #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: var(--card); border: 1px solid var(--edge); border-radius: 14px;
@@ -173,8 +173,8 @@
       so when several platforms carry it; darker = still growing
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
-    <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Touch and drag to
-      see related words, then tap any lit one for its stories.</span></p>
+    <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Tap a word to see
+      related ones, then tap any lit one for its stories.</span></p>
   </div>
 </div>
 
@@ -194,39 +194,17 @@ let hideTimer = null, leaveTimer = null, pinned = null;
 let touched = null, lastPointer = 'mouse';
 document.addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
 
-// touch drag: slide a finger over the cloud and the word under it lights up with its related words; lift, and a tap
-// on that word opens its stories. The click a finger leaves behind at the end of a drag is ignored.
-let dragging = false, dragMoved = false, dragFrom = null, dragWord = null, dragEnded = 0;
-let wasLit = false;   // the touched word was already lit before this touch lit it, so a tap on it opens its card
-let wasFocus = false; // something was lit when the finger landed, so a tap on an unlit word clears it all
+// what was lit when a finger landed decides what its tap does (the click handler runs after the highlight may change).
+// Dragging a finger to light words was taken out on 2026-11-15: it misfired, and taps cover it.
+let wasLit = false;   // the touched word was already lit, so a tap on it opens its card
+let wasFocus = false; // something was lit, so a tap on an unlit word clears it all
 const cloudEl = document.getElementById('cloud');
-const wordAt = (x, y) => document.elementFromPoint(x, y)?.closest('.word') ?? null;
-const justDragged = () => performance.now() - dragEnded < 400;
 cloudEl.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') return;
-  dragging = true; dragMoved = false; dragFrom = { x: e.clientX, y: e.clientY };
-  dragWord = wordAt(e.clientX, e.clientY);
+  const w = e.target.closest('.word');
   wasFocus = cloudEl.classList.contains('focus');
-  wasLit = !!dragWord && wasFocus && dragWord.classList.contains('rel');
-  if (dragWord && (wasLit || !wasFocus)) setFocus(dragWord._t);   // a tap that will clear doesn't flash a new highlight first
+  wasLit = !!w && wasFocus && w.classList.contains('rel');
 });
-cloudEl.addEventListener('pointermove', e => {
-  if (!dragging || e.pointerType !== 'touch') return;
-  if (!dragMoved) {
-    if (Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) < 8) return;   // still a tap
-    dragMoved = true; pinned = null; hidePop(true);                              // a drag closes any open card
-    if (dragWord) setFocus(dragWord._t);
-  }
-  const w = wordAt(e.clientX, e.clientY);       // over a gap, the last word stays lit
-  if (w && w !== dragWord) { dragWord = w; setFocus(w._t); }
-});
-const endDrag = () => {
-  if (!dragging) return;
-  dragging = false;
-  if (dragMoved) { dragEnded = performance.now(); touched = dragWord; }   // the lit word is now the one a tap opens
-};
-cloudEl.addEventListener('pointerup', endDrag);
-cloudEl.addEventListener('pointercancel', endDrag);
 
 function hidePop(force) {
   if (pinned && !force) return;
@@ -319,7 +297,7 @@ function placePop(el) {
   if (y + ph > innerHeight - 8) y = Math.max(8, r.top - ph - 8);
   pop.style.left = x + 'px'; pop.style.top = y + 'px';
 }
-document.addEventListener('click', e => { if (justDragged()) return; if (!pop.contains(e.target)) { pinned = null; hidePop(true); } });
+document.addEventListener('click', e => { if (!pop.contains(e.target)) { pinned = null; hidePop(true); } });
 addEventListener('scroll', () => { pinned = null; hidePop(true); }, { passive: true });
 // a word can still be gliding when its card opens: follow it once it lands
 document.getElementById('layer').addEventListener('transitionend', e => {
@@ -354,7 +332,6 @@ function wordEl(t) {
   el.addEventListener('mouseleave', () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(restoreFocus, 140); });
   el.addEventListener('click', e => {
     e.stopPropagation();
-    if (justDragged()) return;
     if (lastPointer === 'touch' && touched !== el && pinned !== el && !wasLit) {   // lit when the finger landed: open
       pinned = null; hidePop(true);
       if (wasFocus) return;   // with words lit (a card open or not), a tap on an unlit word clears them all: back to the plain cloud
@@ -587,7 +564,7 @@ async function refresh() {
   } finally { checking = false; }
 }
 function show() {
-  if (!pop.hidden || touched || dragging) return;    // don't yank the cloud out from under a hover or tap
+  if (!pop.hidden || touched) return;    // don't yank the cloud out from under a hover or tap
   const snap = waiting; waiting = null;
   updated = snap.updated;
   SOURCES = snap.sources;

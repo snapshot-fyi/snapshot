@@ -173,6 +173,8 @@ first 14 hours. Start from it rather than from scratch:
   `theme_color` / `color_scheme_dark`, by the phone's system theme, not the page's toggle. It comes out a slightly
   different shade from the page's dark background (#151516), probably Android adjusting it for contrast; a screenshot
   of the bar in each mode would give the exact color to match. In light mode a faint gray line showed above it.
+  On 2026-11-15 a reinstall brought the white bar back (a fresh install seemed to read the light `theme_color`, not
+  `color_scheme_dark`), so the manifest's base colors are now dark too: the bar is dark in both modes, as accepted.
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:
   stronger when one story has everyone, softer when attention is scattered. No new word rules; see EXPERIMENTS.md E5.
