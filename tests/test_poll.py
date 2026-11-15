@@ -82,10 +82,19 @@ class Poller(unittest.TestCase):
         server.EVERY = getattr(self, "_every", server.EVERY)
         self.dir.cleanup()
 
+    def test_a_blocked_word_never_reaches_the_cloud(self):
+        self.titles = ["Volcano shitstorm erupts", "Volcano shitstorm spreads"]
+        snap = server.poll_once(now=1000)
+        keys = {w["key"] for w in snap["words"]}
+        self.assertIn("volcano", keys)
+        self.assertFalse(any(k.startswith("shit") for k in keys))
+        self.assertEqual(sum("shitstorm" in st["title"] for st in snap["stories"]), 2)   # its stories still count and show in volcano's card
+
     def test_snapshot_has_words_stories_and_statuses(self):
         snap = server.poll_once(now=1000)
-        self.assertEqual({s["id"]: s["status"] for s in snap["sources"]}, {"a": "ok", "slow": "ok", "k": "setup"})
-        self.assertEqual(snap["sources"][2]["why"], "Set KEY")
+        self.assertEqual({s["id"]: s["status"] for s in snap["sources"]}, {"a": "ok", "slow": "ok"})   # k: not set up, not listed
+        self.assertEqual(server._feeds["k"]["status"], "setup")
+        self.assertEqual(server._feeds["k"]["why"], "Set KEY")   # kept for the logs, not served
         w = {w["key"]: w for w in snap["words"]}
         self.assertIn("volcano", w)
         self.assertEqual(w["volcano"]["rise"], 1.0)   # first batch is the baseline

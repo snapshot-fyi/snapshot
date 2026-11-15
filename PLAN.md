@@ -222,6 +222,10 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
     noticeable steal (no throttling). Comfortable for a launch; if a front page brings far more, the next steps are a
     bigger CPU (`performance-1x`) or a slower check for idle tabs.
 - **Analytics** (below), so launch traffic and its referrers are counted.
+- [x] **Unconfigured sources off the page** (2026-11-15): Reddit and X showed "Needs setup" with our setting names.
+  Reddit closed self-service API access in Nov 2025 and stopped taking new requests on 2026-10-31 (third-party
+  reports; its RSS and .json feeds also answer 403); X's API is paid. Both fetchers stay, ready for keys.
+- [x] **Blocklist** (`blocklist.py`): slurs and crude words never shown in the cloud.
 
 **Where to post:** Show HN (HN is one of the sources); r/InternetIsBeautiful; a "how it works" write-up (nine sources,
 event embeddings, scoring against each word's own history) for HN/Lobsters; Bluesky and Mastodon with a screenshot

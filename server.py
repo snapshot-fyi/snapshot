@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, memory, offsite, preview, rawlog, schema, signature, sources, store, tracker
+import blocklist, cloud, embed, memory, offsite, preview, rawlog, schema, signature, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- where runtime data goes: next to the word memory (memory.SEEN_FILE) unless set
@@ -189,6 +189,7 @@ def score(window: Window, now: float, save: bool = True) -> tuple[list[dict[str,
              len({(sid, it.get("story", id(it))) for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
     window.shown = {w["key"] for w in words}
     stories, out = cloud.payload(words, event)
+    out = [w for w in out if not blocklist.blocked(w["key"]) and not blocklist.blocked(w["label"])]   # never printed
     if out:
         mem = memory.mark_seen([w["key"] for w in out], {w["key"]: w["score"] for w in out}, now=int(now * 1000),
                         rules=rules_version(), save=save)
@@ -373,8 +374,10 @@ def poll_once(now: float | None = None) -> dict[str, Any]:
     save_events()   # after the list, which names the events
     _snapshot = {
         "updated": int(now * 1000),
+        # a source without its credentials isn't listed: visitors can't set it up, and its note names our settings
+        # (Reddit closed new API access on 2026-10-31; X's costs money)
         "sources": [{"id": sid, "name": name, "status": _feeds.get(sid, {}).get("status", "err"), "why": _feeds.get(sid, {}).get("why", "")}
-                    for sid, name, _ in SOURCES],
+                    for sid, name, _ in SOURCES if _feeds.get(sid, {}).get("status") != "setup"],
         "stories": stories,
         "words": out,
         "events": listed,

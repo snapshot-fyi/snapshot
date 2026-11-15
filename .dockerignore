@@ -1,6 +1,7 @@
 *
 !server.py
 !memory.py
+!blocklist.py
 !offsite.py
 !preview.py
 !fonts/InterTight.ttf
