@@ -15,7 +15,7 @@ except ImportError:   # the server still runs; previews fall back to the static 
 
 W, H = 1200, 630
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "InterTight.ttf")
-WORDS = 40          # enough to read as a cloud at a thumbnail's size; the page shows up to 180
+WORDS = 25          # few enough to read in a chat bubble (40 was too small on a phone, 2026-11-15); the page shows up to 180
 BG, INK, INK3 = (21, 21, 22), (240, 240, 240), (120, 120, 120)   # the page's dark theme (#151516)
 QUIET, LOUD = 0.36, 0.84                                         # its gray from stopped (dim) to still climbing (bright)
 ACCENT = (247, 112, 51)                                          # hsl(20 94% 57%), vermilion: moving right now
@@ -58,9 +58,9 @@ def render(snapshot: dict | None) -> bytes | None:
     ref = (words[0].get("surge") or 0) or 1
     for w in words:   # the page's size rule: relative to the biggest word, flattened a little
         w["_r"] = min(1.15, ((w.get("surge") or 0) / ref) ** 0.8) if ref > 0 else 0
-        w["_r"] = 0.25 + 0.75 * w["_r"]
+        w["_r"] = 0.4 + 0.6 * w["_r"]   # the smallest words stay readable as a thumbnail
 
-    top, bottom, side = 40, 92, 48          # room for the name along the bottom
+    top, bottom, side = 36, 118, 52         # room for the name along the bottom
     box_w, box_h = W - 2 * side, H - top - bottom
     placed = _layout(words, 90, box_w / box_h)
     minx, maxx = min(p[0] for p in placed), max(p[0] + p[2] for p in placed)
@@ -79,12 +79,12 @@ def render(snapshot: dict | None) -> bytes | None:
                fill=_color(w.get("recent") or 0, w.get("fresh") or 0))
 
     # the name along the bottom: the ring logo, "Snapshot", and what it is
-    cy = H - 46
-    d.ellipse((side, cy - 13, side + 26, cy + 13), outline=INK, width=5)
-    name = _font(34, 650)
-    d.text((side + 40, cy), "Snapshot", font=name, fill=INK, anchor="lm")
-    tag = _font(26, 500)
-    d.text((W - side, cy), "what the internet is talking about, right now", font=tag, fill=INK3, anchor="rm")
+    cy = H - 60
+    d.ellipse((side, cy - 20, side + 40, cy + 20), outline=INK, width=8)
+    name = _font(54, 680)
+    d.text((side + 58, cy), "Snapshot", font=name, fill=INK, anchor="lm")
+    tag = _font(36, 520)
+    d.text((W - side, cy), "what's trending, right now", font=tag, fill=(150, 150, 150), anchor="rm")
     out = io.BytesIO()
     im.save(out, "PNG", optimize=True)
     return out.getvalue()
