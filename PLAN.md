@@ -182,7 +182,8 @@ first 14 hours. Start from it rather than from scratch:
         against a stored result, with and without embeddings.
   - [x] Word and headline memory out of `server.py` into `memory.py`; types on the server's untyped functions
         (the fixed replay's output unchanged).
-  - [ ] Experiment switches (`?motion`, `?layout`) off the page; `experiments/` tidied.
+  - [x] Experiment switches (`?motion`, `?layout`) off the page (fade and keep-in-place stay); `experiments/` checked
+        and indexed in EXPERIMENTS.md, nothing deleted (every output is cited or another script's input).
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:
   stronger when one story has everyone, softer when attention is scattered. No new word rules; see EXPERIMENTS.md E5.

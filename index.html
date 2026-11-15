@@ -386,8 +386,6 @@ function groupByEvent(list, cap) {
 // related word they sit with. If that leaves the cloud much looser than a fresh packing would be, or the window
 // changed shape, the whole cloud is packed afresh. Positions are in the layer's own space; the layer is moved and
 // scaled to fit, so recentring glides the whole cloud as one instead of nudging every word.
-const MOTION = new URLSearchParams(location.search).get('motion') || 'fade';     // experiment: fade | glide
-const LAYOUT = new URLSearchParams(location.search).get('layout') || 'keep';     // experiment: keep | fresh
 let fit = 0, sizeRef = 0;
 function pack(list, groups, aspect, anchors) {
   const gx = 5, gy = 2, placed = [], at = new Map();
@@ -435,7 +433,7 @@ function drawCloud(fresh = false) {
     let el = WORDS.get(t.key);
     if (!el) {
       WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
-      el.style.animationDelay = (first ? i * 12 : MOTION === 'fade' ? 250 : 0) + 'ms';   // fade: arrive once the leavers have gone
+      el.style.animationDelay = (first ? i * 12 : 250) + 'ms';   // arrive once the leavers have gone
     }
     el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);     // the biggest movers orange
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
@@ -451,7 +449,7 @@ function drawCloud(fresh = false) {
   const aspect = Math.max(0.5, Math.min(2.4, W / H)), groups = groupTerms(list);
   const room = L => Math.min(1.5, (W - 16) / L.w, (H - 16) / L.h);
   let L = pack(list, groups, aspect, null);
-  if (!first && !fresh && LAYOUT === 'keep' && before.size) {
+  if (!first && !fresh && before.size) {
     const kept = pack(list, groups, aspect, new Map([...before].map(([k, b]) => [k, b])));
     if (room(kept) > room(L) * 0.8) L = kept;   // otherwise it has drifted loose: start over
   }
@@ -466,7 +464,7 @@ function drawCloud(fresh = false) {
     const T = `translate(${(c.x - el.offsetWidth / 2).toFixed(1)}px, ${(c.y - el.offsetHeight / 2).toFixed(1)}px)`;
     el._at = c;
     clearTimeout(el._hop);
-    if (!b || MOTION !== 'fade') { el.style.transform = T; continue; }
+    if (!b) { el.style.transform = T; continue; }
     // a nudge glides; a real jump (24px or more on screen) fades out and back in at its new spot
     const d = Math.hypot(c.x - b.x, c.y - b.y) * fit;
     if (d >= 24) { hops.push([el, T]); continue; }
@@ -478,7 +476,7 @@ function drawCloud(fresh = false) {
     el.offsetWidth; el.style.transition = ''; el.style.scale = '';
     el.style.transform = T;
   }
-  // fade: a word that has to move fades out, jumps, and fades back in, instead of sliding across the cloud
+  // a word that has to move fades out, jumps, and fades back in, instead of sliding across the cloud
   for (const [el, T] of hops) {
     el.classList.add('hop');
     el._hop = setTimeout(() => {

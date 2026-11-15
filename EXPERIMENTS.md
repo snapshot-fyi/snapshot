@@ -3,6 +3,27 @@
 Ideas tested against the fact store before they shape the product. Each states a hypothesis, how it is measured,
 what it must beat, and what would make us drop it. Results go under each experiment as they come in.
 
+## The scripts (`experiments/`, as of 2026-11-15)
+
+All dev only, never deployed. Each is kept: the scripts reproduce a result below, and the data files are the evidence
+(hand labels, paid model outputs) or another script's input. Checked against today's code on 2026-11-15: every
+name they use from the app still exists; e5_record.py was run on a short stretch.
+
+| Script | For | Runs on | Needs |
+|---|---|---|---|
+| `e1_join_pairs.py` | E1: dump the tracker's join tests | a raw log | the model |
+| `e1_embed_compare.py` | E1: other embedding models on the labelled joins | `e1_join_pairs.jsonl`, `e1_join_labels.json` | sentence-transformers, downloads models |
+| `titles_cases.py` | E2: pick events to title | a fact store | the model |
+| `titles_bakeoff.py` | E2: title them several ways, grade | `titles_cases.json` | API keys for paid methods (`--dry-run` prices it) |
+| `titles_phrases.py` | E2: free phrase titles | `titles_cases.json` | nothing extra |
+| `signatures.py` | E2: event signatures | `titles_events_all.json`, `titles_out/` | nothing extra |
+| `e3_matching.py` | E3: signatures in joining and reviving | the E1 labels, a fact store (`--db`) | the model |
+| `e5_record.py` | E5: record a replay once | a fact store (`--db`) | the model |
+| `e5_snapshot.py` | E5: the parts, in seconds | `e5_record.py`'s recording (some hours of it: a few minutes is too short for its averages) | nothing extra |
+
+Outputs (`*.md`, `*.json` beside them, `titles_out/`, `e5_results.txt`) are what the results below cite; rerunning a
+script overwrites its own.
+
 ## E1: Early detection ("about to blow up")
 
 ### The heart of it
