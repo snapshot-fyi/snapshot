@@ -215,7 +215,12 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
   - 2026-11-15, `loadtest.py` on a local server held to 1 CPU and 512MB: **6,000 viewers (~600 requests/s), no errors**,
     checks p99 under 10ms, new-cloud fetches p99 ~100ms, 115MB of memory, polls unaffected. The one weak spot, 1% of
     new-cloud fetches stalling a full second, was the stdlib's backlog of 5 connections: raised to 512. The 204 checks
-    are no longer logged. Still to check: production, whose shared CPU is throttled under sustained load.
+    are no longer logged.
+  - Production, same day: **1,000 viewers (~100 requests/s) for 3 minutes, no errors.** Checks p50 70ms / p99 ~110ms,
+    new clouds p99 ~200ms (most of it the round trip from the test machine); two short blips to ~1.2s p95 and ~450ms,
+    likely the minute's poll on the shared CPU. The machine averaged ~12% CPU since boot, test included, with no
+    noticeable steal (no throttling). Comfortable for a launch; if a front page brings far more, the next steps are a
+    bigger CPU (`performance-1x`) or a slower check for idle tabs.
 - **Analytics** (below), so launch traffic and its referrers are counted.
 
 **Where to post:** Show HN (HN is one of the sources); r/InternetIsBeautiful; a "how it works" write-up (nine sources,
