@@ -572,3 +572,31 @@ next to the wave front; telling new stories from returning ones.
 - Breadth as ground truth favours text-heavy news sources; a story big on YouTube alone can't count.
 - Lead is measured against reaching 3+ platforms, which is itself when sources pick a story up, not when people
   first cared.
+
+## E6: Grouping hints (2026-11-15, one poll; no change shipped)
+
+### Question
+Can a short description written into an item's `desc` (which only the event grouping reads) steer the embeddings when
+a title alone misleads them? The case: the Twitch stream "Rocket League · RocketLeague" was grouped into the Vulcan
+rocket launch event (#278), bridged by Google Trends' bare topic "rocket", so the word "rocket" counted it.
+
+### Method
+`experiments/e6_hints.py`: one real poll of all nine sources (`experiments/e6_poll.json`, 448 headlines, from the
+server's raw log), clustered as `server.events()` does, with each hint wording in Twitch streams' `desc`.
+
+### Results
+
+| Hint for a Twitch stream | Events | Biggest Twitch event | Twitch events shared with other sources | Rocket League |
+|---|---|---|---|---|
+| none (today) | 275 | 10 | 7 (Minecraft+YouTube, GTA+Wikipedia, LoL+YouTube…) | in the launch event |
+| "A live Twitch stream of the video game G by S" | 256 | **30** (WoW, Minecraft, Overwatch, Fortnite merged) | 5 (Minecraft lost its YouTube link) | **own event** |
+| "G" / "G (video game)" / "the video game G" | 264-266 | 17 (Just Chatting) | 7 | in the launch event |
+| "G video game livestream" | 255 | 31 | 7 | in the launch event |
+| "S playing the video game G" | 276 | 10 | 7 | in the launch event |
+
+### Conclusion
+With this static embedding model (a weighted average of word vectors), a hint either adds too little to move a title,
+or adds shared wording that pulls every item of the source together. Only the long template fixed Rocket League, and
+it cost more than it saved. Not shipped. A hint is worth trying only where it is a real, item-specific fact
+(Wikipedia's short description of an article, say), and only after the same check: events, the biggest blob, and the
+cross-source links kept.
