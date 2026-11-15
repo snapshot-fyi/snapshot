@@ -600,3 +600,28 @@ or adds shared wording that pulls every item of the source together. Only the lo
 it cost more than it saved. Not shipped. A hint is worth trying only where it is a real, item-specific fact
 (Wikipedia's short description of an article, say), and only after the same check: events, the biggest blob, and the
 cross-source links kept.
+
+### Other models (`experiments/e6_models.py`, same poll)
+Each model's grouping threshold set so the plain poll splits into as many events as the current model's (275), since
+each scores similarity on its own scale. Hints: none, the full sentence, and short ("the video game G").
+
+| Model | Hint | Biggest Twitch event | Events shared by Twitch and others | Minecraft keeps YouTube | Rocket League grouped with |
+|---|---|---|---|---|---|
+| potion (current) | none | 10 | 7 | yes | **the Vulcan launch** (HN, Google News, Lemmy, Bluesky) |
+| potion | full | 30 | 5 | no | only Rocket League |
+| bge-small | none | 40 | 3 | yes | other Twitch streams + a League of Legends video |
+| bge-small | full | 92 | 1 | no | Twitch blob |
+| Qwen3-0.6B | none | 36 | 6 | yes | Twitch + HN + YouTube strays |
+| Qwen3-0.6B | full | 81 | 0 | no | Twitch blob |
+| **Qwen3-0.6B + "identify the specific news event or topic"** | **none** | **9** | **7** | **yes** | **only Rocket League** |
+| Qwen3-0.6B + instruction | full | 97 | 0 | no | Twitch blob |
+
+nomic-embed v1.5 didn't run (its model code no longer loads, as in E1).
+
+- **Hints hurt every model.** The full sentence merges 30-97 streams; the bigger the model, the more it reads the
+  shared sentence. The short hint is mostly harmless but doesn't help.
+- **Only the instruction-tuned Qwen, with no hint, gets this case right** without blobs or lost links. But it is one
+  case on one poll, E1's 137 labelled joins found it barely better than the current model (0.91 vs 0.89), it needs
+  ~1.2GB of memory (the machine has 512MB) and ~60ms a headline on a laptop CPU, about 1,000x the current model.
+- **Next, if this matters:** collect real grouping mistakes from production (cases like this one) into a labelled set
+  and score models on that, rather than on one example.
