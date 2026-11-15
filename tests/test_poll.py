@@ -818,7 +818,7 @@ class Serving(unittest.TestCase):
             self.assertIn(b"<html", body.lower())
 
     def test_the_app_manifest_and_icons_are_served(self):
-        status, kind, body = self.get("/manifest.webmanifest")
+        status, kind, body = self.get("/manifest.webmanifest?v=2")   # the page links it with a version, to get past old caches
         self.assertEqual((status, kind), (200, "application/manifest+json"))
         icons = [i["src"] for i in json.loads(body)["icons"]]
         for path in icons + ["/icon.svg", "/icons/apple-touch-icon-light.png", "/icons/apple-touch-icon-dark.png",
