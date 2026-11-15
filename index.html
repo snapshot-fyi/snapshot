@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Snapshot</title>
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -49,6 +49,11 @@
     --quiet: 36%; --loud: 84%; --rel: 80%;
     --accent: hsl(9 90% 60%); --accent-deep: hsl(11 95% 72%); }
   * { box-sizing: border-box; }
+  /* viewport-fit=cover: the page runs under the phone's home indicator, which iOS would otherwise paint white in an
+     installed app; the info button keeps clear of it (env(safe-area-inset-bottom)) */
+  html { background: var(--bg); }
+  :root { --side: max(clamp(16px, 3vw, 40px), env(safe-area-inset-left), env(safe-area-inset-right));   /* clear of a sideways notch */
+    --foot: max(20px, calc(env(safe-area-inset-bottom) + 8px)); }                                          /* above the home indicator */
   body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 
@@ -56,7 +61,7 @@
      ring is the live signal; everything else (sources, how to read it) is in the info panel. */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   header { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
-    padding: 20px clamp(16px, 3vw, 40px); pointer-events: none; }
+    padding: 20px var(--side); pointer-events: none; }
   header > * { pointer-events: auto; }
   .brand { display: flex; align-items: center; gap: 8px; }
   .ring { width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--ink3); }   /* grey: no source reachable */
@@ -98,9 +103,9 @@
   #theme-btn svg { width: 13px; height: 13px; }
   #theme-btn .sun { display: none; }
   .is-dark #theme-btn .sun { display: block; } .is-dark #theme-btn .moon { display: none; }
-  #info-btn { position: fixed; z-index: 5; right: clamp(16px, 3vw, 40px); bottom: max(20px, env(safe-area-inset-bottom));
+  #info-btn { position: fixed; z-index: 5; right: var(--side); bottom: var(--foot);
     font: italic 600 12px/1 Georgia, serif; }
-  #info { position: fixed; z-index: 10; right: clamp(16px, 3vw, 40px); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 34px);
+  #info { position: fixed; z-index: 10; right: var(--side); bottom: calc(var(--foot) + 34px);
     width: 340px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 80px); overflow-y: auto; background: var(--card);
     border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--shadow);
     padding: 16px; color: var(--ink2); font-size: 12px; animation: pop-in .16s var(--ease); }
