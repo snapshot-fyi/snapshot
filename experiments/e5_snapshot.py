@@ -484,9 +484,126 @@ def focus(data, evs):
                   f"{titles_of(data, e, None, 1)[0][:60]}")
 
 
+
+def g_sources(n):
+    """1 source 1, 2 sources 2, 3 sources 2.5, 4 sources 2.75...: each new source adds half what the one before did,
+    so the jump from one to two is the biggest."""
+    return 3 - 2 * 0.5 ** (n - 1)
+
+
+def rebuild(data, rule):
+    """The cloud's words rebuilt from each poll's recorded headlines (every headline in the window, at its pull), under
+    a rule, then sized by surge over 6h as today. rule "today": cloud.build's (2+ headlines of one event, score = summed
+    pull x (1 + 0.5 per extra source)); "scaled": no minimum, score = summed pull x g_sources(sources), across every
+    headline with the word; "per-story": no minimum, but only the word's strongest story counts, x g_sources.
+    Approximates the server: no live/fading gate and no Google Trends story grouping. Returns polls like recorded."""
+    import cloud
+    toks, out, mem = {}, [], {}
+    for p in data["polls"]:
+        t, terms = p["t"], {}
+        for u, sid, pull, e, live in p["heads"]:
+            if u not in toks:
+                ks, seen = [], set()
+                for raw in cloud.tokenize(data["meta"][u][2]):
+                    k = raw.lower()
+                    if k not in seen and cloud.term_ok(raw, k):
+                        seen.add(k)
+                        ks.append((k, raw))
+                toks[u] = ks
+            for k, raw in toks[u]:
+                d = terms.setdefault(k, {"label": raw, "hits": []})
+                if raw[0].isupper() and not d["label"][0].isupper():
+                    d["label"] = raw
+                d["hits"].append((u, sid, pull, e))
+        words = []
+        for k, d in terms.items():
+            hits = d["hits"]
+            if rule in ("today", "today+curve"):
+                per = defaultdict(set)
+                for u, sid, pull, e in hits:
+                    per[e].add(u)
+                hits = [h for h in hits if h[3] is not None and len(per[h[3]]) >= 2]
+                if len({h[0] for h in hits}) < 2:
+                    continue
+            if rule == "per-story":   # no minimum, but a word counts within one story: its strongest one
+                per = defaultdict(list)
+                for h in hits:
+                    per[h[3] if h[3] is not None else ("own", h[0])].append(h)
+                hits = max(per.values(), key=lambda hs: sum(h[2] for h in hs) * g_sources(len({h[1] for h in hs})))
+            srcs = {h[1] for h in hits}
+            mass = sum(h[2] for h in hits)
+            f = (1 + 0.5 * (len(srcs) - 1)) if rule == "today" else g_sources(len(srcs))   # "today+curve": today's
+                                                                                          # minimum, g_sources' curve
+            words.append({"key": k, "label": d["label"], "score": mass * f, "sources": sorted(srcs),
+                          "stories": [h[0] for h in hits], "n": len({h[0] for h in hits})})
+        words.sort(key=lambda w: -w["score"])
+        words = words[:140]
+        for w in words:
+            m = mem.setdefault(w["key"], Ewm(USUAL))
+            mean = m.mean if m.mean is not None else w["score"]
+            w["surge"] = max(0.0, w["score"] - mean)
+        now = {w["key"]: w["score"] for w in words}
+        for k, m in mem.items():
+            m.add(t, now.get(k, 0.0))
+        out.append({"t": t, "heads": p["heads"], "words": words})
+    return {"meta": data["meta"], "polls": out}
+
+
+def scaled(data, evs):
+    """Part O: drop the 2-headline minimum and let sources scale instead (g_sources). Same measures as before, plus
+    how many of the top words now stand on a single headline or a single platform."""
+    import contextlib, io
+    print(f"\n== O. the 2-headline minimum vs sources as a scaling factor (top {TOP}, rebuilt from the headlines)")
+    print(f"{'rule':11s} {'turnover/min':>12s} {'recall 3+':>9s} {'precision 2+':>12s} {'1 headline':>10s} "
+          f"{'1 platform':>10s} {'stories':>7s}")
+    res = {}
+    for rule in ("today", "today+curve", "scaled", "per-story"):
+        d = rebuild(data, rule)
+        tops = [top_by(p["words"], lambda w: w["surge"]) for p in d["polls"]]
+        churn = st.mean(1 - jacc(set(a), set(b)) for a, b in zip(tops[1:], tops))
+        with contextlib.redirect_stdout(io.StringIO()):
+            r, pr = breadth(d, evs, tops)
+        one_h, one_p, n_ev = [], [], []
+        for p, top in zip(d["polls"], tops):
+            ws = {w["key"]: w for w in p["words"]}
+            one_h.append(sum(ws[k]["n"] == 1 for k in top) / max(1, len(top)))
+            one_p.append(sum(len(ws[k]["sources"]) == 1 for k in top) / max(1, len(top)))
+        for i, top in enumerate(tops):
+            n_ev.append(len({word_events(d, i).get(k) for k in top}))
+        print(f"{rule:11s} {churn:12.0%} {r:9.0%} {pr:12.0%} {st.mean(one_h):10.0%} {st.mean(one_p):10.0%} "
+              f"{st.median(n_ev):7.0f}")
+        res[rule] = (d, tops)
+    timing(data, evs, {k: v[1] for k, v in res.items()})
+    for frac in (.3, .6, .95):
+        i = int(frac * (len(data["polls"]) - 1))
+        print(f"\n-- {hhmm(data['polls'][i]['t'])} UTC")
+        for rule, (d, tops) in res.items():
+            ws = {w["key"]: w for w in d["polls"][i]["words"]}
+            print(f"  {rule:7s}", ", ".join(ws[k]["label"] + ("¹" if ws[k]["n"] == 1 else "") for k in tops[i][:16]))
+    print("  (¹ a word from a single headline)")
+
+
+
+def overlap(data, evs):
+    """Part P: do the platforms repeat each other? For every event, the platforms it reached during its life; for each
+    platform, the share of its stories each other platform also carried, and how many of the stories that reached 3+
+    platforms would fall below 3 without it."""
+    reach = {e: frozenset().union(*(v[4] for v in s.values())) for e, s in evs.items() if e is not None and e >= 0}
+    S = sorted({sid for r in reach.values() for sid in r})
+    print("\n== P. overlap: of a row platform's stories, the share the column platform also carried (diagonal: count)")
+    print("        " + " ".join(f"{c:>7s}" for c in S))
+    for a in S:
+        A = [e for e, r in reach.items() if a in r]
+        print(f"{a:7s} " + " ".join(f"{len(A):7d}" if a == b else
+                                    f"{sum(1 for e in A if b in reach[e]) / len(A):7.0%}" for b in S))
+    wide = [e for e, r in reach.items() if len(r) >= 3]
+    print(f"stories that reached 3+ platforms: {len(wide)}; without each platform, how many fall below 3:")
+    print("  " + ", ".join(f"{a} {sum(1 for e in wide if a in reach[e] and len(reach[e] - {a}) < 3)}" for a in S))
+
+
 def main():
     path = sys.argv[1]
-    parts = set(sys.argv[2:]) or set("ABCDEFGHIKLMN")
+    parts = set(sys.argv[2:]) or set("ABCDEFGHIKLMNOP")
     data = load(path)
     evs = series(data)
     print(f"{len(data['polls'])} polls, {hhmm(data['polls'][0]['t'])} to {hhmm(data['polls'][-1]['t'])} UTC, "
@@ -517,6 +634,10 @@ def main():
         blinks(data)
     if "N" in parts:
         focus(data, evs)
+    if "O" in parts:
+        scaled(data, evs)
+    if "P" in parts:
+        overlap(data, evs)
     if "K" in parts:
         timing(data, evs, wt if "G" in parts else {"surge": tops})
 

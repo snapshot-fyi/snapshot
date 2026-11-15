@@ -16,7 +16,7 @@ measure  same as today turnover/min recall 3+ precision 2+
 surge              44%           7%       50%          95%
 ratio              31%           7%       46%          92%
 z                  42%           8%       47%          93%
-bayes              36%           7%       47%          93%
+bayes              36%           7%       46%          92%
 
 == D. stories instead of words (top 5 events)
 ranked by turnover/min platforms recall 3+
@@ -152,6 +152,50 @@ memory  turnover/min recall 3+
     Sun 01:00  34.8 stories, top takes 10%: ground stop
     Sun 03:00  35.6 stories, top takes 11%: ground stop
     Sun 02:00  38.4 stories, top takes 9%: ground stop
+
+== O. the 2-headline minimum vs sources as a scaling factor (top 20, rebuilt from the headlines)
+rule        turnover/min recall 3+ precision 2+ 1 headline 1 platform stories
+today                 8%       39%          76%         0%        20%      10
+today+curve           8%       39%          81%         0%        12%      10
+scaled                9%       32%          60%         0%         0%      13
+per-story             8%       39%          89%         0%        14%       9
+
+== K. lead: first word in the top, minus first time on 3+ platforms (minutes; negative = early)
+  today                median  -165m, early in 77%, never shown 3 of 34
+  today+curve          median  -165m, early in 77%, never shown 3 of 34
+  scaled               median  -135m, early in 81%, never shown 3 of 34
+  per-story            median   -32m, early in 66%, never shown 5 of 34
+
+-- Sat 06:41 UTC
+  today   Ground, Stop, US, Nationwide, Season, Flights, Boebert, FAA, Colorado, race, Measles, Final, Lauren, status, Airports, Cruise
+  today+curve Ground, Stop, Nationwide, Flights, Season, US, FAA, Boebert, Colorado, race, Lauren, Final, Cruise, Tanker, Airports, Trump
+  scaled  Ground, Stop, Season, Final, Nationwide, Colorado, US, FAA, AI, Boebert, Lauren, football, Flights, Models, Behind, ship
+  per-story Ground, Stop, Nationwide, Flights, FAA, Colorado, Boebert, Lauren, Cruise, Tanker, ship, Airports, Measles, US, status, scandal
+
+-- Sat 20:39 UTC
+  today   Illinois, Italy, fines, Meta, photos, users, Schumer, Dan, Hicks, 805M, Hartman, Auburn, Football, Sam, State, AI
+  today+curve Illinois, photos, Dan, Hicks, Italy, fines, Meta, users, Hartman, Football, 805M, Sam, AI, Bomb, Godzilla, Auburn
+  scaled  State, Football, photos, Illinois, Game, California, midterms, Sam, Meta, Prediction, Georgia, Hartman, Northern, Dan, users, Italy
+  per-story Dan, Hicks, Italy, fines, Meta, users, Hartman, Sam, 805M, Bomb, Godzilla, Auburn, Schumer, accessing, photos, Russell
+
+-- Sun 13:39 UTC
+  today   Miami, Airport, Jensen, Hicks, Dan, Anthropic, IPO, NFL, Lutnick, Huang, Days, Black, Nintendo, Friday, Lives, Rankings
+  today+curve Miami, Airport, Anthropic, NFL, IPO, Dan, Hicks, Lutnick, Rankings, Football, Days, Black, Nintendo, Friday, Lives, Lavigne
+  scaled  Miami, Airport, Dies, people, College, Space, Family, Lutnick, summit, Watch, NFL, Days, Rules, Day, Black, Team
+  per-story Miami, Airport, Anthropic, collide, IPO, Dan, Hicks, Lutnick, GTA, Days, Black, Nintendo, Friday, Lives, Avril, Lavigne
+  (¹ a word from a single headline)
+
+== P. overlap: of a row platform's stories, the share the column platform also carried (diagonal: count)
+           bsky   gnews gtrends      hn   masto    wiki      yt
+bsky        104     53%     42%     19%     21%     22%      3%
+gnews       27%     202     40%     12%     12%     12%      3%
+gtrends      5%      9%     845      2%      2%      4%      1%
+hn          27%     33%     24%      75     15%     15%      5%
+masto       54%     59%     37%     27%      41     15%      2%
+wiki        39%     42%     54%     19%     10%      59     10%
+yt           8%     19%     25%     11%      3%     17%      36
+stories that reached 3+ platforms: 60; without each platform, how many fall below 3:
+  bsky 28, gnews 28, gtrends 24, hn 10, masto 12, wiki 17, yt 1
 
 == K. lead: first word in the top, minus first time on 3+ platforms (minutes; negative = early)
   surge                median  -125m, early in 74%, never shown 3 of 34

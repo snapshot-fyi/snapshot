@@ -485,6 +485,41 @@ pull shares), ranges 16-45, median 25. Most focused: Friday night's nationwide g
 taking 21%) and Saturday's Jensen Huang resignation; most scattered: Sunday night (38). It reads like the internet's
 pulse: how much one story has everyone's attention.
 
+### Do the platforms overlap? (would X just repeat Mastodon and Bluesky?)
+
+Over the 46h, the platforms each story reached during its life. Mastodon and Bluesky barely share stories: of the
+123 stories on either, 18% were on both (of Bluesky's 104, 21% reached Mastodon; of Mastodon's 41, 54% reached
+Bluesky). Of the 60 stories that reached 3+ platforms, Bluesky carried 75%, and 28 of them would have fallen below 3
+platforms without it (Google News 28, Google Trends 24, Wikipedia 17, Mastodon 12, Hacker News 10, YouTube 1). Each
+social network brought its own conversations, so X (and Reddit) would more likely widen the picture than repeat it;
+untested, since neither is configured.
+
+### The 2-headline minimum vs sources as a scaling factor
+
+Asked: drop the rule that a word needs 2+ headlines, and let the number of sources scale its score instead, with
+the jump from 1 to 2 the biggest. Rebuilt from the recorded headlines (approximate: no live/fading gate, no Google
+Trends story grouping), sized by surge over 6h, top 20. `g` = 1, 2, 2.5, 2.75... for 1, 2, 3, 4 sources (each new
+source adds half what the last did); today's factor is 1, 1.5, 2, 2.5.
+
+| rule | turnover/min | recall 3+ | precision 2+ | single-platform words | stories | lead |
+|---|---|---|---|---|---|---|
+| today: 2+ headlines in one story, ×(1 + 0.5 per source) | 8% | 39% | 76% | 20% | 10 | −165m |
+| **today's minimum, ×g** | 8% | 39% | **81%** | **12%** | 10 | **−165m** |
+| no minimum, ×g, across all headlines | 9% | 32% | 60% | 0% | 13 | −135m |
+| no minimum, ×g, the word's strongest story only | 8% | 39% | 89% | 14% | 9 | −32m |
+
+- Single-headline words never reach the top 20 under any rule: one headline's pull is too small. What the minimum
+  decides is the rest of the cloud: without it, 11% of the 140 words come from a single headline (all the words of a
+  prominent one: "Allegedly, Engineered, Scarcity, Funding"), and more of them flicker (19% of stays 2m or less vs
+  15%).
+- Without the minimum and without "same story", generic words pile up across unrelated headlines: "State", "Game",
+  "people", "Family", "Day", "Team".
+- Keeping "same story" but dropping the minimum gives the cleanest top, but loses most of the lead (−32m): today a
+  word counts in every story it repeats in, which is what lets a story's words rise while it is still small.
+- **The curve alone is a free improvement**: with today's minimum kept, `g` keeps the lead, recall and turnover and
+  cuts single-platform words in the top from 20% to 12%. Not adopted yet (a change to `cloud.py`'s score, which needs
+  `RULES_VERSION` bumped and a startup replay).
+
 ### What a snapshot is
 
 The data suggest the cloud is already a specific, defensible thing: **the wave front**, words rising across
