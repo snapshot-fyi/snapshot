@@ -352,8 +352,7 @@ function wordEl(t) {
   el.addEventListener('click', e => {
     e.stopPropagation();
     if (justDragged()) return;
-    const lit = (touched || pinned) && wasLit;
-    if (lastPointer === 'touch' && touched !== el && pinned !== el && !lit) {
+    if (lastPointer === 'touch' && touched !== el && pinned !== el && !wasLit) {   // lit when the finger landed: open
       pinned = null; hidePop(true);
       touched = el; setFocus(el._t);
       return;
