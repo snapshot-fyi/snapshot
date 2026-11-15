@@ -354,7 +354,9 @@ function wordEl(t) {
     e.stopPropagation();
     if (justDragged()) return;
     if (lastPointer === 'touch' && touched !== el && pinned !== el && !wasLit) {   // lit when the finger landed: open
+      const closing = !pop.hidden;
       pinned = null; hidePop(true);
+      if (closing) return;   // a tap away from an open card only closes it, with its highlight, not lighting a new word
       touched = el; setFocus(el._t);
       return;
     }
