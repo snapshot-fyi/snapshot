@@ -182,7 +182,26 @@ Both share one piece: a notification points at a moment, and the scrubber is whe
      text only; a first version can skip the image). Tapping it opens the cloud at that moment with that word's card open.
    - Ruled out: periodic background sync (Chrome only, vague timing, can't react to a spike).
 
-**Still to decide:** the quiet hours by default; whether people can choose how many notifications they get (a single
+**What to save (thought through 2026-11-15, on hold).** Everything can be rebuilt from the fact store, so saved
+snapshots are a cache tagged with the rules version, not a new truth. But one moment can't be rebuilt alone: a word's
+size needs its 6h usual level, so 2:14pm means replaying ~24h of polls up to it (the 90-minute fixture takes ~1.7s on
+a laptop; a day would be minutes on Fly's one shared CPU). Fine as a background job, far too slow for a scrubber; a
+rebuild also shows today's rules and different event ids, not what was shown.
+- Save one **frame** per minute: `updated`, rules version, each word's key, label, surge, recent, fresh, sources, and
+  its stories as fact-store item ids with their pull, plus those stories' shades. Titles and URLs are already in
+  `items` (stories are 56KB of today's 85KB snapshot), so a frame is ~2KB gzipped: ~3MB/day, ~1GB/year. Every minute
+  for 30 days, then one per 15 minutes.
+- `/api/cloud?at=` rebuilds the full snapshot from the frame plus `items`, so the page reads it as today.
+- Event scores are already saved every 5 minutes (`event_scores`), so an event-based day view needs nothing new.
+
+**A day view (on hold).** Three shapes, maybe together:
+1. **Ribbon:** the day's activity as a sparkline, each spike labelled with its event; tapping scrubs there. It doubles
+   as the scrubber's bar, so day view and scrubbing become one screen.
+2. **Day cloud:** words sized by attention over the whole day, shaded by when they peaked.
+3. **Top stories of the day:** events ranked by total surge (Phase 3's "Today"), with peak time and platforms.
+
+**Still to decide:** which day view (leaning: ribbon first, day cloud later); a day as the viewer's midnight to
+midnight or a rolling 24h (frames make either cheap); the quiet hours by default; whether people can choose how many notifications they get (a single
 "big stories only" setting to start); where history older than 7 days thins to.
 
 ## Open decisions
