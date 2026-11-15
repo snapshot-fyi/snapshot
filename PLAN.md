@@ -242,6 +242,7 @@ fills around March 2027** even without frames: grow it (Fly volumes are about $0
   Backblaze B2 (~$0.006/GB-month, 10GB free), Tigris on Fly (~$0.02/GB-month, a free tier, and `fly storage create`
   sets the app's secrets itself), AWS S3 (~$0.023). At ~4GB in the first year, any of them is free or under $1 a
   month. Leaning: R2 or B2, so the backup isn't with the same provider as the app.
+- **Chosen: Cloudflare R2** (2026-11-15). Steps 1 and 2 built in `offsite.py`; on once Sam sets the `R2_*` secrets.
 - The storage keys are Fly secrets, set by Sam; uploads must keep the no-credentials-in-stored-responses rule.
 
 ## Open decisions

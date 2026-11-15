@@ -1,6 +1,7 @@
 *
 !server.py
 !memory.py
+!offsite.py
 !sources.py
 !schema.py
 !store.py

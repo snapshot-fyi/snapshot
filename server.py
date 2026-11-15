@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
-import cloud, embed, memory, rawlog, schema, signature, sources, store, tracker
+import cloud, embed, memory, offsite, rawlog, schema, signature, sources, store, tracker
 from sources import SOURCES, NotConfigured
 
 # ---- where runtime data goes: next to the word memory (memory.SEEN_FILE) unless set
@@ -467,4 +467,8 @@ if __name__ == "__main__":
     print(f"related stories: {embed.NAME}" if _embedder else f"related stories: off, {why}", flush=True)
     print(f"Snapshot on http://{host}:{port}", flush=True)
     threading.Thread(target=poll_forever, daemon=True).start()
+    bucket = offsite.from_env()   # off-site copies of the raw log and the fact store (R2_* secrets), in their own thread
+    print(f"off-site copies: {bucket!r}" if bucket else "off-site copies: off, R2_* not set", flush=True)
+    if bucket:
+        threading.Thread(target=offsite.run, args=(bucket, RAW_DIR, DB_FILE), daemon=True).start()
     ThreadingHTTPServer((host, port), Handler).serve_forever()
