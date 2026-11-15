@@ -625,3 +625,35 @@ nomic-embed v1.5 didn't run (its model code no longer loads, as in E1).
   ~1.2GB of memory (the machine has 512MB) and ~60ms a headline on a laptop CPU, about 1,000x the current model.
 - **Next, if this matters:** collect real grouping mistakes from production (cases like this one) into a labelled set
   and score models on that, rather than on one example.
+
+## E7: A grouping test set (2026-11-15; labels awaiting Sam's check)
+
+### Question
+Is it worth paying for a better embedding model (or an LLM judge) to group headlines into stories? Answering that
+needs real grouping decisions with known answers, not one example (E6's Rocket League).
+
+### The set
+- `experiments/e7_headlines.json`: production's last 48 hours (2,731 unique headlines; Lemmy and Twitch only for
+  their first hour), each as its working item with the hours it was live.
+- `experiments/e7_pairs.py` → `e7_pairs.json`: 135 pairs of headlines live in the same hour, sampled across bands of
+  the current model's similarity (most between 0.25 and 0.45, around the grouping threshold of 0.35), 120 from
+  different sources, 20 involving Twitch or Lemmy. Pairs inside one story (a trend and its headlines, a Lemmy
+  cross-post) are left out.
+- `e7_labels.json`: labelled by Claude from the headlines and descriptions: **E** should be grouped (the same story,
+  or one specific subject: one game, one show, one saga), **T** the same kind of thing but a separate story, **U**
+  unrelated. 49 E, 46 T, 40 U; 19 marked as close calls. Sam is checking them (review page on claude.ai).
+
+### First scores (`experiments/e7_score.py`, before Sam's check)
+
+| Model | E vs the rest (AUC) | E vs same-kind (AUC) | Best accuracy (cut) | At the app's threshold |
+|---|---|---|---|---|
+| potion (current) | **0.886** | **0.832** | 0.807 (0.414) | 0.756 (0.35) |
+| bge-small | 0.876 | 0.816 | **0.859** (0.676) | |
+| Qwen3-0.6B | 0.849 | 0.818 | 0.793 (0.592) | |
+| Qwen3-0.6B + event instruction | 0.850 | 0.751 | 0.807 (0.700) | |
+
+- **No bigger model ranks pairs better than the current one.** This matches E1 (137 tracker joins).
+- **Bias to fix:** the pairs were chosen by the current model's similarity, which may favour it. Next: add pairs that
+  the other candidates find borderline, then score again, with an embedding API and an LLM judge alongside.
+- The app's threshold (0.35) groups a little too eagerly on these pairs (best cut 0.41); worth a look once the labels
+  are checked, through `metrics.py` rather than these pairs alone.
