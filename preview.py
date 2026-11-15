@@ -55,10 +55,14 @@ def render(snapshot: dict | None) -> bytes | None:
     if Image is None or not os.path.exists(FONT) or not snapshot or not snapshot.get("words"):
         return None
     words = sorted(snapshot["words"], key=lambda w: (-(w.get("surge") or 0), -(w.get("score") or 0)))[:WORDS]
-    ref = (words[0].get("surge") or 0) or 1
-    for w in words:   # the page's size rule: relative to the biggest word, flattened a little
-        w["_r"] = min(1.15, ((w.get("surge") or 0) / ref) ** 0.8) if ref > 0 else 0
-        w["_r"] = 0.4 + 0.6 * w["_r"]   # the smallest words stay readable as a thumbnail
+    # sizes spread across the words shown, smallest to biggest: the top 30 are all fairly big on the page (surge
+    # within ~3.5x of each other on 2026-11-15), so sizing them against the biggest alone drew only big and medium
+    # words. Spread from the smallest shown, curved so most words are small or medium and a few stand out.
+    hi = words[0].get("surge") or 0
+    lo = min(w.get("surge") or 0 for w in words)
+    for w in words:
+        t = ((w.get("surge") or 0) - lo) / (hi - lo) if hi > lo else 1.0
+        w["_r"] = 0.36 + 0.64 * t ** 1.3   # the smallest words stay readable as a thumbnail
 
     top, bottom, side = 36, 118, 52         # room for the name along the bottom
     box_w, box_h = W - 2 * side, H - top - bottom
