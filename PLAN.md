@@ -212,6 +212,10 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
 - **Load:** every open tab checks every 10s, so 1,000 visitors from an HN front page is ~100 requests/s on one
   shared CPU and a stdlib `ThreadingHTTPServer`. Mostly 204s, probably fine, but load-test it first, and slow the
   check for a tab nobody has touched in a while.
+  - 2026-11-15, `loadtest.py` on a local server held to 1 CPU and 512MB: **6,000 viewers (~600 requests/s), no errors**,
+    checks p99 under 10ms, new-cloud fetches p99 ~100ms, 115MB of memory, polls unaffected. The one weak spot, 1% of
+    new-cloud fetches stalling a full second, was the stdlib's backlog of 5 connections: raised to 512. The 204 checks
+    are no longer logged. Still to check: production, whose shared CPU is throttled under sustained load.
 - **Analytics** (below), so launch traffic and its referrers are counted.
 
 **Where to post:** Show HN (HN is one of the sources); r/InternetIsBeautiful; a "how it works" write-up (nine sources,

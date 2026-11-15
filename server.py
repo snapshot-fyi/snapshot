@@ -424,8 +424,20 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/manifest.webmanifest
     + ["apple-touch-icon-light.png", "apple-touch-icon-dark.png"]}
 
 
+class Server(ThreadingHTTPServer):
+    # the stdlib's backlog of 5 waiting connections overflowed when every open page fetched a new cloud at once: in a
+    # load test (loadtest.py, 3,000 viewers on one CPU, 2026-11-15) 1% of those fetches waited a full second for a
+    # dropped connection to be retried
+    request_queue_size = 512
+
+
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        # the 10-second "nothing new" checks would be one log line per open page every 10 seconds
+        if code != 204:
+            super().log_request(code, size)
 
     def end_headers(self) -> None:
         # the page, its app files and the cloud are always checked with the server, so an installed app or a reopened
@@ -471,4 +483,4 @@ if __name__ == "__main__":
     print(f"off-site copies: {bucket!r}" if bucket else "off-site copies: off, R2_* not set", flush=True)
     if bucket:
         threading.Thread(target=offsite.run, args=(bucket, RAW_DIR, DB_FILE), daemon=True).start()
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    Server((host, port), Handler).serve_forever()
