@@ -1,7 +1,7 @@
 # Snapshot
 
-A live word cloud of what the internet is talking about right now. A small Python server polls nine
-trending sources every minute (Hacker News, Reddit, X, Google Trends, Google News, YouTube,
+A live word cloud of what the internet is talking about right now. A small Python server polls ten
+trending sources every minute (Hacker News, Lemmy, Reddit, X, Google Trends, Google News, YouTube,
 Mastodon, Bluesky, Wikipedia), finds words that repeat across separate stories, scores them against
 their own recent history, and serves the result to a single-page frontend (`index.html`). A word's
 size shows how far it is above its usual level, its gray shows whether it is still climbing, and a

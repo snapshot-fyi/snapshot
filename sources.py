@@ -231,6 +231,25 @@ def hacker_news() -> list[Item]:
     ]
 
 
+def lemmy() -> list[Item]:
+    """lemmy.world's hot list across every community it sees (its own and federated), memes and all: the nearest thing
+    to Reddit's front page with an open API (Reddit stopped taking new API requests on 2026-10-31). Posts the instance
+    flags NSFW are left out. The url is the post's page on lemmy.world (for a meme that is the thing itself); a link
+    post's target goes in extra."""
+    d = http_json("https://lemmy.world/api/v3/post/list?sort=Hot&type_=All&limit=50")
+    out = []
+    for p in d.get("posts", []):
+        post, community, counts = p["post"], p.get("community") or {}, p.get("counts") or {}
+        if post.get("nsfw") or community.get("nsfw") or post.get("removed") or post.get("deleted"):
+            continue
+        extra = {"community": community.get("name", ""), "comments": counts.get("comments", 0)}
+        if post.get("url"):
+            extra["link"] = post["url"]
+        out.append(item(f"https://lemmy.world/post/{post['id']}", post["name"], value=counts.get("score", 0),
+                        since=iso(post.get("published")), about=(post.get("body") or "").strip()[:500], extra=extra))
+    return out
+
+
 def mastodon() -> list[Item]:
     out = []   # 20 is the API's page size: take two pages
     links = http_json("https://mastodon.social/api/v1/trends/links?limit=20")
@@ -274,6 +293,7 @@ def wikipedia() -> list[Item]:
 # (id, name, fetcher), in display order
 SOURCES = [
     ("hn", "Hacker News", hacker_news),
+    ("lemmy", "Lemmy", lemmy),
     ("reddit", "Reddit", reddit),
     ("x", "X", x_trends),
     ("gtrends", "Google Trends", google_trends),

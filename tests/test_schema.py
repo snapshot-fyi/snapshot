@@ -87,5 +87,20 @@ class View(unittest.TestCase):
             v1 = schema.upgrade(sid, old)
             self.assertEqual([w["url"] for w in schema.view(sid, v1)], [it["url"] for it in v1], sid)
 
+
+class Lemmy(unittest.TestCase):
+    def test_cross_posts_of_one_link_are_one_story(self):
+        from schema import view
+        items = [{"url": "https://lemmy.world/post/1", "title": "MediEvil is back", "value": 21,
+                  "extra": {"community": "games", "link": "https://n.example/medievil"}},
+                 {"url": "https://lemmy.world/post/2", "title": "MediEvil is back", "value": 23,
+                  "extra": {"community": "retrogaming", "link": "https://n.example/medievil"}},
+                 {"url": "https://lemmy.world/post/3", "title": "Me irl", "value": 30, "extra": {"community": "memes"}}]
+        w = view("lemmy", items)
+        self.assertEqual(w[0]["story"], w[1]["story"])
+        self.assertNotIn("story", w[2])
+        self.assertEqual(w[0]["meta"], "games · 21 pts")
+
+
 if __name__ == "__main__":
     unittest.main()

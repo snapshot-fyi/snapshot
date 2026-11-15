@@ -72,6 +72,8 @@ def _meta(sid: str, it: Item, x: dict[str, Any]) -> str:
     v = it.get("value")
     if sid == "hn":
         return f"{v or 0} pts"
+    if sid == "lemmy":
+        return f"{x.get('community', '')} · {v or 0} pts"
     if sid == "reddit":
         return f"r/{x.get('subreddit', '')} · {v or 0}"
     if sid == "x":
@@ -109,6 +111,8 @@ def view(sid: str, items: list[Item]) -> list[Working]:
         x = it.get("extra") or {}
         w: Working = {"title": _title(sid, it, x), "url": it["url"], "meta": _meta(sid, it, x), "value": it.get("value"),
              "ts": it.get("since"), "desc": it.get("about") or ""}
+        if sid == "lemmy" and x.get("link"):
+            w["story"] = x["link"]   # one link cross-posted to several communities is one story, not several
         if sid == "gtrends" and "trend" in x:
             w["story"] = x["trend"]   # a trend and its headlines are one story
             if "headlines" in x:

@@ -124,6 +124,12 @@ CANNED = {
     "trends/links": lambda url: [] if "offset" in url else [
         {"title": "Volcano erupts", "url": "https://n.example/1", "history": [{"uses": "5"}, {"uses": "2"}, {"uses": "99"}],
          "published_at": "2026-11-13T15:50:00Z", "description": "Lava"}],
+    "lemmy.world/api/v3/post/list": {"posts": [
+        {"post": {"id": 7, "name": "Volcano erupts near Reykjavik", "url": "https://n.example/volcano", "body": " Lava. ",
+                  "published": "2026-11-13T15:50:00Z"}, "community": {"name": "news"}, "counts": {"score": 412, "comments": 9}},
+        {"post": {"id": 8, "name": "Spicy", "nsfw": True}, "community": {"name": "x"}, "counts": {"score": 99}},
+        {"post": {"id": 9, "name": "Me irl"}, "community": {"name": "memes"}, "counts": {"score": 30}},
+        {"post": {"id": 10, "name": "Gone", "deleted": True}, "community": {"name": "news"}, "counts": {}}]},
     "getTrends": {"trends": [{"displayName": "Volcano", "link": "/profile/x", "startedAt": "2026-11-13T15:50:00Z"}]},
     "wikimedia.org": {"items": [{"articles": [{"article": "Main_Page", "views": 9}, {"article": "Special:Search", "views": 8},
                                               {"article": "Mount_St._Helens", "views": 7}, {"article": "-", "views": 6}]}]},
@@ -184,6 +190,14 @@ class Contract(unittest.TestCase):
 
     def test_mastodon_counts_the_last_two_days_of_posts(self):
         self.assertEqual(self.fetch(sources.mastodon)[0]["value"], 7)
+
+    def test_lemmy_keeps_the_hot_list_without_nsfw_and_links_to_the_post(self):
+        got = self.fetch(sources.lemmy)
+        self.assertEqual([it["title"] for it in got], ["Volcano erupts near Reykjavik", "Me irl"])
+        self.assertEqual(got[0], {"url": "https://lemmy.world/post/7", "title": "Volcano erupts near Reykjavik",
+                                  "value": 412, "since": T, "about": "Lava.",
+                                  "extra": {"community": "news", "comments": 9, "link": "https://n.example/volcano"}})
+        self.assertNotIn("link", got[1]["extra"])   # an image or text post: the post is the thing
 
     def test_bluesky_relative_links_become_absolute(self):
         self.assertEqual(self.fetch(sources.bluesky)[0]["url"], "https://bsky.app/profile/x")
