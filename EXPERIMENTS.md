@@ -395,3 +395,111 @@ and 153MB at peak.
 - Revival needs the ended event's headline texts, which live only in memory: after a restart, only events that end
   from then on can come back.
 - The FAA case (nationwide ground stop vs NYC's) is still not split: both stories share "ground stop" and "FAA".
+
+## E5: What is a snapshot? (2026-11-15, exploratory; nothing adopted)
+
+**Question.** Open play with the fundamentals, after a survey of how others decide what is surprising (Twitter's
+"velocity over its baseline", Google Trends' forecasting, SigniTrend's z-scores, Kleinberg's bursts, and in the brain
+stimulus-specific adaptation on several timescales, prediction errors, divisive normalization, novelty vs surprise).
+Which of those ideas would change what the cloud shows, and is there a more meaningful definition of the snapshot?
+
+**Data.** Production's fact store, 46h (Fri 16:29 to Sun 15:59 UTC, 2,788 polls, 5,016 headlines, 1,053 events),
+replayed through today's rules once by `experiments/e5_record.py`, which records every headline (pull, event, live)
+and the served cloud per poll; `experiments/e5_snapshot.py` runs each part on that recording in seconds (output in
+`experiments/e5_results.txt`). Stand-in for "what the internet is talking about": an event's **breadth**, the number
+of platforms carrying it at that moment (7 sources live; Reddit and X not configured). The "top" is the 20 biggest
+words.
+
+### Findings
+
+**The cloud is an early-warning instrument, and a good one.** Of the 34 stories that reached 3+ platforms, the cloud
+showed a word of the story a median **2 hours before** it got there (74% early, 3 never shown). It covers a story
+while it spreads, not once it has spread.
+
+| | today |
+|---|---|
+| stories behind the top 20 words | median 8 (6-11) |
+| the biggest story's share of the top | 35% (90th percentile 50%) |
+| turnover | 8% of the top a minute, 44% in 15 minutes |
+| stories on 3+ platforms with a word in the top (recall) | 43% |
+| top words from a story on 2+ platforms (precision) | 95% |
+
+**Other surprise measures don't beat today's.** Same top 20, ranked four ways (z and Bayesian computed as SigniTrend
+and Itti-Baldi would, over the same 6h):
+
+| measure | same top as today | turnover/min | recall 3+ | precision 2+ |
+|---|---|---|---|---|
+| **surge** (score above 6h mean, today) | – | 7% | **50%** | **95%** |
+| ratio (×usual, Weber) | 31% | 7% | 46% | 92% |
+| z (above usual by its usual swing) | 42% | 8% | 47% | 93% |
+| Bayesian surprise (Poisson-style) | 36% | 7% | 46% | 92% |
+
+(Surge's recall here is 50% vs 43% above because this recomputes every word's mean from the replay's start.)
+
+**The 6h memory is close to the sweet spot.** Longer memory is steadier and covers a little more, but loses lead; 6h
+was early most often:
+
+| memory | turnover/min | recall 3+ | early on the wide stories |
+|---|---|---|---|
+| 1h | 10% | 46% | 75% |
+| 3h | 8% | 49% | 78% |
+| **6h** | **7%** | **50%** | **82%** |
+| 12h | 6% | 53% | 70% |
+| 24h | 5% | 53% | 65% |
+
+(12h and 24h are only half warmed up on 46h of data.)
+
+**Breadth trades lead for coverage.** Weighting size by the platforms carrying the word's story:
+
+| size | recall 3+ | stories in the top | biggest's share | lead (median) |
+|---|---|---|---|---|
+| surge | 43% | 8 | 35% | −125m |
+| surge × platforms | 48% | 7 | 40% | −44m |
+| surge × platforms² | 50% | 6 | 45% | 0m |
+
+A modest gain in coverage costs most of the lead and crowds the top with fewer stories.
+
+**Stories instead of words** (top 5 events a minute): ranked by breadth they make a calm, readable front page
+(2% turnover a minute, 3.9 platforms each, 53% of the wide stories); ranked by surge they turn into single-platform
+search spikes (sports names from Google Trends: 2.2 platforms, 17%). Story-level surprise is noisier than word-level:
+the 2+ stories rule is what keeps a lone search spike out of the cloud.
+
+**Whose internet.** Share of headlines in the window → share of the stories behind the top words: Google News 18% →
+36%, Mastodon 9% → 24%, Google Trends 22% → 13%, Bluesky 11% → 12%, Hacker News 15% → 10%, Wikipedia 13% → 4%,
+YouTube 11% → 1%. The cloud is mostly the news as told by Google News and Mastodon: sources whose titles are written
+sentences share words; search queries, page names and video titles rarely do.
+
+**Novelty vs surprise.** Of the 46 stories that reached 3+ platforms, 48% were new (title words almost unlike any
+story of the day before) and 15% a known story coming back. The cloud mixes both with no way to tell them apart.
+
+**Absence.** Wide stories rarely stop abruptly: 16 left every live feed, 1 within 30 minutes of its widest moment
+(median 146m). The "what just stopped" signal is too rare to show.
+
+**Flicker.** In the whole cloud, 12% of a word's stays last 2 minutes or less, and about 5 words an hour come back
+within 5 minutes of leaving. In the top, 27% of stays last 2 minutes or less; two thresholds (join at rank 20, leave
+past 30) would cut that to 11% and turnover to 4%, but rank in the top only changes a word's size, not whether it is
+on the page.
+
+**The shape of attention.** One number a minute, the effective number of wide stories (exp of the entropy of their
+pull shares), ranges 16-45, median 25. Most focused: Friday night's nationwide ground stop (18 stories, the top one
+taking 21%) and Saturday's Jensen Huang resignation; most scattered: Sunday night (38). It reads like the internet's
+pulse: how much one story has everyone's attention.
+
+### What a snapshot is
+
+The data suggest the cloud is already a specific, defensible thing: **the wave front**, words rising across
+separate stories against their last ~6 hours, which reaches stories about two hours before they are everywhere.
+The better-known alternatives (z-scores, ratios, Bayesian surprise) don't improve it, and the one with a real gain,
+breadth, turns it into a different thing: **the consensus**, what many platforms carry at once, steadier and later.
+The two are different questions ("what's starting?" vs "what's everyone on?"), and the stories-by-breadth list
+answers the second well. A third, cheap view came out of it: **focus**, how concentrated attention is right now.
+
+Nothing adopted. Threads, if ever wanted: focus as one number on the page; a "what everyone's on" view by breadth
+next to the wave front; telling new stories from returning ones.
+
+### Caveats
+
+- 46 hours, one weekend, 7 live platforms (no Reddit, no X): breadth is out of 7, and Sunday's news is not Tuesday's.
+- Breadth as ground truth favours text-heavy news sources; a story big on YouTube alone can't count.
+- Lead is measured against reaching 3+ platforms, which is itself when sources pick a story up, not when people
+  first cared.

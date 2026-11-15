@@ -1,0 +1,159 @@
+# EXPERIMENTAL output of experiments/e5_snapshot.py (E5 in EXPERIMENTS.md), not used by the app. 46h replay of production, 2026-11-13/15.
+2788 polls, Fri 16:29 to Sun 15:59 UTC, 5016 headlines, 1053 events
+
+== A. today's cloud, top 20 words by surge, 2788 polls (46h)
+stories among them: median 8.0, 10-90% 6-11
+biggest story's share of them: median 35%, 90% 50%
+turnover: 8% of the top changes a minute, 44% in 15 minutes
+time in the top: median 8m, 90% 59m; 27% of stays last 2 minutes or less
+
+== B. breadth (today's cloud)
+events on 3+ platforms at once: median 10.0 a minute, max 16
+recall: 43% of those have a word in the top 20; precision: 95% of top words come from a story on 2+ platforms
+
+== C. other ways to say 'unusual' (top 20)
+measure  same as today turnover/min recall 3+ precision 2+
+surge              44%           7%       50%          95%
+ratio              31%           7%       46%          92%
+z                  42%           8%       47%          93%
+bayes              36%           7%       47%          93%
+
+== D. stories instead of words (top 5 events)
+ranked by turnover/min platforms recall 3+
+mass                4%       3.5       41%
+surge               9%       2.2       17%
+breadth             2%       3.9       53%
+wide+new            7%       2.5       21%
+
+-- Sat 02:00 UTC
+  cloud (surge): Ground, FAA, Stop, Nationwide, Trump, Flight, Flights, Starship, US, SpaceX, Catch, Ukraine
+  cloud (z):     Trump, Ground, Stop, FAA, Nationwide, Flights, Putin, Starship, Catch, across, Ukraine, Flight
+  stories by breadth:
+    [4 platforms, 24 headlines] FAA lifted National Ground Stop at 0119Z
+    [4 platforms, 11 headlines] Microsoft outage gives customers a crash course in dependence on Redmond
+    [3 platforms, 7 headlines] EXCLUSIVE: Ex-Nvidia CEO misled top lawyer on affair with Chinese businesswoman, sources s
+    [3 platforms, 9 headlines] Starship Flight 15 live
+    [3 platforms, 8 headlines] Doomsday: Friday, 13 November, A.D. 2026 (1960)
+  stories by surge:
+    [4 platforms, 24 headlines] FAA lifted National Ground Stop at 0119Z
+    [1 platforms, 5 headlines] kentucky basketball
+    [3 platforms, 9 headlines] Starship Flight 15 live
+    [2 platforms, 4 headlines] Trump, Xi and Putin plan an unprecedented joint meeting on the sidelines of APEC, official
+    [1 platforms, 3 headlines] iphone hacked
+
+-- Sat 15:58 UTC
+  cloud (surge): Buy, Rockstar, release, reshape, gaming, streaming, paid, CEO, Russell, Brand, Putin, Sam
+  cloud (z):     GTA, Buy, CEO, Affair, Hartman, Sam, Brand, Russell, Thousands, Putin, Watch, Football
+  stories by breadth:
+    [5 platforms, 14 headlines] Nvidia Allegedly Engineered Scarcity by Funding AI Startups to Buy Its GPUs
+    [4 platforms, 14 headlines] Ground stop ordered for all airports nationwide for ‘reasons of safety’
+    [4 platforms, 7 headlines] The senators who could join Van Hollen's insurgency against Schumer
+    [3 platforms, 6 headlines] rockstar games gta vi
+    [3 platforms, 6 headlines] Trump-Xi-Putin trilateral meeting at APEC: What to expect
+  stories by surge:
+    [3 platforms, 6 headlines] rockstar games gta vi
+    [1 platforms, 11 headlines] gio lopez
+    [2 platforms, 5 headlines] el niño weather
+    [2 platforms, 5 headlines] Mary Peltola’s Lead Widens as Alaska Senate Vote Count Continues
+    [3 platforms, 5 headlines] ian mcnabb
+
+-- Sun 06:41 UTC
+  cloud (surge): SpaceX, GTA, Starship, Launch, ship, Series, Jensen, Rocket, History, Nvidia, Huge, aviation
+  cloud (z):     Rocket, GTA, Launch, Catch, SpaceX, ship, Starship, Series, Zelenskyy, circumstances, extraordinary, due
+  stories by breadth:
+    [5 platforms, 11 headlines] I hope you die: Inside Jensen Huang's reported tirades at Nvidia board meetings
+    [4 platforms, 11 headlines] SpaceX catches the Starship to end Flight 15
+    [4 platforms, 13 headlines] The Single Router in Southern Arkansas That Ground Air Travel to a Halt
+    [4 platforms, 11 headlines] what time does gta 6 come out
+    [3 platforms, 6 headlines] Zelenskyy says a new European security framework floated by U.S. could benefit Putin
+  stories by surge:
+    [4 platforms, 11 headlines] SpaceX catches the Starship to end Flight 15
+    [4 platforms, 11 headlines] what time does gta 6 come out
+    [2 platforms, 5 headlines] Iran's navy says oil tanker on fire after hitting mine in Hormuz
+    [3 platforms, 6 headlines] Zelenskyy says a new European security framework floated by U.S. could benefit Putin
+    [1 platforms, 5 headlines] Indiana shakes off USC to near Playoff berth as Lincoln Riley’s Trojans stumble in must-wi
+
+-- Sun 15:31 UTC
+  cloud (surge): Chip, Duffy, Air, Lutnick, Family, Pushed, Weaken, Rules, Overlap, Germany, Business, US
+  cloud (z):     Air, Lions, Duffy, Germany, Chip, Patriots, TV, Lutnick, Everything, Airlines, Family, Sean
+  stories by breadth:
+    [5 platforms, 16 headlines] The Single Router in Southern Arkansas That Ground Air Travel to a Halt
+    [5 platforms, 14 headlines] Lutnick Pushed to Weaken Chip Rules That Overlap With His Family Business
+    [3 platforms, 6 headlines] U.S. reportedly will lose measles elimination status, as Pa. confirms 7th death of current
+    [3 platforms, 7 headlines] Ten years, thousands of staff and a billion dollars: the exclusive inside story of Grand T
+    [3 platforms, 4 headlines] U.S. floated exchanging Ukrainian territory for NATO membership, Zelenskyy says
+  stories by surge:
+    [2 platforms, 13 headlines] lions schedule
+    [3 platforms, 5 headlines] el niño
+    [5 platforms, 14 headlines] Lutnick Pushed to Weaken Chip Rules That Overlap With His Family Business
+    [2 platforms, 6 headlines] drake maye
+    [3 platforms, 4 headlines] dhs
+
+== E. novelty of the 46 stories that reached 3+ platforms
+novelty (1 - word overlap with the closest story of the day before): median 0.94; 15% under 0.8 (a known story again), 48% at 0.95+ (new)
+  0.53  Serving GLM-5.3 at 607.8 tok/s across two Nvidia DGX stations with vLL
+        ~ Ggml v1.0.0
+  0.65  U.S. floated idea of Ukraine ceding Donbas for NATO membership, Zelens
+        ~ ukraine
+  0.70  Veterans Day tributes
+        ~ Hegseth awards medal to soldier who rebuked his group outside Tomb of 
+  0.71  Project Zero will disclose vulnerabilities 90 days after reporting
+        ~ Project Zero will disclose vulnerabilities 90 days after reporting
+  1.00  GTA 6: MORE New Gameplay That Looks Like Real Life Has Been Released..
+  1.00  Scott Colom Mississippi Senate race
+  1.00  El Niño brings storms to California
+  1.00  David Walliams faces misconduct allegations
+
+== F. stories that stopped: 16 of the wide ones left every live feed; 1 within 30m of their widest moment (median 146m)
+   20m after Fri 20:41: new orleans
+
+== G. surge weighted by breadth (top 20)
+size                 turnover/min recall 3+ stories biggest
+surge                          8%       43%       8     35%
+surge x platforms              7%       48%       7     40%
+surge x platforms^2            6%       50%       6     45%
+
+== H. flicker: join the top at rank 20, leave past rank 30
+today           turnover 8%/min, stays of 2m or less 27%, median stay 8m, words shown 20
+two thresholds  turnover 4%/min, stays of 2m or less 11%, median stay 30.0m, words shown 26
+
+== I. platforms: share of headlines in the window -> share of the stories behind the top words
+  gtrends    22% ->   13%
+  gnews      18% ->   36%
+  hn         15% ->   10%
+  wiki       13% ->    4%
+  yt         11% ->    1%
+  bsky       11% ->   12%
+  masto       9% ->   24%
+
+== L. how long 'usual' remembers (from 6h into the replay)
+memory  turnover/min recall 3+
+1h               10%       46%
+3h                8%       49%
+6h                7%       50%
+12h               6%       53%
+24h               5%       53%
+
+== K. lead: first word in the top, minus first time on 3+ platforms (minutes; negative = early)
+  1h                   median  -215m, early in 75%, never shown 1 of 25
+  3h                   median  -177m, early in 78%, never shown 2 of 25
+  6h                   median  -187m, early in 82%, never shown 3 of 25
+  12h                  median  -137m, early in 70%, never shown 2 of 25
+  24h                  median  -125m, early in 65%, never shown 2 of 25
+
+== M. whole cloud: 120 words a minute; 5 come back within 5m of leaving, per hour; 12% of stays last 2m or less
+
+== N. focus: effective number of wide stories, median 24.9, range 15.6-45.1
+  most focused hours:
+    Sat 01:00  17.9 stories, top takes 21%: ground stop
+    Sat 02:00  18.9 stories, top takes 20%: ground stop
+    Sat 13:00  19.6 stories, top takes 14%: Jensen Huang resigns
+  most scattered hours:
+    Sun 01:00  34.8 stories, top takes 10%: ground stop
+    Sun 03:00  35.6 stories, top takes 11%: ground stop
+    Sun 02:00  38.4 stories, top takes 9%: ground stop
+
+== K. lead: first word in the top, minus first time on 3+ platforms (minutes; negative = early)
+  surge                median  -125m, early in 74%, never shown 3 of 34
+  surge x platforms    median   -44m, early in 59%, never shown 2 of 34
+  surge x platforms^2  median    +0m, early in 45%, never shown 1 of 34
