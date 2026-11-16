@@ -82,7 +82,8 @@
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 35%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
 
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
-  #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .7s var(--ease); }
+  #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity .35s var(--ease); }
+  #layer.fading { opacity: 0; }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
   @keyframes breathe { to { opacity: .45; } }
@@ -93,9 +94,7 @@
   @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
   .word { --c: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
     font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), color-mix(in srgb, var(--bg) calc(var(--dim, 0) * 100%), var(--c))); -webkit-tap-highlight-color: transparent;
-    transition: transform .7s var(--ease), scale .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
-  .word.new { transition: none; }
-  .word.out, .word.hop { opacity: 0 !important; pointer-events: none; }
+    transition: opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word:focus-visible { outline: none; }
   /* hover/open: gray goes to near-black, and a growing word's vermilion goes deeper, as much as it is tinted */
   /* hover only where there is a real pointer: a phone keeps the last tapped word "hovered", which left it dark after a tap cleared the cloud */
@@ -408,13 +407,12 @@ function groupByEvent(list, cap) {
   }
   return out;
 }
-// Words keep their spots between updates: each one already showing is placed first, biggest first, at its last centre
-// (or the nearest free spot), so a word that grows or shrinks does it in place; new words then pack in around the
-// related word they sit with. If that leaves the cloud much looser than a fresh packing would be, or the window
-// changed shape, the whole cloud is packed afresh. Positions are in the layer's own space; the layer is moved and
-// scaled to fit, so recentring glides the whole cloud as one instead of nudging every word.
-let fit = 0, sizeRef = 0;
-function pack(list, groups, aspect, anchors) {
+// Every new cloud is drawn afresh: packed from scratch to the window's shape, the old cloud fading out as a whole and
+// the new one fading in. (Until 2026-11-16 words kept their spots between updates and grew or shrank in place; over the
+// hours that let the cloud drift into a loose, odd shape, with holes where words had left or shrunk.) Positions are in
+// the layer's own space; the layer is moved and scaled to fit the window.
+let fit = 1, drawn = 0;
+function pack(list, groups, aspect) {
   const gx = 5, gy = 2, placed = [], at = new Map();
   const put = (t, a, phase) => {
     const el = WORDS.get(t.key), w = el.offsetWidth + gx * 2, h = el.offsetHeight + gy * 2;
@@ -427,9 +425,7 @@ function pack(list, groups, aspect, anchors) {
       return;
     }
   };
-  if (anchors) for (const t of list) if (anchors.has(t.key)) put(t, anchors.get(t.key), 0);   // list is biggest first
   groups.forEach((c, ci) => c.forEach(t => {
-    if (at.has(t.key)) return;
     const near = c.find(o => at.has(o.key));   // the group's head, or failing that whichever member is already down
     put(t, near ? at.get(near.key) : { x: 0, y: 0 }, ci * 2.4);
   }));
@@ -455,86 +451,53 @@ function stepped(groups) {
     step.set(t.key, Math.max(0.3, Math.pow(0.72, place) * Math.exp(-Math.max(0, story - 3) / 2)))));
   return step;
 }
-function drawCloud(fresh = false) {
+// a new cloud fades the old one out, then is drawn and fades in; `instant` redraws at once (a resize, fonts arriving)
+function drawCloud(instant = false) {
+  const layer = document.getElementById('layer');
+  if (!lastList.length) return;
+  const n = ++drawn;
+  if (instant || !WORDS.size) { build(); return; }
+  layer.classList.add('fading');
+  setTimeout(() => { if (n === drawn) { build(); layer.classList.remove('fading'); } }, 350);
+}
+function build() {
   const cloud = document.getElementById('cloud'), layer = document.getElementById('layer');
   const W = cloud.clientWidth, H = cloud.clientHeight;
   const narrow = W < 600;
   const list = lastList.slice(0, narrow ? 90 : 180);
   if (!list.length) return;
   document.getElementById('msg').hidden = true;
+  const first = !layer.children.length;   // the very first cloud: its words arrive one after another
+  for (const el of WORDS.values()) el.remove();
+  WORDS.clear();
+  if (pop.hidden && !touched) cloud.classList.remove('focus');   // a hovered word is gone with the old cloud
 
-  const keep = new Set(list.map(t => t.key));
-  for (const [key, el] of WORDS) {
-    if (keep.has(key)) continue;
-    WORDS.delete(key); el.classList.add('out'); setTimeout(() => el.remove(), 300);
-  }
-  const first = WORDS.size === 0, biggest = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
-  // sizes are relative to the biggest word; that reference holds until the biggest moves by 20%, so one word's change
-  // doesn't resize every other word
-  if (first || fresh || biggest > sizeRef * 1.2 || biggest < sizeRef / 1.2) sizeRef = biggest;
-  const before = new Map();   // each word already showing: its centre and width, to resize it in place or hop it
-  for (const t of list) { const el = WORDS.get(t.key); if (el && el._at) before.set(t.key, { ...el._at, w: el.offsetWidth }); }
+  const biggest = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
   const groups = groupTerms(list), step = stepped(groups);
-  const els = list.map((t, i) => {
-    let el = WORDS.get(t.key);
-    if (!el) {
-      WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
-      el.style.animationDelay = (first ? i * 12 : 250) + 'ms';   // arrive once the leavers have gone
-    }
+  list.forEach((t, i) => {
+    const el = wordEl(t);
+    WORDS.set(t.key, el); layer.appendChild(el);
+    if (first) el.style.animationDelay = i * 12 + 'ms'; else el.style.animation = 'none';
     el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);     // the biggest movers orange
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
-    const r = Math.min(1.15, Math.pow(t.size / sizeRef, 0.8));
+    const r = Math.min(1.15, Math.pow(t.size / biggest, 0.8));
     el._t = t; el.textContent = t.label;
     const back = 1 - step.get(t.key);   // how far a word steps back from its story's lead
     el.style.setProperty('--dim', back.toFixed(3));
     el.style.fontSize = ((narrow ? 13 + 46 * r : 10 + 70 * r) * (1 - 0.3 * back)).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
     el.style.fontWeight = Math.round(500 + 100 * r);
     el.style.letterSpacing = (-0.005 - 0.03 * r).toFixed(3) + 'em';
-    return el;
   });
 
-  // group words that share stories: a big word, with its related words packed around it
-  const aspect = Math.max(0.5, Math.min(2.4, W / H));
-  const room = L => Math.min(1.5, (W - 16) / L.w, (H - 16) / L.h);
-  let L = pack(list, groups, aspect, null);
-  if (!first && !fresh && before.size) {
-    const kept = pack(list, groups, aspect, new Map([...before].map(([k, b]) => [k, b])));
-    if (room(kept) > room(L) * 0.8) L = kept;   // otherwise it has drifted loose: start over
-  }
-  // the scale only changes when the cloud no longer fits, or could be a good deal bigger, so it doesn't breathe each minute
-  const want = room(L);
-  if (first || fresh || want < fit || want > fit * 1.12) fit = want;
-  if (first) layer.style.transition = 'none';          // the first draw appears at its final scale
+  // group words that share stories: a big word, with its related words packed around it, then scale to fill the window
+  // (up to 2x: stepped-back words are smaller, and at 1.5x the cloud filled only about two thirds of a big screen)
+  const L = pack(list, groups, Math.max(0.5, Math.min(2.4, W / H)));
+  fit = Math.min(2, (W - 16) / L.w, (H - 16) / L.h);
   layer.style.transform = `translate(${(-L.cx * fit).toFixed(1)}px, ${(-L.cy * fit).toFixed(1)}px) scale(${fit.toFixed(3)})`;
-  const hops = [];
   for (const p of L.placed) {
-    const el = p.el, key = el._t.key, c = L.at.get(key), b = before.get(key);
-    const T = `translate(${(c.x - el.offsetWidth / 2).toFixed(1)}px, ${(c.y - el.offsetHeight / 2).toFixed(1)}px)`;
-    el._at = c;
-    clearTimeout(el._hop);
-    if (!b) { el.style.transform = T; continue; }
-    // a nudge glides; a real jump (24px or more on screen) fades out and back in at its new spot
-    const d = Math.hypot(c.x - b.x, c.y - b.y) * fit;
-    if (d >= 24) { hops.push([el, T]); continue; }
-    // the new size starts drawn at the old one, then grows or shrinks into it about the word's centre; a word that
-    // stays put takes its new spot at once (only its corner moved, with the size), a nudged one glides there
-    el.style.transition = 'none';
-    if (d <= 1) el.style.transform = T;
-    el.style.scale = (b.w / el.offsetWidth).toFixed(3);
-    el.offsetWidth; el.style.transition = ''; el.style.scale = '';
-    el.style.transform = T;
+    const c = L.at.get(p.el._t.key);
+    p.el.style.transform = `translate(${(c.x - p.el.offsetWidth / 2).toFixed(1)}px, ${(c.y - p.el.offsetHeight / 2).toFixed(1)}px)`;
   }
-  // a word that has to move fades out, jumps, and fades back in, instead of sliding across the cloud
-  for (const [el, T] of hops) {
-    el.classList.add('hop');
-    el._hop = setTimeout(() => {
-      el.style.transition = 'none'; el.style.transform = T; el.offsetWidth; el.style.transition = '';
-      el.classList.remove('hop');
-    }, 260);
-  }
-  layer.offsetWidth;                                   // new words start in place; only existing ones glide
-  for (const el of els) el.classList.remove('new');
-  layer.style.transition = '';
 }
 let resizeTimer, resized = false;   // a resize while a card is open waits for it to close, so the card doesn't jump
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
@@ -590,7 +553,7 @@ const fontReady = Promise.race([
   document.fonts.load('600 20px "Inter Tight"').catch(() => {}),
   new Promise(r => setTimeout(r, 1500)),
 ]);
-document.fonts.addEventListener('loadingdone', () => { if (pop.hidden) drawCloud(); });
+document.fonts.addEventListener('loadingdone', () => { if (pop.hidden) drawCloud(true); });
 
 // Words arrive with their items as [story index, pull]; the stories list is shared, so words that share a story point
 // at the same object, which is how hover finds related words.
