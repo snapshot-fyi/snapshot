@@ -571,10 +571,9 @@ function build(instant) {
   });
 
   // group words that share stories: a big word, with its related words packed around it, then scale to fill the window
-  // (up to 2.4x: stepped-back words are smaller and tucked words pack tight, and at 2x the cloud filled only about two
-  // thirds of a big window; at 2.4x about four fifths, as if zoomed in to 120%)
+  // (up to 2x: stepped-back words are smaller, and at 1.5x the cloud filled only about two thirds of a big screen)
   const L = pack(list, groups, Math.max(0.5, Math.min(2.4, W / H)));
-  fit = Math.min(2.4, (W - 16) / L.w, (H - 16) / L.h);
+  fit = Math.min(2, (W - 16) / L.w, (H - 16) / L.h);
   layer.style.transform = `translate(${(-L.cx * fit).toFixed(1)}px, ${(-L.cy * fit).toFixed(1)}px) scale(${fit.toFixed(3)})`;
   for (const p of L.placed) {
     const el = p.el, k = el._ink, x = p.x + k.mx - k.x0, y = p.y + k.my - k.y0;   // the button, so its ink lands on its spot
