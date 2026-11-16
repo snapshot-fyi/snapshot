@@ -115,6 +115,13 @@
   #theme-btn svg { width: 13px; height: 13px; }
   #theme-btn .sun { display: none; }
   .is-dark #theme-btn .sun { display: block; } .is-dark #theme-btn .moon { display: none; }
+  /* find (Ctrl+F): a box at the top; the cloud dims, and words with what is typed light up, the matching letters marked */
+  #find { position: fixed; z-index: 6; top: 16px; left: 50%; translate: -50% 0; width: min(280px, 60vw); padding: 8px 16px;
+    border: 1px solid var(--edge-strong); border-radius: 999px; background: var(--card); color: var(--ink); box-shadow: var(--shadow);
+    font: 500 15px var(--display); outline: none; animation: pop-in .16s var(--ease); }
+  #find[hidden] { display: none; }
+  /* a highlighter stroke under the matched letters (a full background filled the whole line height, a tall block on big words) */
+  .word .hit { background: linear-gradient(color-mix(in srgb, var(--accent) 55%, transparent), color-mix(in srgb, var(--accent) 55%, transparent)) no-repeat 0 88% / 100% .16em; }
   #info-btn { position: fixed; z-index: 5; right: var(--side); bottom: var(--foot);
     font: italic 600 12px/1 Georgia, serif; }
   #info { position: fixed; z-index: 10; right: var(--side); bottom: calc(var(--foot) + 34px);
@@ -179,6 +186,7 @@
   </header>
   <button id="info-btn" class="round" type="button" aria-label="About Snapshot" aria-expanded="false" aria-controls="info">i</button>
   <div id="cloud"><div id="layer"></div><p id="msg" class="msg">Gathering headlines…</p></div>
+  <input id="find" type="search" hidden placeholder="Find a word" aria-label="Find a word" autocomplete="off" spellcheck="false">
   <div id="info" role="dialog" aria-label="About Snapshot" hidden>
     <h2>Snapshot</h2>
     <p>What the internet is talking about, right now · <span id="updated">connecting…</span></p>
@@ -187,7 +195,7 @@
       so when several platforms carry it; darker = still growing
       this hour, lighter = gone quiet; vermilion = the biggest movers of the last ~15 minutes. In a word's stories, the dot
       by each one says the same about that story, and the ones climbing fastest come first.</p>
-    <p><span class="for-mouse">Hover a word to see related ones, click for its stories.</span><span class="for-touch">Tap a word to see
+    <p><span class="for-mouse">Hover a word to see related ones, click for its stories. Start typing to find a word.</span><span class="for-touch">Tap a word to see
       related ones, then tap any lit one for its stories.</span></p>
     <p class="fine">No cookies. Visits are counted without keeping who you are.</p>
   </div>
@@ -241,6 +249,7 @@ function hidePop(force) {
   if (resized) { resized = false; drawCloud(true); }
   document.getElementById('cloud').classList.remove('focus');
   document.querySelectorAll('.word[aria-expanded="true"]').forEach(w => w.setAttribute('aria-expanded', 'false'));
+  if (!find.hidden) applyFind();
 }
 // fade the rest of the cloud, keeping words that share a story with this one
 function setFocus(t) {
@@ -253,6 +262,7 @@ function restoreFocus() {
   const open = document.querySelector('.word[aria-expanded="true"]');
   if (open && !pop.hidden) setFocus(open._t);
   else if (touched) setFocus(touched._t);
+  else if (!find.hidden) applyFind();
   else document.getElementById('cloud').classList.remove('focus');
 }
 function showPop(t, el) {
@@ -455,7 +465,9 @@ function stepped(groups) {
 }
 // `instant` redraws without the move (a resize, fonts arriving)
 function drawCloud(instant = false) {
-  if (lastList.length) build(instant || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!lastList.length) return;
+  build(instant || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!find.hidden) applyFind();   // a new cloud while finding: light up the matches in it
 }
 const MOVE = 800;   // ms for a word to get from its old spot to its new one
 function build(instant) {
@@ -577,6 +589,52 @@ function setInfo(open) { info.hidden = !open; infoBtn.setAttribute('aria-expande
 infoBtn.addEventListener('click', e => { e.stopPropagation(); setInfo(info.hidden); });
 document.addEventListener('click', e => { if (!info.hidden && !info.contains(e.target)) setInfo(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setInfo(false); });
+
+// ---- find: just start typing (or Ctrl+F, Cmd+F on a Mac) and a box opens at the top and the cloud dims; words
+// containing what is typed light up, the matching letters marked. Enter opens the biggest match's card; Escape, or
+// leaving the box empty, closes it. Ctrl+F again while in the box is the browser's own find.
+const find = document.getElementById('find');
+function mark(el, q) {   // the word's label, its first match of q marked; true if it matches
+  const label = el._t.label, i = q ? label.toLowerCase().indexOf(q) : -1;
+  if (i < 0) { el.textContent = label; return false; }
+  const hitSpan = document.createElement('span');
+  hitSpan.className = 'hit'; hitSpan.textContent = label.slice(i, i + q.length);
+  el.replaceChildren(label.slice(0, i), hitSpan, label.slice(i + q.length));
+  return true;
+}
+function applyFind() {
+  const q = find.value.trim().toLowerCase();
+  for (const w of WORDS.values()) w.classList.toggle('rel', mark(w, q));
+  document.getElementById('cloud').classList.add('focus');
+}
+function openFind() {
+  if (!pop.hidden) { pinned = null; hidePop(true); }
+  find.hidden = false; find.focus(); find.select();
+  applyFind();
+}
+function closeFind() {
+  find.hidden = true; find.value = '';
+  for (const w of WORDS.values()) { mark(w, ''); w.classList.remove('rel'); }
+  restoreFocus();
+}
+document.addEventListener('keydown', e => {
+  if (document.activeElement === find) return;   // typing in the box; a second Ctrl+F there is the browser's find
+  if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); openFind(); return; }
+  // a letter or digit typed anywhere else starts a find with it
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^[\p{L}\p{N}]$/u.test(e.key)) return;
+  if (e.target.closest?.('input, textarea, [contenteditable]')) return;
+  e.preventDefault(); openFind(); find.value = e.key; applyFind();
+});
+find.addEventListener('input', applyFind);
+find.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.stopPropagation(); closeFind(); find.blur(); }
+  if (e.key === 'Enter') {
+    const el = [...WORDS.values()].find(w => w.classList.contains('rel'));   // biggest first
+    if (!el) return;
+    closeFind(); pinned = el; showPop(el._t, el);
+  }
+});
+find.addEventListener('blur', () => { if (!find.value.trim() && !find.hidden) closeFind(); });
 
 const fontReady = Promise.race([
   document.fonts.load('600 20px "Inter Tight"').catch(() => {}),

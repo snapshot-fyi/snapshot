@@ -172,6 +172,28 @@ class Page(unittest.TestCase):
         # closing it took its history entry back: back from here leaves the page, not into a closed card
         self.assertFalse(page.evaluate("cardEntry"))
 
+    def test_typing_finds_words_and_marks_the_letters(self):
+        page = self.open()
+        page.keyboard.type("ch")   # just typing starts a find
+        self.assertTrue(page.locator("#find").is_visible())
+        self.assertEqual(page.input_value("#find"), "ch")
+        self.assertEqual(self.state(page)["rel"], ["cherry", "echo"])
+        self.assertTrue(self.state(page)["focus"])
+        self.assertEqual(sorted(page.locator("#layer .word .hit").all_text_contents()), ["ch", "ch"])
+        page.keyboard.press("Escape")   # cancels: back to the plain cloud
+        self.assertTrue(page.locator("#find").is_hidden())
+        self.assertEqual(self.state(page), {"focus": False, "rel": [], "open": [], "card": False})
+        self.assertEqual(page.locator("#layer .word .hit").count(), 0)
+        page.keyboard.press("Control+f")   # Ctrl+F opens it empty, with everything dimmed
+        self.assertTrue(page.locator("#find").is_visible())
+        self.assertEqual(self.state(page)["rel"], [])
+        self.assertTrue(self.state(page)["focus"])
+        page.keyboard.type("fox")
+        page.keyboard.press("Enter")   # the biggest match's card
+        self.assertTrue(page.locator("#find").is_hidden())
+        self.assertEqual(self.state(page)["open"], ["foxtrot"])
+        self.assertTrue(self.state(page)["card"])
+
     def test_on_a_phone_taps_light_open_and_clear(self):
         page = self.open(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         color = lambda k: self.word(page, k).evaluate("e => getComputedStyle(e).color")
