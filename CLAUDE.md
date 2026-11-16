@@ -72,7 +72,8 @@ dependencies are fine where they help. No frontend build step.
    stories. Each story carries its event id; each event is scored (`Tracker.measure()`), and the poller saves new
    events, members and (every 5 minutes) scores after each poll.
 5. `memory.mark_seen` updates per-word memory in `seen.json`: `[first_seen_ms, last_seen_ms, usual, quick, recent]` —
-   exponential running averages over 6h (`USUAL_TAU`, drives size/`surge`/`rise`), 15m (`QUICK_TAU`, drives
+   exponential running averages over 6h (`USUAL_TAU`, drives size/`surge`/`rise`; `surge` is the score above it over
+   `sqrt(usual + SURGE_K)`, so the same gain counts more for a word that was quiet), 15m (`QUICK_TAU`, drives
    `fresh`/vermilion) and 1h (`RECENT_TAU`, drives `recent`/gray). Words are forgotten after 7 days unseen.
 6. `top_events()` picks the events behind the cloud's stories with the biggest surge (`EVENTS_SHOWN`, 10), each with its
    signature (`signature.py`) and its shades (`recent`, `fresh`, from the tracker's `rising` and `growth`, as

@@ -32,11 +32,16 @@ class WordMemory(unittest.TestCase):
         self.batch({"a": 2.0}, 0)                      # baseline: usual 2
         r = self.batch({"a": 2.0, "b": 3.0}, H)
         self.assertEqual(r["surge"]["a"], 0.0)          # steady: nothing new
-        self.assertEqual(r["surge"]["b"], 3.0)          # brand new: all of it is surge
+        self.assertEqual(r["surge"]["b"], round(3.0 / memory.SURGE_K ** 0.5, 3))   # brand new: all of it is surge
         r = self.batch({"a": 5.0, "b": 3.0}, 2 * H)
-        self.assertGreater(r["surge"]["a"], 2.0)        # a spikes past its usual 2
+        self.assertGreater(r["surge"]["a"], 1.0)        # a spikes past its usual 2
         r = self.batch({"a": 0.5, "b": 3.0}, 3 * H)
         self.assertEqual(r["surge"]["a"], 0.0)          # below usual is no surge, not a negative one
+
+    def test_the_same_gain_surges_more_from_a_lower_level(self):
+        self.batch({"low": 1.0, "high": 20.0}, 0)
+        r = self.batch({"low": 5.0, "high": 24.0}, 60 * 1000)   # both up by 4, a minute later
+        self.assertGreater(r["surge"]["low"], 2 * r["surge"]["high"])
 
     def test_growth_is_how_far_a_word_is_above_its_last_quarter_hour(self):
         M = 60 * 1000

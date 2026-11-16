@@ -17,6 +17,13 @@ SEEN_FORGET = 7 * 86400   # drop a word after a week of not being sent, so it co
 USUAL_TAU = 6 * 3600      # size: how far above its last ~6 hours, so a big story stays big for the day
 RECENT_TAU = 3600         # gray: how much of that growth came in the last hour; a story that stopped growing goes light
 QUICK_TAU = 15 * 60       # orange: how much it grew in the last ~15 minutes, against the cloud's biggest mover
+# surge is scaled by how noisy a word's level is, as burst detectors treat counts (Kleinberg; Poisson): a word going
+# from 1 to 5 stands out more than one going from 40 to 44. On a replay of production's 13-14 Nov (15h after warm-up)
+# this brought 19 of the 53 words that reached the top 5 into the top 10 sooner (5 later, Jensen Huang by 5 hours),
+# by 28 minutes on average, and let a story that stopped growing step down sooner: the top five's median age went
+# from about 6 hours to about 3. SURGE_K damps it for words with almost no level: 1 let filler words ("allowed",
+# "buy", "double") into the top five, 4 gave back most of the gain.
+SURGE_K = 2.0
 RISE_K = 1.0              # damping, in score units: a brand-new word scoring s rises to (s + k) / k, not to infinity
 seen: Any = None          # key -> [first_seen_ms, last_seen_ms, usual, quick, recent], loaded lazily by load_seen()
 lock = threading.Lock()   # around seen, learned and last_batch: the poller and a restart's seeding both use them
@@ -67,7 +74,7 @@ def mark_seen(keys: Iterable[str], scores: dict[str, float] | None = None, now: 
               rules: Any = None, save: bool = True) -> dict[str, Any]:
     """Record these words. Returns {key: ms since first seen}, or with scores ({key: score}) also, against each word's
     levels before this sample: {"age": {...}, "rise": {key: (score + k) / (usual + k)},
-    "surge": {key: how far score is above usual (6h), 0 if not},
+    "surge": {key: how far score is above usual (6h), over sqrt(usual + SURGE_K): 0 if not above},
     "growth": {key: how far score is above quick (15m), 0 if not: a brand-new word's whole score},
     "recent": {key: the share of its surge that came in the last hour (score above recent, over score above usual),
                0-1: 1 while it is still climbing, falling toward 0 once it stops, 0 with no surge}}.
@@ -106,7 +113,7 @@ def mark_seen(keys: Iterable[str], scores: dict[str, float] | None = None, now: 
             hour, v[4] = follow(v[4], score, gap, absent, RECENT_TAU)
             v[1] = now
             rise[k] = round((score + RISE_K) / (usual + RISE_K), 3)
-            surge[k] = round(max(0.0, score - usual), 3)
+            surge[k] = round(max(0.0, score - usual) / math.sqrt(max(0.0, usual) + SURGE_K), 3)
             growth[k] = round(max(0.0, score - quick), 3)
             recent[k] = round(min(1.0, max(0.0, (score - hour) / (score - usual))), 3) if score > usual else 0.0
         last_batch = now
