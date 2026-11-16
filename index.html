@@ -439,7 +439,7 @@ function pack(list, groups, aspect, anchors) {
 }
 // ---- /stepped (on trial): a second axis, attention. A story often brings several words at the very same surge
 // ("NYPD disbands unit"), which made a wall of equal medium words. Here each story leads with one word and each further
-// word is drawn 65% of the one before (down to 35%), and stories past the first four step down too (to a third every
+// word is drawn 72% of the one before (down to 40%), and stories past the first four step down too (to a third every
 // two further), so a handful of peaks stand out with the rest sloping away around them. Among words that tie, a
 // capitalised one (a name, usually) leads. Tried against blur and other shapes on 2026-11-16; this one read best.
 const STEPPED = location.pathname === '/stepped';
@@ -450,7 +450,7 @@ function stepped(groups) {
   }
   const shrink = new Map();
   groups.forEach((c, story) => c.forEach((t, place) =>
-    shrink.set(t.key, Math.max(0.35, Math.pow(0.65, place) * Math.exp(-Math.max(0, story - 3) / 2)))));
+    shrink.set(t.key, Math.max(0.4, Math.pow(0.72, place) * Math.exp(-Math.max(0, story - 3) / 2)))));
   return shrink;
 }
 function drawCloud(fresh = false) {
