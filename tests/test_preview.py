@@ -27,6 +27,22 @@ class Picture(unittest.TestCase):
         g = preview._color(1.0, 0.0)
         self.assertEqual(g[0], g[1])   # a plain gray otherwise
 
+    def test_a_storys_later_words_step_back_and_a_name_leads_ties(self):
+        stories = [{"event": 1}, {"event": 1}, {"event": 2}]
+        words = [{"key": "disbands", "label": "disbands", "surge": 4, "items": [[0, 1], [1, 1]]},
+                 {"key": "nypd", "label": "NYPD", "surge": 4, "items": [[0, 1], [1, 1]]},
+                 {"key": "unit", "label": "unit", "surge": 3, "items": [[0, 1]]},
+                 {"key": "tariff", "label": "Tariff", "surge": 2, "items": [[2, 1]]}]
+        back = preview.steps(words, stories)
+        self.assertEqual(back["nypd"], 0)                        # the capitalised word leads the tie
+        self.assertAlmostEqual(back["disbands"], 1 - 0.72)
+        self.assertAlmostEqual(back["unit"], 1 - 0.72 ** 2)
+        self.assertEqual(back["tariff"], 0)                      # another story: its own lead
+
+    def test_a_stepped_back_word_fades_toward_the_background_but_keeps_its_orange(self):
+        self.assertEqual(preview._color(1.0, 0.0, 1.0), preview.BG)
+        self.assertEqual(preview._color(1.0, 1.0, 0.7), preview.ACCENT)
+
     def test_nothing_to_draw(self):
         self.assertIsNone(preview.render(None))
         self.assertIsNone(preview.render({**SNAP, "words": []}))

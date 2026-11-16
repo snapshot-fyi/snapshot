@@ -1,8 +1,10 @@
 """The link preview: a 1200x630 picture of the live cloud (`/og.png`), so a shared link to Snapshot shows what the
 internet is talking about at that moment instead of a bare URL. Drawn with Pillow from the snapshot the page gets,
 in the page's dark colors: each word sized by its surge, gray by whether it is still climbing, vermilion for the
-biggest movers. A simplified version of the page's packing (biggest first, spiralling out from the centre), without
-the grouping by event: at this size the picture only needs to read as the cloud.
+biggest movers, and stepped back like the page's (`steps()`: a story's later words fade and shrink, so its lead stands
+out). The words shown are the ones the page draws biggest. A simplified version of the page's packing (biggest first,
+spiralling out from the centre), without the grouping by event: at this size the picture only needs to read as the
+cloud.
 
 Optional: without Pillow (or its font) `render()` returns None and the server serves the static card instead.
 """
@@ -27,10 +29,41 @@ def _font(size: float, weight: float):
     return f
 
 
-def _color(recent: float, fresh: float) -> tuple[int, int, int]:
-    g = round(255 * (QUIET + (LOUD - QUIET) * max(0.0, min(1.0, recent))))
+def _color(recent: float, fresh: float, back: float = 0.0) -> tuple[int, int, int]:
+    """The page's color: its gray, faded `back` of the way toward the background, with vermilion mixed over by `fresh`."""
+    g = 255 * (QUIET + (LOUD - QUIET) * max(0.0, min(1.0, recent)))
     t = max(0.0, min(1.0, fresh))
-    return tuple(round(a * t + g * (1 - t)) for a in ACCENT)   # type: ignore[return-value]
+    return tuple(round(a * t + (g + (b - g) * back) * (1 - t)) for a, b in zip(ACCENT, BG))   # type: ignore[return-value]
+
+
+def steps(words: list[dict], stories: list[dict], cap: int = 14) -> dict[str, float]:
+    """How far each word steps back from its story's lead (0 for a lead, up to 0.7): the page's `stepped()`, in Python.
+    `words` biggest first. A word sits with the event giving it the most pull (a full group of `cap` starts another);
+    within a group the lead is the biggest word, a capitalised one among words that tie, and each further word keeps
+    72% of the one before (down to 30%), as do groups past the first four (to a third every two further)."""
+    groups: list[list[dict]] = []
+    by_event: dict = {}
+    for w in words:
+        pull: dict = {}
+        for i, p in w.get("items") or []:
+            ev = stories[i].get("event") if i < len(stories) else None
+            pull[ev] = pull.get(ev, 0) + p
+        ev = max(pull.items(), key=lambda kv: kv[1])[0] if pull else ("word", w["key"])
+        if ev is None:
+            ev = ("word", w["key"])   # no event from the server: the word stands alone
+        g = by_event.get(ev)
+        if g is None or len(g) > cap:
+            by_event[ev] = g = []
+            groups.append(g)
+        g.append(w)
+    back = {}
+    for story, g in enumerate(groups):
+        top = (g[0].get("surge") or 0) or 1
+        g.sort(key=lambda w: (-math.floor((w.get("surge") or 0) / top * 20 + 0.5), not w["label"][:1].isupper(),
+                              -(w.get("surge") or 0)))
+        for place, w in enumerate(g):
+            back[w["key"]] = 1 - max(0.3, 0.72 ** place * math.exp(-max(0, story - 3) / 2))
+    return back
 
 
 def _layout(words: list[dict], scale: float, aspect: float):
@@ -54,11 +87,15 @@ def render(snapshot: dict | None) -> bytes | None:
     """The preview PNG for this snapshot, or None without Pillow, its font, or any words."""
     if Image is None or not os.path.exists(FONT) or not snapshot or not snapshot.get("words"):
         return None
-    words = sorted(snapshot["words"], key=lambda w: (-(w.get("surge") or 0), -(w.get("score") or 0)))[:WORDS]
+    words = [dict(w) for w in sorted(snapshot["words"], key=lambda w: (-(w.get("surge") or 0), -(w.get("score") or 0)))[:180]]
+    back = steps(words, snapshot.get("stories") or [])
     ref = (words[0].get("surge") or 0) or 1
-    for w in words:   # the page's size rule: relative to the biggest word, flattened a little
-        w["_r"] = min(1.15, ((w.get("surge") or 0) / ref) ** 0.8) if ref > 0 else 0
-        w["_r"] = 0.4 + 0.6 * w["_r"]   # the smallest words stay readable as a thumbnail
+    for w in words:   # the page's size rule: relative to the biggest word, flattened a little, then stepped back
+        w["_back"] = back.get(w["key"], 0)
+        w["_size"] = (min(1.15, ((w.get("surge") or 0) / ref) ** 0.8) if ref > 0 else 0) * (1 - 0.3 * w["_back"])
+    words = sorted(words, key=lambda w: -w["_size"])[:WORDS]   # the ones the page draws biggest
+    for w in words:
+        w["_r"] = 0.4 + 0.6 * w["_size"]   # the smallest words stay readable as a thumbnail
 
     top, bottom, side = 36, 118, 52         # room for the name along the bottom
     box_w, box_h = W - 2 * side, H - top - bottom
@@ -76,7 +113,7 @@ def render(snapshot: dict | None) -> bytes | None:
     for x, y, bw, bh, w, font in placed:
         x0, y0, _, _ = font.getbbox(w["label"])
         d.text((x + ox - x0 + font.size * 0.06, y + oy - y0 + font.size * 0.03), w["label"], font=font,
-               fill=_color(w.get("recent") or 0, w.get("fresh") or 0))
+               fill=_color(w.get("recent") or 0, w.get("fresh") or 0, w["_back"]))
 
     # the name along the bottom: the ring logo, "Snapshot", and what it is
     cy = H - 60

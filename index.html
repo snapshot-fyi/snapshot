@@ -444,6 +444,7 @@ function pack(list, groups, aspect, anchors) {
 // away around them. Stepping back fades a word's gray toward the background (its orange stays) and
 // shrinks it a little (to 79% at most). Tried on 2026-11-16 against blur, shrinking alone (it left the cloud sparse)
 // and other shapes; fading with a slight shrink read best.
+// The link preview does the same (preview.steps()): change both together.
 function stepped(groups) {
   for (const c of groups) {
     const top = c[0].size || 1, caps = t => /^\p{Lu}/u.test(t.label) ? 0 : 1;
