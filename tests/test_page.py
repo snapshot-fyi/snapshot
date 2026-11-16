@@ -197,7 +197,6 @@ class Page(unittest.TestCase):
     def test_on_a_phone_taps_light_open_and_clear(self):
         page = self.open(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         color = lambda k: self.word(page, k).evaluate("e => getComputedStyle(e).color")
-        plain = color("delta")
         # first tap: lights the word and its related ones, no card
         self.word(page, "apple").tap()
         self.assertEqual(self.state(page), {"focus": True, "rel": ["apple", "banana", "cherry"], "open": [], "card": False})
@@ -205,13 +204,18 @@ class Page(unittest.TestCase):
         self.word(page, "banana").tap()
         page.wait_for_selector("#pop:not([hidden])")
         self.assertEqual(self.state(page)["open"], ["banana"])
-        # a tap on an unlit word clears everything, and that word doesn't stay dark
-        self.word(page, "delta").tap()
+        # a tap on an unlit word clears everything, and that word doesn't stay dark (one the card doesn't cover: where
+        # each word lands depends on the packing)
+        free = page.evaluate("""() => { const p = document.getElementById('pop').getBoundingClientRect();
+            return ['delta', 'echo', 'foxtrot', 'golf'].find(k => { const r = WORDS.get(k).getBoundingClientRect();
+                return r.right < p.left || r.left > p.right || r.bottom < p.top || r.top > p.bottom; }); }""")
+        plain = color(free)
+        self.word(page, free).tap()
         page.wait_for_selector("#pop", state="hidden")
         s = self.state(page)
         self.assertEqual((s["focus"], s["open"], s["card"]), (False, [], False))
         page.wait_for_timeout(250)   # past the color transition
-        self.assertEqual(color("delta"), plain)
+        self.assertEqual(color(free), plain)
         # with only a highlight (no card), a tap on an unlit word clears it too
         self.word(page, "apple").tap()
         self.word(page, "foxtrot").tap()
