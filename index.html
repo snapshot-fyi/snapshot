@@ -437,6 +437,22 @@ function pack(list, groups, aspect, anchors) {
   const minY = Math.min(...placed.map(p => p.y)), maxY = Math.max(...placed.map(p => p.y + p.h));
   return { placed, at, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
 }
+// ---- /stepped (on trial): a second axis, attention. A story often brings several words at the very same surge
+// ("NYPD disbands unit"), which made a wall of equal medium words. Here each story leads with one word and each further
+// word is drawn 65% of the one before (down to 35%), and stories past the first four step down too (to a third every
+// two further), so a handful of peaks stand out with the rest sloping away around them. Among words that tie, a
+// capitalised one (a name, usually) leads. Tried against blur and other shapes on 2026-11-16; this one read best.
+const STEPPED = location.pathname === '/stepped';
+function stepped(groups) {
+  for (const c of groups) {
+    const top = c[0].size || 1, caps = t => /^\p{Lu}/u.test(t.label) ? 0 : 1;
+    c.sort((a, b) => Math.round(b.size / top * 20) - Math.round(a.size / top * 20) || caps(a) - caps(b) || b.size - a.size);
+  }
+  const shrink = new Map();
+  groups.forEach((c, story) => c.forEach((t, place) =>
+    shrink.set(t.key, Math.max(0.35, Math.pow(0.65, place) * Math.exp(-Math.max(0, story - 3) / 2)))));
+  return shrink;
+}
 function drawCloud(fresh = false) {
   const cloud = document.getElementById('cloud'), layer = document.getElementById('layer');
   const W = cloud.clientWidth, H = cloud.clientHeight;
@@ -456,6 +472,7 @@ function drawCloud(fresh = false) {
   if (first || fresh || biggest > sizeRef * 1.2 || biggest < sizeRef / 1.2) sizeRef = biggest;
   const before = new Map();   // each word already showing: its centre and width, to resize it in place or hop it
   for (const t of list) { const el = WORDS.get(t.key); if (el && el._at) before.set(t.key, { ...el._at, w: el.offsetWidth }); }
+  const groups = groupTerms(list), shrink = STEPPED ? stepped(groups) : null;
   const els = list.map((t, i) => {
     let el = WORDS.get(t.key);
     if (!el) {
@@ -466,15 +483,15 @@ function drawCloud(fresh = false) {
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
     const r = Math.min(1.15, Math.pow(t.size / sizeRef, 0.8));
     el._t = t; el.textContent = t.label;
-    el.style.fontSize = (narrow ? 13 + 46 * r : 10 + 70 * r).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
+    el.style.fontSize = ((narrow ? 13 + 46 * r : 10 + 70 * r) * (shrink?.get(t.key) ?? 1)).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
     el.style.fontWeight = Math.round(500 + 100 * r);
     el.style.letterSpacing = (-0.005 - 0.03 * r).toFixed(3) + 'em';
     return el;
   });
 
   // group words that share stories: a big word, with its related words packed around it
-  const aspect = Math.max(0.5, Math.min(2.4, W / H)), groups = groupTerms(list);
-  const room = L => Math.min(1.5, (W - 16) / L.w, (H - 16) / L.h);
+  const aspect = Math.max(0.5, Math.min(2.4, W / H));
+  const room = L => Math.min(STEPPED ? 2.4 : 1.5, (W - 16) / L.w, (H - 16) / L.h);
   let L = pack(list, groups, aspect, null);
   if (!first && !fresh && before.size) {
     const kept = pack(list, groups, aspect, new Map([...before].map(([k, b]) => [k, b])));

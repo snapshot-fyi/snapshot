@@ -425,7 +425,8 @@ def poll_forever() -> None:
 
 # the files the page may fetch, by path: the page, and what installing it as an app needs (manifest and icons). Nothing
 # else is served, so the .py files and runtime data never leak.
-STATIC = {"/": "index.html", "/index.html": "index.html", "/manifest.webmanifest": "manifest.webmanifest",
+# /stepped is the same page with stepped sizing on trial (index.html reads the path).
+STATIC = {"/": "index.html", "/index.html": "index.html", "/stepped": "index.html", "/manifest.webmanifest": "manifest.webmanifest",
           "/icon.svg": "icons/icon.svg"} | {
     f"/icons/{n}": f"icons/{n}" for n in [f"icon-{t}-{s}.png" for t in ("light", "dark") for s in (192, 512)]
     + ["apple-touch-icon-light.png", "apple-touch-icon-dark.png"]}
