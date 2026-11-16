@@ -139,25 +139,25 @@
     #cloud { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* taps only: no double-tap zoom, no text selection */
   @media (max-width: 600px) { header { padding-top: 14px; } }
 
-  #pop { position: fixed; z-index: 10; width: 360px; max-width: calc(100vw - 16px); background: var(--card); border: 1px solid var(--edge); border-radius: 14px;
+  #pop { position: fixed; z-index: 10; width: 400px; font-size: 15px; max-width: calc(100vw - 16px); background: var(--card); border: 1px solid var(--edge); border-radius: 14px;
     box-shadow: var(--shadow); padding: 14px 8px 8px; animation: pop-in .16s var(--ease);
     max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
   #pop[hidden] { display: none; }
   #pop.pinned { border-color: var(--edge-strong); }
   @keyframes pop-in { from { opacity: 0; translate: 0 4px; } }
-  #pop .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 8px 8px; color: var(--ink2); font-size: 12px; white-space: nowrap; }
-  #pop .ph b { color: var(--ink); font: 600 18px/1.2 var(--display); letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere; }
+  #pop .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 8px 8px; color: var(--ink2); font-size: 13px; white-space: nowrap; }
+  #pop .ph b { color: var(--ink); font: 600 21px/1.2 var(--display); letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere; }
   #pop .ph span { margin-left: auto; }
   /* close: a card can fill a phone's screen, leaving nowhere to tap outside it. A 32px target, drawn smaller. */
   #pop .x { flex: none; align-self: center; width: 32px; height: 32px; margin: -8px -6px -8px -4px; padding: 0; border: 0; border-radius: 50%;
     background: none; color: var(--ink3); font: 300 22px/1 var(--ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #pop .x:hover, #pop .x:focus-visible { color: var(--ink); background: var(--hover); outline: none; }
   #pop ul { list-style: none; margin: 0; padding: 0; }
-  #pop li a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; transition: background .12s; }
+  #pop li a { display: block; padding: 8px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; transition: background .12s; }
   #pop li a:hover, #pop li a:focus-visible { background: var(--hover); outline: none; }
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
-  #pop li small { display: block; margin-top: 3px; color: var(--ink2); font-size: 11px; }
-  #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; }
+  #pop li small { display: block; margin-top: 4px; color: var(--ink2); font-size: 12.5px; }
+  #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 11px; }
   #pop li small i { font-style: normal; }
   #pop li small i.new { color: var(--ink); font-weight: 600; }   /* published within the hour; vermilion stays for "moving now" */
   /* a story's dot, shaded like a word: dark gray while it is still climbing this hour, light once it plateaus, and
@@ -166,7 +166,7 @@
   #pop .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 0;
     background: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); }
   #pop .dot.lit { background: var(--accent); }
-  #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 11px; }
+  #pop .more { padding: 6px 8px 4px; color: var(--ink3); font-size: 12.5px; }
 </style>
 </head>
 <body>
