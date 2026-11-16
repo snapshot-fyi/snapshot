@@ -115,9 +115,9 @@ class Page(unittest.TestCase):
         size = lambda k: float(self.word(page, k).evaluate("e => parseFloat(e.style.fontSize)"))
         self.assertGreater(size("apple"), size("golf"))
 
-    def test_a_newer_cloud_is_picked_up_and_drawn_afresh(self):
+    def test_a_newer_cloud_is_picked_up_and_its_words_move_to_a_fresh_packing(self):
         page = self.open()
-        old = page.evaluate("() => { window.oldApple = WORDS.get('apple'); return WORDS.size; }")
+        page.evaluate("() => { window.oldApple = WORDS.get('apple'); }")
         newer = copy.deepcopy(SNAP)
         newer["updated"] = T0 + 60_000
         newer["words"][1]["surge"] = newer["words"][1]["score"] = 7   # banana grows a little
@@ -125,11 +125,11 @@ class Page(unittest.TestCase):
         server._snapshot = newer
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")   # coming back to the page checks at once
         page.wait_for_function("document.querySelectorAll('#layer .word').length === 8")
-        self.assertEqual(old, 7)
-        # the old cloud faded out and a new one was packed and faded in: new buttons, and the layer is showing again
-        self.assertFalse(page.evaluate("WORDS.get('apple') === window.oldApple || window.oldApple.isConnected"))
-        page.wait_for_function("!document.getElementById('layer').classList.contains('fading')")
         self.assertEqual(sorted(page.locator("#layer .word").all_text_contents()), sorted([*(w["key"] for w in SNAP["words"]), "hotel"]))
+        # a word in both clouds is the same button, moved; once the move is over, nothing is left mid-way
+        self.assertTrue(page.evaluate("WORDS.get('apple') === window.oldApple"))
+        page.wait_for_function("[...document.querySelectorAll('#layer .word')].every(w => !w.getAnimations().some(a => a.playState === 'running'))", timeout=3000)
+        self.assertEqual(page.evaluate("getComputedStyle(WORDS.get('hotel')).opacity"), "1")
         # nothing newer: the page keeps what it has (204) and doesn't redraw
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_timeout(200)

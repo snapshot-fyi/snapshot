@@ -82,8 +82,8 @@
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 35%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
 
   #cloud { flex: 1; position: relative; min-height: 420px; overflow: hidden; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); }
-  #layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity .35s var(--ease); }
-  #layer.fading { opacity: 0; }
+  #layer, .ghost { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .ghost { pointer-events: none; transition: opacity .35s var(--ease); }
   .msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; color: var(--ink3); font: 500 15px var(--display); animation: breathe 1.6s ease-in-out infinite alternate; }
   .msg[hidden] { display: none; }
   @keyframes breathe { to { opacity: .45; } }
@@ -407,11 +407,13 @@ function groupByEvent(list, cap) {
   }
   return out;
 }
-// Every new cloud is drawn afresh: packed from scratch to the window's shape, the old cloud fading out as a whole and
-// the new one fading in. (Until 2026-11-16 words kept their spots between updates and grew or shrank in place; over the
-// hours that let the cloud drift into a loose, odd shape, with holes where words had left or shrunk.) Positions are in
-// the layer's own space; the layer is moved and scaled to fit the window.
-let fit = 1, drawn = 0;
+// Every new cloud is drawn afresh: packed from scratch to the window's shape. (Until 2026-11-16 words kept their spots
+// between updates and grew or shrank in place; over the hours that let the cloud drift into a loose, odd shape, with
+// holes where words had left or shrunk.) A word in both clouds moves and resizes from its old spot to its new one
+// while fading out and back in, so the start and end are what you see, not words sliding across each other; words
+// leaving fade out where they were, new ones fade in. Positions are in the layer's own space; the layer is moved and
+// scaled to fit the window.
+let fit = 1;
 function pack(list, groups, aspect) {
   const gx = 5, gy = 2, placed = [], at = new Map();
   const put = (t, a, phase) => {
@@ -451,33 +453,41 @@ function stepped(groups) {
     step.set(t.key, Math.max(0.3, Math.pow(0.72, place) * Math.exp(-Math.max(0, story - 3) / 2)))));
   return step;
 }
-// a new cloud fades the old one out, then is drawn and fades in; `instant` redraws at once (a resize, fonts arriving)
+// `instant` redraws without the move (a resize, fonts arriving)
 function drawCloud(instant = false) {
-  const layer = document.getElementById('layer');
-  if (!lastList.length) return;
-  const n = ++drawn;
-  if (instant || !WORDS.size) { build(); return; }
-  layer.classList.add('fading');
-  setTimeout(() => { if (n === drawn) { build(); layer.classList.remove('fading'); } }, 350);
+  if (lastList.length) build(instant || matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
-function build() {
+const MOVE = 800;   // ms for a word to get from its old spot to its new one
+function build(instant) {
   const cloud = document.getElementById('cloud'), layer = document.getElementById('layer');
   const W = cloud.clientWidth, H = cloud.clientHeight;
   const narrow = W < 600;
   const list = lastList.slice(0, narrow ? 90 : 180);
   if (!list.length) return;
   document.getElementById('msg').hidden = true;
-  const first = !layer.children.length;   // the very first cloud: its words arrive one after another
-  for (const el of WORDS.values()) el.remove();
-  WORDS.clear();
-  if (pop.hidden && !touched) cloud.classList.remove('focus');   // a hovered word is gone with the old cloud
+  const first = !WORDS.size;   // the very first cloud: its words arrive one after another
+  const was = new Map();       // each word showing now: where it is on screen, to move it from there
+  if (!instant) for (const [k, el] of WORDS) was.set(k, el.getBoundingClientRect());
+  // words leaving go to a ghost of the old layer, which keeps them where they were while they fade
+  const keep = new Set(list.map(t => t.key)), leaving = [...WORDS].filter(([k]) => !keep.has(k)).map(([, el]) => el);
+  for (const [k, el] of [...WORDS]) if (!keep.has(k)) WORDS.delete(k);
+  if (leaving.length && !instant) {
+    const ghost = document.createElement('div');
+    ghost.className = 'ghost'; ghost.style.transform = layer.style.transform;
+    cloud.appendChild(ghost); ghost.append(...leaving);
+    ghost.offsetWidth; ghost.style.opacity = '0';
+    setTimeout(() => ghost.remove(), 400);
+  } else leaving.forEach(el => el.remove());
+  if (pop.hidden && !touched) cloud.classList.remove('focus');   // a hovered word may be gone with the old cloud
 
   const biggest = list[0].size || 1;   // a quiet minute with no surge: every word at the smallest size
   const groups = groupTerms(list), step = stepped(groups);
   list.forEach((t, i) => {
-    const el = wordEl(t);
-    WORDS.set(t.key, el); layer.appendChild(el);
-    if (first) el.style.animationDelay = i * 12 + 'ms'; else el.style.animation = 'none';
+    let el = WORDS.get(t.key);
+    if (!el) {
+      WORDS.set(t.key, el = wordEl(t)); layer.appendChild(el);
+      if (first) el.style.animationDelay = i * 12 + 'ms'; else el.style.animation = 'none';
+    }
     el.style.setProperty('--fresh', FRESH.get(t.key) ?? 0);     // the biggest movers orange
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
     const r = Math.min(1.15, Math.pow(t.size / biggest, 0.8));
@@ -495,8 +505,27 @@ function build() {
   fit = Math.min(2, (W - 16) / L.w, (H - 16) / L.h);
   layer.style.transform = `translate(${(-L.cx * fit).toFixed(1)}px, ${(-L.cy * fit).toFixed(1)}px) scale(${fit.toFixed(3)})`;
   for (const p of L.placed) {
-    const c = L.at.get(p.el._t.key);
-    p.el.style.transform = `translate(${(c.x - p.el.offsetWidth / 2).toFixed(1)}px, ${(c.y - p.el.offsetHeight / 2).toFixed(1)}px)`;
+    const el = p.el, c = L.at.get(el._t.key), x = c.x - el.offsetWidth / 2, y = c.y - el.offsetHeight / 2;
+    el.getAnimations().forEach(a => { if (!(a instanceof CSSAnimation)) a.cancel(); });
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (instant || first) continue;
+    const b = was.get(el._t.key);
+    if (!b) {   // new: fades in as the others arrive
+      el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.67 }, { opacity: 1 }], { duration: MOVE, easing: 'ease-out' });
+      continue;
+    }
+    // from its old spot and size (on screen, so the layer's own move is included) to the new, fading out on the way
+    const a = el.getBoundingClientRect(), dx = (b.left + b.width / 2 - a.left - a.width / 2) / fit,
+      dy = (b.top + b.height / 2 - a.top - a.height / 2) / fit, s = b.width / (a.width || 1);
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(s - 1) < 0.01) continue;   // it stays as it was
+    // all but gone through the middle third, where the words cross each other (at half opacity they read as a jumble;
+    // fully gone, the cloud blinked out), so what you see is the start and the end
+    el.animate([
+      { transform: `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) scale(${s.toFixed(3)})`, opacity: 1, easing: 'cubic-bezier(.7, 0, .3, 1)' },   // slow at both ends: the long way is covered while hidden
+      { opacity: 0.1, offset: 0.33, easing: 'linear' },
+      { opacity: 0.1, offset: 0.67, easing: 'ease-out' },
+      { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(1)`, opacity: 1 },
+    ], { duration: MOVE });
   }
 }
 let resizeTimer, resized = false;   // a resize while a card is open waits for it to close, so the card doesn't jump
