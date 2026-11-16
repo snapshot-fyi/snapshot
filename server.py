@@ -32,7 +32,10 @@ POLL_EVERY = 60
 EVERY: dict[str, int] = {}   # source id -> seconds between its fetches, for a slow or rate-limited source (none now)
 # sources no longer fetched, whose stored facts restarts and replays leave out. GitHub (2026-11-14): its headlines were
 # repo names, mostly spam forks sharing one description, which the cloud read as one huge story (63% of its size).
-RETIRED = {"gh"}
+# Wikipedia (2026-11-16): its page views come out a day late, and joined no cloud word in a replay of production's
+# 13-14 Nov; its live edits (3+ editors on an article in the hour) found about 6 articles on a Sunday evening and
+# joined one story.
+RETIRED = {"gh", "wiki"}
 _feeds: dict[str, dict[str, Any]] = {}   # source id -> {"status": ok|setup|err, "why", "tried_at"}
 _snapshot: dict[str, Any] | None = None   # what /api/cloud serves
 _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the rules without embeddings
@@ -355,7 +358,7 @@ def poll_once(now: float | None = None) -> dict[str, Any]:
     stories, out = score(_window, now)
     for s in stories:
         first = memory.story_seen.get(s["url"], [0])[0]
-        if not s["ts"] and first:   # no publish time from its source (Wikipedia, X): when we first fetched it
+        if not s["ts"] and first:   # no publish time from its source (X): when we first fetched it
             s["ts"] = first
         # new: published (or first fetched) within the last hour, not just new to a feed: a 16-hour-old
         # article that only now reached Google News's top stories isn't news you haven't seen

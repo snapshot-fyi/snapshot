@@ -1,8 +1,8 @@
 # Snapshot
 
-A live word cloud of what the internet is talking about right now. A small Python server polls eleven
+A live word cloud of what the internet is talking about right now. A small Python server polls ten
 trending sources every minute (Hacker News, Lemmy, Reddit, X, Google Trends, Google News, YouTube, Twitch,
-Mastodon, Bluesky, Wikipedia), finds words that repeat across separate stories, scores them against
+Mastodon, Bluesky), finds words that repeat across separate stories, scores them against
 their own recent history, and serves the result to a single-page frontend (`index.html`). A word's
 size shows how far it is above its usual level, its gray shows whether it is still climbing, and a
 vermilion tint marks the biggest movers of the last ~15 minutes. Clicking a word opens a card with
@@ -101,7 +101,8 @@ dependencies are fine where they help. No frontend build step.
 - **Resilience:** one failing source, a disk error, or a failed replay must never stop the poller. The off-site copy runs
   in its own thread and retries each round; a failure there never reaches the poller.
 - **Retired sources:** a source taken out of `SOURCES` goes in `server.RETIRED`; its facts stay in the store, but
-  restarts, replays and `metrics.py` leave them out (`logged()`). GitHub was retired on 2026-11-14 (spam forks).
+  restarts, replays and `metrics.py` leave them out (`logged()`). GitHub was retired on 2026-11-14 (spam forks), Wikipedia (`wiki`) on 2026-11-16 (its page views
+  are a day late; its live edits, tried instead, found too few articles to add anything).
 - **Static serving** is restricted to the paths in `server.STATIC` so the `.py` files and runtime data never leak; a new served file goes there, in the Dockerfile and in `.dockerignore`.
 - **Fact store** writes never block the cloud: a store that fails is reported and reopened on the next poll. Event
   changes that fail to save are kept and written with the next poll's.

@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import schema
 
 # Fetches as the fetchers returned them before v1: what the old raw log holds, and so what view() must rebuild.
-RETIRED = {"gh"}   # as server.RETIRED: GitHub, dropped as a source on 2026-11-14
+RETIRED = {"gh", "wiki"}   # as server.RETIRED: GitHub, dropped on 2026-11-14; Wikipedia, on 2026-11-16
 
 OLD = {
     "hn": [{"title": "FAA issues ground stop", "url": "https://n.example/1", "meta": "1089 pts", "value": 1089, "ts": 1794603953}],
