@@ -92,7 +92,7 @@
   @property --fresh { syntax: "<number>"; inherits: false; initial-value: 0; }
   @property --recent { syntax: "<number>"; inherits: false; initial-value: 0; }
   .word { --c: hsl(0 0% calc(var(--quiet) + (var(--loud) - var(--quiet)) * var(--recent))); position: absolute; left: 0; top: 0; margin: 0; padding: 0 .08em; background: none; border: 0; border-radius: 6px; cursor: pointer;
-    font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--bg) calc(var(--dim, 0) * 100%), color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), var(--c))); -webkit-tap-highlight-color: transparent;
+    font-family: var(--display); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) calc(var(--fresh) * 100%), color-mix(in srgb, var(--bg) calc(var(--dim, 0) * 100%), var(--c))); -webkit-tap-highlight-color: transparent;
     transition: transform .7s var(--ease), scale .7s var(--ease), opacity .25s, color .15s; animation: word-in .6s var(--ease) backwards; }
   .word.new { transition: none; }
   .word.out, .word.hop { opacity: 0 !important; pointer-events: none; }
