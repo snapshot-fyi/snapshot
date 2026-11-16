@@ -437,14 +437,13 @@ function pack(list, groups, aspect, anchors) {
   const minY = Math.min(...placed.map(p => p.y)), maxY = Math.max(...placed.map(p => p.y + p.h));
   return { placed, at, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
 }
-// ---- /stepped (on trial): a second axis, attention. A story often brings several words at the very same surge
+// ---- a second axis, attention. A story often brings several words at the very same surge
 // ("NYPD disbands unit"), which made a wall of equal medium words. Here each story leads with one word (a capitalised
 // one, a name usually, among words that tie) and each further word keeps 72% of the one before (down to 30%), as do
 // stories past the first four (to a third every two further), so a handful of peaks stand out with the rest sloping
 // away around them. Stepping back fades a word's gray toward the background (its orange stays) and
 // shrinks it a little (to 79% at most). Tried on 2026-11-16 against blur, shrinking alone (it left the cloud sparse)
 // and other shapes; fading with a slight shrink read best.
-const STEPPED = location.pathname.replace(/\/$/, '') === '/stepped';
 function stepped(groups) {
   for (const c of groups) {
     const top = c[0].size || 1, caps = t => /^\p{Lu}/u.test(t.label) ? 0 : 1;
@@ -474,7 +473,7 @@ function drawCloud(fresh = false) {
   if (first || fresh || biggest > sizeRef * 1.2 || biggest < sizeRef / 1.2) sizeRef = biggest;
   const before = new Map();   // each word already showing: its centre and width, to resize it in place or hop it
   for (const t of list) { const el = WORDS.get(t.key); if (el && el._at) before.set(t.key, { ...el._at, w: el.offsetWidth }); }
-  const groups = groupTerms(list), step = STEPPED ? stepped(groups) : null;
+  const groups = groupTerms(list), step = stepped(groups);
   const els = list.map((t, i) => {
     let el = WORDS.get(t.key);
     if (!el) {
@@ -485,7 +484,7 @@ function drawCloud(fresh = false) {
     el.style.setProperty('--recent', RECENT.get(t.key) ?? 0);   // still-climbing words dark, stopped ones light
     const r = Math.min(1.15, Math.pow(t.size / sizeRef, 0.8));
     el._t = t; el.textContent = t.label;
-    const back = step ? 1 - step.get(t.key) : 0;   // how far a stepped word steps back
+    const back = 1 - step.get(t.key);   // how far a word steps back from its story's lead
     el.style.setProperty('--dim', back.toFixed(3));
     el.style.fontSize = ((narrow ? 13 + 46 * r : 10 + 70 * r) * (1 - 0.3 * back)).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
     el.style.fontWeight = Math.round(500 + 100 * r);
