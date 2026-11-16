@@ -427,9 +427,12 @@ let fit = 1;
 // A word is packed by its ink, where its letters really are, not its button: a button is a whole line tall and padded,
 // which around a big word left a band of empty space (about 40px over a 170px "Trump", where the line holds room above
 // its capitals). And not as one box either: a tall capital or a descender set the top or bottom of the whole word,
-// leaving empty corners ("Trump": nothing could sit above "rum" or below "Tru"). So a word is a few boxes, runs of
-// letters reaching about as high and as low ("T", "rum", "p"), and smaller words can tuck into its corners. Each box
+// leaving empty corners ("Trump": nothing could sit above "rum" or below "Tru"). Not even a box per letter: under the
+// T's bar beside its stem, and beside a p's tail under its bowl, stayed empty. So each word is drawn small on a canvas
+// and traced column by column, where its ink starts and ends, and runs of columns reaching about as high and as low
+// become its boxes (the T's bar, its stem, "rum", the p's tail, its bowl); smaller words tuck in around them. Each box
 // keeps a margin that grows with the word's size.
+const trace = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 const inkCtx = document.createElement('canvas').getContext('2d');
 function ink(el) {   // where the letters sit inside the button, in its own px
   const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
@@ -437,17 +440,36 @@ function ink(el) {   // where the letters sit inside the button, in its own px
   if ('letterSpacing' in inkCtx) inkCtx.letterSpacing = cs.letterSpacing;
   const label = el._t.label, m = inkCtx.measureText(label), pad = parseFloat(cs.paddingLeft);
   const base = (el.offsetHeight - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
-  const runs = [], close = 0.08 * size;   // letters within this of a run's top and bottom join it
-  for (let i = 0; i < label.length; i++) {
-    const c = inkCtx.measureText(label[i]), at = pad + inkCtx.measureText(label.slice(0, i)).width;
-    if (!c.actualBoundingBoxAscent && !c.actualBoundingBoxDescent) continue;   // a space
-    const b = { x0: at - c.actualBoundingBoxLeft, x1: at + c.actualBoundingBoxRight,
-                y0: base - c.actualBoundingBoxAscent, y1: base + c.actualBoundingBoxDescent };
-    const r = runs[runs.length - 1];
-    if (r && Math.abs(r.y0 - b.y0) < close && Math.abs(r.y1 - b.y1) < close) {
-      r.x1 = Math.max(r.x1, b.x1); r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1);
-    } else runs.push(b);
+  // the word drawn about 40px tall (smaller words at their own size), its ink traced column by column
+  const sc = Math.min(1, 40 / size), cv = trace.canvas, win = Math.round(0.12 * size * sc), edge = win + 2;
+  const ox = edge + m.actualBoundingBoxLeft * sc, oy = 2 + m.actualBoundingBoxAscent * sc;
+  cv.width = Math.ceil(ox + m.actualBoundingBoxRight * sc + edge); cv.height = Math.ceil(oy + m.actualBoundingBoxDescent * sc + 2);
+  trace.font = `${cs.fontWeight} ${size * sc}px ${cs.fontFamily}`;
+  if ('letterSpacing' in trace) trace.letterSpacing = parseFloat(cs.letterSpacing) * sc + 'px';
+  trace.fillText(label, ox, oy);
+  const px = trace.getImageData(0, 0, cv.width, cv.height).data, n = cv.width;
+  let tops = [], bottoms = [];
+  for (let c = 0; c < n; c++) {
+    tops[c] = Infinity; bottoms[c] = -Infinity;
+    for (let r = 0; r < cv.height; r++) if (px[(r * n + c) * 4 + 3] > 96) { if (tops[c] === Infinity) tops[c] = r; bottoms[c] = r; }
   }
+  // the openings inside and between letters (u, m, a bowl, the gap after an r) closed up, so a word isn't split into
+  // slivers no other word could fit in: the outline is widened by a few columns, then narrowed back by as many, which
+  // leaves the big shapes (under a T's bar, beside a p's tail) as they were
+  const slide = (a, pick) => a.map((_, c) => pick(...a.slice(Math.max(0, c - win), c + win + 1)));
+  tops = slide(slide(tops, Math.min), Math.max); bottoms = slide(slide(bottoms, Math.max), Math.min);
+  const runs = [], close = 0.15 * size * sc;
+  for (let c = 0; c < n; c++) {
+    const top = tops[c], bottom = bottoms[c];
+    if (top === Infinity) continue;   // a gap between letters: the run carries on across it
+    const run = runs[runs.length - 1];
+    if (run && Math.abs(run.top - top) < close && Math.abs(run.bottom - bottom) < close && c - run.c1 < 0.4 * size * sc) {
+      run.c1 = c; run.top = Math.min(run.top, top); run.bottom = Math.max(run.bottom, bottom);
+    } else runs.push({ c0: c, c1: c, top, bottom });
+  }
+  // back to the button's own px: the canvas's (ox, oy) is where the button's text starts, on its baseline
+  const toX = c => pad + (c - ox) / sc, toY = r => base + (r - oy) / sc;
+  for (const r of runs) Object.assign(r, { x0: toX(r.c0), x1: toX(r.c1 + 1), y0: toY(r.top), y1: toY(r.bottom + 1) });
   const k = { x0: pad - m.actualBoundingBoxLeft, x1: pad + m.actualBoundingBoxRight,
               y0: base - m.actualBoundingBoxAscent, y1: base + m.actualBoundingBoxDescent,
               mx: 4.5 + 0.06 * size, my: 1.5 + 0.08 * size };
