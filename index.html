@@ -424,20 +424,41 @@ function groupByEvent(list, cap) {
 // leaving fade out where they were, new ones fade in. Positions are in the layer's own space; the layer is moved and
 // scaled to fit the window.
 let fit = 1;
-// A word is packed by its ink, the box its letters really fill, not its button: a button is a whole line tall and
-// padded, which around a big word left a band of empty space (about 40px over a 170px "Trump", where the line holds
-// room above its capitals). Each keeps a margin that grows with its size.
+// A word is packed by its ink, where its letters really are, not its button: a button is a whole line tall and padded,
+// which around a big word left a band of empty space (about 40px over a 170px "Trump", where the line holds room above
+// its capitals). And not as one box either: a tall capital or a descender set the top or bottom of the whole word,
+// leaving empty corners ("Trump": nothing could sit above "rum" or below "Tru"). So a word is a few boxes, runs of
+// letters reaching about as high and as low ("T", "rum", "p"), and smaller words can tuck into its corners. Each box
+// keeps a margin that grows with the word's size.
 const inkCtx = document.createElement('canvas').getContext('2d');
 function ink(el) {   // where the letters sit inside the button, in its own px
   const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
   inkCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   if ('letterSpacing' in inkCtx) inkCtx.letterSpacing = cs.letterSpacing;
-  const m = inkCtx.measureText(el._t.label), pad = parseFloat(cs.paddingLeft);
+  const label = el._t.label, m = inkCtx.measureText(label), pad = parseFloat(cs.paddingLeft);
   const base = (el.offsetHeight - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
-  return { x0: pad - m.actualBoundingBoxLeft, x1: pad + m.actualBoundingBoxRight,
-           y0: base - m.actualBoundingBoxAscent, y1: base + m.actualBoundingBoxDescent,
-           mx: 4.5 + 0.06 * size, my: 1.5 + 0.08 * size };
+  const runs = [], close = 0.08 * size;   // letters within this of a run's top and bottom join it
+  for (let i = 0; i < label.length; i++) {
+    const c = inkCtx.measureText(label[i]), at = pad + inkCtx.measureText(label.slice(0, i)).width;
+    if (!c.actualBoundingBoxAscent && !c.actualBoundingBoxDescent) continue;   // a space
+    const b = { x0: at - c.actualBoundingBoxLeft, x1: at + c.actualBoundingBoxRight,
+                y0: base - c.actualBoundingBoxAscent, y1: base + c.actualBoundingBoxDescent };
+    const r = runs[runs.length - 1];
+    if (r && Math.abs(r.y0 - b.y0) < close && Math.abs(r.y1 - b.y1) < close) {
+      r.x1 = Math.max(r.x1, b.x1); r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1);
+    } else runs.push(b);
+  }
+  const k = { x0: pad - m.actualBoundingBoxLeft, x1: pad + m.actualBoundingBoxRight,
+              y0: base - m.actualBoundingBoxAscent, y1: base + m.actualBoundingBoxDescent,
+              mx: 4.5 + 0.06 * size, my: 1.5 + 0.08 * size };
+  // each run as a box from the word's own corner, margins included
+  k.runs = (runs.length ? runs : [k]).map(r => ({ x: r.x0 - k.x0, y: r.y0 - k.y0, w: r.x1 - r.x0 + 2 * k.mx, h: r.y1 - r.y0 + 2 * k.my }));
+  return k;
 }
+// whether two placed words touch: their whole boxes first, then their runs
+const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+  && a.runs.some(r => b.runs.some(q => a.x + r.x < b.x + q.x + q.w && a.x + r.x + r.w > b.x + q.x
+                                      && a.y + r.y < b.y + q.y + q.h && a.y + r.y + r.h > b.y + q.y));
 function pack(list, groups, aspect) {
   const placed = [], at = new Map();
   const put = (t, a, phase) => {
@@ -446,8 +467,9 @@ function pack(list, groups, aspect) {
     for (let i = 0; i < 20000; i++) {
       const th = i * 0.07, r = 1.5 * th;
       const x = a.x + r * Math.cos(th + phase) * aspect - w / 2, y = a.y + r * Math.sin(th + phase) - h / 2;
-      if (placed.some(p => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y)) continue;
-      placed.push({ el, x, y, w, h });
+      const me = { el, x, y, w, h, runs: k.runs };
+      if (placed.some(p => meets(me, p))) continue;
+      placed.push(me);
       at.set(t.key, { x: x + w / 2, y: y + h / 2 });
       return;
     }
