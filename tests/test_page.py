@@ -196,6 +196,27 @@ class Page(unittest.TestCase):
         self.assertEqual(len(held), 1)
         self.assertEqual(len(asked), 3)   # the load, the one that hung, and the next
 
+    def test_a_big_word_that_arrives_later_doesnt_cover_smaller_ones(self):
+        page = self.open()
+        newer = copy.deepcopy(SNAP)
+        newer["updated"] = T0 + 60_000
+        newer["words"].append(word("hotel", [4, 5], 20))   # the biggest, added after the others are on the page
+        server._snapshot = newer
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("document.querySelectorAll('#layer .word').length === 8")
+        page.wait_for_function("[...document.querySelectorAll('#layer .word')].every(w => !w.getAnimations().some(a => a.playState === 'running'))", timeout=3000)
+        # smaller words lie above bigger ones, so one tucked into a bigger word's line can still be pointed at
+        order = page.evaluate("""[...document.querySelectorAll('#layer .word')]
+            .map(w => [parseFloat(w.style.fontSize), +w.style.zIndex]).sort((a, b) => a[0] - b[0])""")
+        self.assertEqual([z for _, z in order], sorted((z for _, z in order), reverse=True))
+        # and every word is the one under the middle of its own letters
+        blocked = page.evaluate("""[...document.querySelectorAll('#layer .word')].filter(el => {
+            const k = el._ink, b = el.getBoundingClientRect();
+            return k.runs.some(r => document.elementFromPoint(b.left + (k.x0 + r.x + r.w / 2 - k.mx) * fit,
+                                                              b.top + (k.y0 + r.y + r.h / 2 - k.my) * fit)?.closest('.word') !== el);
+        }).map(el => el.textContent)""")
+        self.assertEqual(blocked, [])
+
     def test_a_visit_a_card_and_a_click_through_are_counted(self):
         server._analytics.db.execute("DELETE FROM hits")
         page = self.open(user_agent="Mozilla/5.0 (X11; Linux x86_64) Chrome/157.0 Safari/537.36")   # headless is a bot

@@ -565,7 +565,12 @@ function build(instant) {
     el._t = t; el.textContent = t.label;
     const back = 1 - step.get(t.key);   // how far a word steps back from its story's lead
     el.style.setProperty('--dim', back.toFixed(3));
-    el.style.fontSize = ((narrow ? 13 + 46 * r : 10 + 70 * r) * (1 - 0.3 * back)).toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
+    const size = (narrow ? 13 + 46 * r : 10 + 70 * r) * (1 - 0.3 * back);
+    el.style.fontSize = size.toFixed(1) + 'px';   // flatter range on phones, so the top word doesn't shrink the rest
+    // smaller words on top: packing by ink tucks them into a bigger word's line-tall button (under a T's bar, beside a
+    // p's tail), and a word added later lies over one added before, so after refreshes a big word that arrived late
+    // covered small words already there: 16 of 146 couldn't be pointed at anywhere (2026-11-17)
+    el.style.zIndex = String(Math.round(200 - size));
     el.style.fontWeight = Math.round(500 + 100 * r);
     el.style.letterSpacing = (-0.005 - 0.03 * r).toFixed(3) + 'em';
   });
