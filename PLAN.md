@@ -310,6 +310,20 @@ fills around March 2027** even without frames: grow it (Fly volumes are about $0
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:
   stronger when one story has everyone, softer when attention is scattered. No new word rules; see EXPERIMENTS.md E5.
+- **Stories that come back** (pocketed 2026-11-17): a headline returns to the trending lists, but its card still shows
+  the time it was first published, so it reads as old news. Two things happen, both seen in production's 13-14 Nov
+  log: a source leaves a headline for 2h+ and brings it back unchanged (24 Google News headlines, 20 Bluesky trends in
+  23h), and Google News moves an article's publish time on the same URL as the outlet updates it (30 articles; one ten
+  times over 4h). The facts already hold both: every fetch is stored, and a moved publish time is a new item. The card
+  could say "back 12m ago · first 9h ago" for a headline that returns after an absence (from `memory.story_seen`'s
+  first and last sightings, plus when it came back), and show a source's newer publish time where it gave one (check
+  first which time the card takes when an item's `since` moves). A reworded headline under the same URL is a new item
+  too, so the card could show the newest wording with its time.
+- **Display mode** (pocketed 2026-11-17): for a screen left showing the cloud. After a while with no input (a minute?),
+  the logo and status, the info button and the theme toggle fade out, and the mouse pointer hides; any mouse move, tap
+  or key brings them back until the next quiet spell. Never while a card or the find box is open. To decide: whether
+  "server unreachable" should still show while hidden (the ring alone, say), and whether it is always on or opt-in
+  (`?display`, or once installed as an app).
 
 ## Status
 
