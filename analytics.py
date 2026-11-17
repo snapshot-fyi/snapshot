@@ -11,7 +11,7 @@ stored. Referrers keep only the site's host (news.ycombinator.com), plus the pag
 Its own SQLite file (ANALYTICS_FILE), apart from the fact store, whose only writer is the poller. `report()` is what
 the private /stats page shows.
 """
-import hashlib, os, re, secrets, sqlite3, threading, time, urllib.parse
+import hashlib, hmac, http.cookies, os, re, secrets, sqlite3, threading, time, urllib.parse
 from typing import Any
 
 KINDS = {"view", "card", "out", "install"}
@@ -101,6 +101,71 @@ class Analytics:
                 "cards": top("detail", "card"), "out": top("detail", "out")}
 
 
+# ---- who may see the report: Sam, signed in with STATS_PASSWORD on a plain form a password manager can fill, which
+# leaves a cookie for /stats only (visitors still get none); or a script holding STATS_KEY, for /stats.json only.
+COOKIE = "stats"
+SESSION_DAYS = 30
+
+
+def session(password: str) -> str:
+    """The sign-in cookie's value: a hash of a fixed label under the password. Nothing is stored for it, a restart
+    keeps it, and changing STATS_PASSWORD signs every browser out."""
+    return hmac.new(password.encode(), b"snapshot stats session 1", hashlib.sha256).hexdigest()
+
+
+def signed_in(cookies: str | None, password: str) -> bool:
+    """Whether a request's Cookie header holds the session for this password."""
+    jar = http.cookies.SimpleCookie()
+    try:
+        jar.load(cookies or "")
+    except http.cookies.CookieError:
+        return False
+    given = jar[COOKIE].value if COOKIE in jar else ""
+    return bool(password) and hmac.compare_digest(given.encode(), session(password).encode())
+
+
+def set_cookie(password: str) -> str:
+    """The Set-Cookie header after a good sign-in: sent back to /stats only, never readable by a script on the page."""
+    return (f"{COOKIE}={session(password)}; Path=/stats; Max-Age={SESSION_DAYS * 86400}; HttpOnly; Secure; "
+            "SameSite=Lax")
+
+
+def key_ok(authorization: str | None, key: str) -> bool:
+    """Whether a request's Authorization header is "Bearer <STATS_KEY>"."""
+    given = (authorization or "").removeprefix("Bearer ")
+    return bool(key) and (authorization or "").startswith("Bearer ") and hmac.compare_digest(given.encode(), key.encode())
+
+
+def password_given(form: bytes) -> str:
+    """The password from the sign-in form's body (application/x-www-form-urlencoded)."""
+    return urllib.parse.parse_qs(form.decode("utf-8", "replace")).get("password", [""])[0]
+
+
+_STYLE = """<meta name=viewport content="width=device-width, initial-scale=1"><meta name=robots content=noindex>
+<style>:root{color-scheme:light dark;--bg:#fff;--ink:#111;--dim:#777;--line:#e6e6e6}
+@media (prefers-color-scheme:dark){:root{--bg:#151516;--ink:#eee;--dim:#888;--line:#2a2a2b}}
+body{margin:0 auto;max-width:720px;padding:20px 16px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+h1{font-size:20px} h2{font-size:15px;margin:28px 0 8px} .now{font-size:32px;font-weight:600} .dim,.none{color:var(--dim)}
+table{border-collapse:collapse;width:100%} th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere} th{font-weight:500;color:var(--dim)}
+form{display:grid;gap:12px;max-width:320px} label{display:grid;gap:4px;color:var(--dim)}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+button{font:inherit;padding:8px 10px;border-radius:6px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+.wrong{color:#c33}</style>"""
+
+
+def sign_in_page(wrong: bool = False) -> str:
+    """The form /stats shows until you sign in. Its fields are marked (autocomplete) so a password manager offers to
+    fill and save them; the username is only for the password manager to file it under."""
+    return f"""<!doctype html><html lang=en><head><meta charset=utf-8><title>Snapshot stats</title>{_STYLE}</head><body>
+<h1>Snapshot stats</h1>
+<form method=post action=/stats>
+<label>Username <input name=username autocomplete=username value=stats></label>
+<label>Password <input name=password type=password autocomplete=current-password required autofocus></label>
+{"<p class=wrong>That password isn't right.</p>" if wrong else ""}<button>Sign in</button>
+</form></body></html>"""
+
+
 def page(r: dict[str, Any]) -> str:
     """The private /stats page: plain tables, light or dark with the system."""
     from html import escape
@@ -111,14 +176,7 @@ def page(r: dict[str, Any]) -> str:
         trs = "".join("<tr>" + "".join(f"<td>{escape(str(c if c is not None else 0))}</td>" for c in row) + "</tr>"
                       for row in rows)
         return f"<table><tr>{th}</tr>{trs}</table>"
-    return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width, initial-scale=1"><meta name=robots content=noindex><title>Snapshot stats</title>
-<style>:root{{color-scheme:light dark;--bg:#fff;--ink:#111;--dim:#777;--line:#e6e6e6}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#151516;--ink:#eee;--dim:#888;--line:#2a2a2b}}}}
-body{{margin:0 auto;max-width:720px;padding:20px 16px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}}
-h1{{font-size:20px}} h2{{font-size:15px;margin:28px 0 8px}} .now{{font-size:32px;font-weight:600}} .dim,.none{{color:var(--dim)}}
-table{{border-collapse:collapse;width:100%}} th,td{{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}}
-th:first-child,td:first-child{{text-align:left;overflow-wrap:anywhere}} th{{font-weight:500;color:var(--dim)}}</style></head><body>
+    return f"""<!doctype html><html lang=en><head><meta charset=utf-8><title>Snapshot stats</title>{_STYLE}</head><body>
 <h1>Snapshot stats</h1><div class=now>{r["watching"]}</div><div class=dim>watching now</div>
 <h2>Per day (UTC)</h2>{table(["Day", "Visitors", "Views", "Cards", "Clicks out", "Installs", "In the app"], r["days"])}
 <h2>Referrers, last 7 days</h2>{table(["From", "Views", "Visitors"], r["referrers"])}

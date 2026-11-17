@@ -1,8 +1,9 @@
-"""Cookie-free visit counting and the private stats page. Run: python3 -m unittest discover tests"""
-import base64, json, os, sys, tempfile, threading, unittest
+"""Cookie-free visit counting, the private stats page and its sign-in. Run: python3 -m unittest discover tests"""
+import http.client, io, json, os, sys, tempfile, threading, unittest
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import ThreadingHTTPServer
 from unittest import mock
-from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -109,19 +110,73 @@ class OverHTTP(unittest.TestCase):
             urlopen(Request(self.base + "/api/cloud?since=5", headers={"User-Agent": UA})).read()
         self.assertEqual(server._analytics.watching(), 1)
 
-    def test_stats_are_private(self):
-        def get(auth=None):
-            h = {"Authorization": "Basic " + base64.b64encode(auth.encode()).decode()} if auth else {}
-            try:
-                return urlopen(Request(self.base + "/stats", headers=h)).status
-            except HTTPError as e:
-                return e.code
+    def call(self, method, path, body=None, headers=None):
+        """(status, headers, body) of one request, redirects not followed."""
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port, timeout=5)
+        try:
+            c.request(method, path, body=body, headers=headers or {})
+            r = c.getresponse()
+            return r.status, r.headers, r.read().decode()
+        finally:
+            c.close()
+
+    def sign_in(self, password):
+        with mock.patch.object(server.time, "sleep"):   # a wrong one waits a second
+            return self.call("POST", "/stats", urlencode({"username": "stats", "password": password}),
+                             {"Content-Type": "application/x-www-form-urlencoded"})
+
+    def test_stats_are_private_and_signed_into_with_a_form(self):
         with mock.patch.dict(os.environ, {"STATS_PASSWORD": ""}):
-            self.assertEqual(get("sam:anything"), 404)   # no password set: no page at all
+            self.assertEqual(self.call("GET", "/stats")[0], 404)   # no password set: no page at all
+            self.assertEqual(self.sign_in("anything")[0], 404)
         with mock.patch.dict(os.environ, {"STATS_PASSWORD": "correct horse"}):
-            self.assertEqual(get(), 401)
-            self.assertEqual(get("sam:wrong"), 401)
-            self.assertEqual(get("sam:correct horse"), 200)
+            status, _, page = self.call("GET", "/stats")
+            self.assertEqual(status, 200)
+            self.assertIn('autocomplete=current-password', page)   # a form a password manager fills
+            self.assertNotIn("watching now", page)
+            status, headers, page = self.sign_in("wrong")
+            self.assertEqual((status, headers["Set-Cookie"]), (401, None))
+            self.assertIn("isn't right", page)
+            status, headers, _ = self.sign_in("correct horse")
+            self.assertEqual((status, headers["Location"]), (303, "/stats"))
+            cookie = headers["Set-Cookie"]
+            for part in ("Path=/stats", "HttpOnly", "Secure", "SameSite=Lax", "Max-Age=2592000"):
+                self.assertIn(part, cookie)
+            self.assertNotIn("correct horse", cookie)
+            jar = cookie.split(";")[0]
+            self.assertIn("watching now", self.call("GET", "/stats", headers={"Cookie": jar})[2])
+            self.assertNotIn("watching now", self.call("GET", "/stats", headers={"Cookie": "stats=forged"})[2])
+        with mock.patch.dict(os.environ, {"STATS_PASSWORD": "a new one"}):   # a changed password signs everyone out
+            self.assertNotIn("watching now", self.call("GET", "/stats", headers={"Cookie": jar})[2])
+
+    def test_the_stats_key_opens_the_report_as_json_and_nothing_else(self):
+        bearer = {"Authorization": "Bearer key-123"}
+        with mock.patch.dict(os.environ, {"STATS_KEY": "", "STATS_PASSWORD": "correct horse"}):
+            self.assertEqual(self.call("GET", "/stats.json", headers=bearer)[0], 404)   # no key set: nothing there
+        with mock.patch.dict(os.environ, {"STATS_KEY": "key-123", "STATS_PASSWORD": "correct horse"}):
+            self.assertEqual(self.call("GET", "/stats.json")[0], 401)
+            self.assertEqual(self.call("GET", "/stats.json", headers={"Authorization": "Bearer nope"})[0], 401)
+            status, _, body = self.call("GET", "/stats.json", headers=bearer)
+            self.assertEqual(status, 200)
+            self.assertEqual(set(json.loads(body)), {"watching", "days", "referrers", "cards", "out"})
+            self.assertNotIn("watching now", self.call("GET", "/stats", headers=bearer)[2])   # not the page
+
+    def test_stats_py_prints_the_report(self):
+        import stats
+        self.post({"k": "view", "r": "https://news.ycombinator.com/"})
+        with mock.patch.dict(os.environ, {"STATS_KEY": "key-123", "SNAPSHOT_STATS_KEY": "key-123"}), \
+                mock.patch.object(sys, "argv", ["stats.py", "--url", self.base]), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(stats.main(), 0)
+        self.assertIn("news.ycombinator.com", out.getvalue())
+        with mock.patch.dict(os.environ, {"STATS_KEY": "key-123", "SNAPSHOT_STATS_KEY": "wrong"}), \
+                mock.patch.object(sys, "argv", ["stats.py", "--url", self.base]), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(stats.main(), 1)
+        self.assertIn("HTTP 401", err.getvalue())
+        self.assertNotIn("wrong", err.getvalue().replace("doesn't match", ""))   # never the key itself
+
+    def test_a_beacon_with_a_negative_length_is_not_read_to_the_end(self):
+        status, _, _ = self.call("POST", "/api/hit", b"x" * 10, {"Content-Length": "-1"})
+        self.assertEqual(status, 204)
 
 
 if __name__ == "__main__":

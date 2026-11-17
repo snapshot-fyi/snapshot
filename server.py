@@ -9,7 +9,7 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
      by default raw/ next to SEEN_FILE; DB_FILE overrides the fact store, by default snapshot.db next to SEEN_FILE;
      BODIES_DIR overrides where each source's raw responses go, by default bodies/ next to SEEN_FILE)
 """
-import base64, hmac, json, os, threading, time, urllib.parse
+import hmac, json, os, threading, time, urllib.parse
 from typing import Any, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -604,12 +604,30 @@ class Handler(SimpleHTTPRequestHandler):
         """The visitor's IP (Fly's proxy passes it on) and browser string, only ever hashed by analytics.py."""
         return self.headers.get("Fly-Client-IP") or self.client_address[0], self.headers.get("User-Agent", "")
 
+    def send_html(self, status: int, page: str) -> None:
+        raw = page.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def small_body(self, cap: int = 2048) -> bytes:
+        """A request's body if it is at most cap bytes (a beacon, a sign-in), else nothing. A negative length used to
+        read to the end of the connection, past the cap."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return b""
+        return self.rfile.read(n) if 0 <= n <= cap else b""
+
     def do_POST(self) -> None:
+        if self.path == "/stats":
+            return self.sign_in()
         if self.path != "/api/hit":
             return self.send_error(404)
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(min(n, 2048)) or b"{}") if n <= 2048 else {}
+            body = json.loads(self.small_body() or b"{}")
             counter = _counter()
             if counter and isinstance(body, dict):
                 counter.hit(*self.client(), body)
@@ -618,34 +636,45 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    # The private /stats page, with STATS_PASSWORD (a Fly secret; no page at all without it): a sign-in form a password
+    # manager can fill (the browser's own basic-auth box was one they skip), then 30 days of a cookie for /stats only.
+    # /stats.json is the same report for a script holding STATS_KEY (stats.py), and nothing else opens with that key.
     def stats(self) -> None:
-        """The private /stats page, behind HTTP basic auth with STATS_PASSWORD (a Fly secret); gone without it."""
-        password = os.environ.get("STATS_PASSWORD", "")
-        counter = _counter()
+        password, counter = os.environ.get("STATS_PASSWORD", ""), _counter()
         if not password or not counter:
             return self.send_error(404)
-        given = self.headers.get("Authorization", "")
-        try:
-            _, _, pw = base64.b64decode(given.removeprefix("Basic ")).decode().partition(":")
-        except Exception:
-            pw = ""
-        if not given.startswith("Basic ") or not hmac.compare_digest(pw.encode(), password.encode()):
-            self.send_response(401)
-            self.send_header("WWW-Authenticate", 'Basic realm="Snapshot stats"')
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        page = analytics.page(counter.report()).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(page)))
+        if not analytics.signed_in(self.headers.get("Cookie"), password):
+            return self.send_html(200, analytics.sign_in_page())
+        self.send_html(200, analytics.page(counter.report()))
+
+    def sign_in(self) -> None:
+        password, counter = os.environ.get("STATS_PASSWORD", ""), _counter()
+        if not password or not counter:
+            return self.send_error(404)
+        if not hmac.compare_digest(analytics.password_given(self.small_body()).encode(), password.encode()):
+            print("stats: sign-in with a wrong password", flush=True)
+            time.sleep(1)   # a guess a second per connection, and a strong password: guessing it isn't a plan
+            return self.send_html(401, analytics.sign_in_page(wrong=True))
+        self.send_response(303)   # back to the page by GET, which a password manager takes as signed in
+        self.send_header("Location", "/stats")
+        self.send_header("Set-Cookie", analytics.set_cookie(password))
+        self.send_header("Content-Length", "0")
         self.end_headers()
-        self.wfile.write(page)
+
+    def stats_json(self) -> None:
+        key, counter = os.environ.get("STATS_KEY", ""), _counter()
+        if not key or not counter:
+            return self.send_error(404)
+        if not analytics.key_ok(self.headers.get("Authorization"), key):
+            return self.send_json(401, {"error": "needs the stats key"})
+        self.send_json(200, counter.report())
 
     def do_GET(self) -> None:
         path, _, query = self.path.partition("?")
         if path == "/stats":
             return self.stats()
+        if path == "/stats.json":
+            return self.stats_json()
         if path == "/api/cloud":
             if not _snapshot:
                 return self.send_json(503, {"error": "warming up"})
