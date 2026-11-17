@@ -8,6 +8,23 @@ H = 3600 * 1000   # one hour in ms
 TAU = memory.USUAL_TAU * 1000   # the usual level's window in ms
 
 
+class HeadlineMemory(unittest.TestCase):
+    def setUp(self):
+        memory.story_seen.clear()
+        self.addCleanup(memory.story_seen.clear)
+
+    def test_a_headline_is_forgotten_a_day_after_it_was_last_fetched(self):
+        # the machine is always on: without forgetting, every headline ever fetched would stay in memory
+        def it(t):
+            return {"title": t, "url": "https://n.example/" + t, "meta": "", "value": 5, "ts": None, "desc": ""}
+        memory.mark_stories({"hn": [it("gone"), it("kept")]}, 1000)
+        memory.mark_stories({"hn": [it("kept")]}, 1000 + memory.STORY_FORGET)
+        self.assertIn("https://n.example/gone", memory.story_seen)       # a day to the second: not yet
+        memory.mark_stories({"hn": [it("kept")]}, 1000 + memory.STORY_FORGET + 60)
+        self.assertNotIn("https://n.example/gone", memory.story_seen)
+        self.assertIn("https://n.example/kept", memory.story_seen)
+
+
 class WordMemory(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

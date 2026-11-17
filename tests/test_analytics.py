@@ -53,6 +53,14 @@ class Counting(unittest.TestCase):
         self.assertFalse(self.a.hit(IP, UA, {"k": "drop table"}, now=DAY))
         kept = sum(self.a.hit(IP, UA, {"k": "card", "d": "w"}, now=DAY) for _ in range(analytics.PER_DAY + 50))
         self.assertEqual(kept, analytics.PER_DAY)
+        self.assertTrue(self.a.hit(IP, UA, {"k": "card", "d": "w"}, now=DAY + 86400))   # a new day, a new allowance
+        self.assertEqual(len(self.a.counts), 1)   # and yesterday's counts are let go, not kept in memory for good
+
+    def test_what_visitors_send_is_escaped_on_the_stats_page(self):
+        self.a.hit(IP, UA, {"k": "card", "d": "<script>alert(1)</script>"}, now=DAY)
+        page = analytics.page(self.a.report(now=DAY))
+        self.assertNotIn("<script>", page)
+        self.assertIn("&lt;script&gt;", page)
 
     def test_watching_now_counts_open_pages_once(self):
         self.a.check(IP, UA, now=DAY)
@@ -156,6 +164,7 @@ class OverHTTP(unittest.TestCase):
         with mock.patch.dict(os.environ, {"STATS_KEY": "key-123", "STATS_PASSWORD": "correct horse"}):
             self.assertEqual(self.call("GET", "/stats.json")[0], 401)
             self.assertEqual(self.call("GET", "/stats.json", headers={"Authorization": "Bearer nope"})[0], 401)
+            self.assertEqual(self.call("GET", "/stats.json", headers={"Authorization": "key-123"})[0], 401)   # not as Bearer
             status, _, body = self.call("GET", "/stats.json", headers=bearer)
             self.assertEqual(status, 200)
             self.assertEqual(set(json.loads(body)), {"watching", "days", "referrers", "cards", "out"})

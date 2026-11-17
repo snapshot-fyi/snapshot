@@ -598,15 +598,37 @@ class Resilience(unittest.TestCase):
         def boom(*a, **k):
             raise RuntimeError("boom")
         with mock.patch.object(server, "backfill", boom), mock.patch.object(server, "seed_stories", boom), \
-                mock.patch.object(server, "replay", boom), \
+                mock.patch.object(server, "load_events", boom), mock.patch.object(server, "replay", boom), \
                 mock.patch.object(server, "poll_once", boom), mock.patch.object(server.time, "sleep", sleep), \
                 mock.patch("builtins.print") as said:
             with self.assertRaises(Stop):
                 server.poll_forever()
         self.assertEqual(len(sleeps), 2)   # it kept polling after every failure
         out = " ".join(str(c.args[0]) for c in said.call_args_list)
-        for what in ("backfill failed", "seeding headlines failed", "replay failed", "poll failed"):
+        for what in ("backfill failed", "seeding headlines failed", "loading events failed", "replay failed", "poll failed"):
             self.assertIn(what, out)
+
+    def test_a_restart_seeds_only_the_last_day(self):
+        fresh(self, [])
+        now = 200_000
+        server._open_store().add(now - memory.STORY_FORGET - 60, "hn", "ok", items=v1("Old volcano"), schema=1)
+        server._open_store().add(now - 600, "hn", "ok", items=v1("New volcano"), schema=1)
+        with mock.patch.object(server, "logged", wraps=server.logged) as read:
+            server.seed_stories(now=now)
+        self.assertEqual(read.call_args.kwargs["since"], now - memory.STORY_FORGET)   # not the whole store
+        self.assertEqual(sorted(it["title"] for its in server._window.headlines(now)[0].values() for it in its),
+                         ["New volcano"])
+
+    def test_polls_a_little_late_still_count_a_source_as_live(self):
+        # real polls drift past the minute (60.00x s and more): a source fetched last poll must still bring words in
+        fresh(self, [("a", "A", lambda: v1(*self.titles)), ("b", "B", lambda: v1("Quiet day"))])
+        self.titles = ["Volcano erupts"]
+        server.poll_once(now=1000)
+        self.titles = ["Volcano erupts", "Volcano ash spreads"]
+        snap = server.poll_once(now=1061.3)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        _, _, live = server._window.headlines(1121.7)   # the next poll, a little late too, before a answers again
+        self.assertIn("a", live)
 
 
 class SavedCloud(unittest.TestCase):
@@ -670,6 +692,16 @@ class SavedCloud(unittest.TestCase):
                 mock.patch("builtins.print"):
             server.start_polling()
         self.assertEqual(order, ["model", ("poll", True)])
+
+    def test_a_model_that_fails_to_load_still_lets_polling_start(self):
+        polled = []
+        self.addCleanup(setattr, server, "_embedder", None)
+        with mock.patch.object(server.embed, "load", side_effect=OSError("damaged model")), \
+                mock.patch.object(server, "poll_forever", lambda: polled.append(server._embedder)), \
+                mock.patch("builtins.print") as said:
+            server.start_polling()
+        self.assertEqual(polled, [None])   # polling without events, not a dead thread under the saved cloud
+        self.assertIn("damaged model", " ".join(str(c.args[0]) for c in said.call_args_list))
 
 
 class MixedLog(unittest.TestCase):
@@ -986,6 +1018,16 @@ class Serving(unittest.TestCase):
         self.assertEqual(self.get("/api/cloud?since=5000")[:3:2], (204, b""))
         self.assertEqual(self.get("/api/cloud?since=4000")[0], 200)
         self.assertEqual(self.get("/api/cloud?since=junk")[0], 200)
+        # a page holding a newer cloud than the server's (one a restart's saved copy missed) keeps it
+        self.assertEqual(self.get("/api/cloud?since=6000")[0], 204)
+
+    def test_the_check_answers_even_when_counting_it_fails(self):
+        real = server._snapshot
+        self.addCleanup(lambda: setattr(server, "_snapshot", real))
+        server._snapshot = {"updated": 5000, "sources": [], "stories": [], "words": []}
+        with mock.patch.object(server._analytics, "check", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(self.get("/api/cloud?since=5000")[0], 204)
+            self.assertEqual(self.get("/api/cloud?since=4000")[0], 200)
 
     def test_a_restarted_server_serves_the_last_cloud_at_once(self):
         real = server._snapshot

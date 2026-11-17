@@ -520,7 +520,11 @@ def start_polling() -> None:
     """The poller's thread: the embedding model, then poll_forever(). The model loads here, after the server is already
     answering with its saved cloud: it took about 3s of a deploy's 12s on the production machine (2026-11-17)."""
     global _embedder
-    _embedder, why = embed.load()
+    try:
+        _embedder, why = embed.load()
+    except Exception as e:   # a damaged model must not keep the poller from starting: in this thread that would leave
+        # the saved cloud up, "Restarting", for good; without the model the cloud goes on without events
+        _embedder, why = None, f"the model failed to load: {type(e).__name__}: {e}"
     print(f"related stories: {embed.NAME}" if _embedder else f"related stories: off, {why}", flush=True)
     poll_forever()
 

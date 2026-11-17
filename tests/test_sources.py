@@ -304,6 +304,25 @@ class Responses(unittest.TestCase):
         self.assertEqual((got[0]["status"], got[0]["retry_after"]), (429, "120"))
         self.assertEqual(got[0]["body"], "Too many requests for key REDACTED")
 
+    def test_twitch_asks_for_a_new_token_after_a_401(self):
+        sources._twitch_token.update(value=None, expires=0)
+        tokens, streams = [], iter([401, b'{"data": []}'])
+
+        def urlopen(req, timeout=None):
+            if "oauth2/token" in req.full_url:
+                tokens.append(1)
+                return Answer(b'{"access_token": "tok", "expires_in": 5000000}')
+            answer = next(streams)
+            if isinstance(answer, int):
+                raise sources.HTTPError(req.full_url, answer, "unauthorized", {}, None)
+            return Answer(answer)
+        with mock.patch.dict(os.environ, {"TWITCH_CLIENT_ID": "id", "TWITCH_CLIENT_SECRET": "sekrit"}), \
+                mock.patch.object(sources, "urlopen", urlopen):
+            with self.assertRaises(sources.HTTPError):
+                sources.twitch()
+            self.assertEqual(sources.twitch(), [])
+        self.assertEqual(len(tokens), 2)   # a revoked token is replaced next poll, not kept for its 60 days
+
     def test_a_response_that_trickles_in_is_given_up_on(self):
         class Trickle(io.BytesIO):
             status = 200

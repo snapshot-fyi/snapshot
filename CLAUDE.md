@@ -109,7 +109,7 @@ dependencies are fine where they help. No frontend build step.
   `load_events()` picks up the events seen in the last 20 minutes under the same `tracker.rules()`, so ids carry on.
 - **Each Window has its own Tracker:** replays and `metrics.py` follow events in memory; only the poller's is loaded
   and saved.
-- **Resilience:** one failing, slow or malformed source, a disk error, or a failed replay must never stop or stall the poller. The off-site copy runs
+- **Resilience:** one failing, slow or malformed source, a disk error, a failed replay, or a model that fails to load (the cloud goes on without events) must never stop or stall the poller. The off-site copy runs
   in its own thread and retries each round; a failure there never reaches the poller.
 - **Retired sources:** a source taken out of `SOURCES` goes in `server.RETIRED`; its facts stay in the store, but
   restarts, replays and `metrics.py` leave them out (`logged()`). GitHub was retired on 2026-11-14 (spam forks), Wikipedia (`wiki`) on 2026-11-16 (its page views
