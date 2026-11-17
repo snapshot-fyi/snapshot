@@ -254,6 +254,24 @@ class Page(unittest.TestCase):
         # closing it took its history entry back: back from here leaves the page, not into a closed card
         self.assertFalse(page.evaluate("cardEntry"))
 
+    def test_a_story_back_or_updated_leads_with_that_and_says_when_it_first_appeared(self):
+        now = T0 / 1000
+        server._snapshot["stories"][0].update(ts=now - 9 * 3600, back=now - 720)          # back on its list 12m ago
+        server._snapshot["stories"][1].update(ts=now - 1200, first=now - 7 * 3600, new=True)   # its outlet updated it
+        server._snapshot["stories"][2].update(ts=now - 3 * 3600, first=now - 7 * 3600, back=now - 2 * 3600)
+        page = self.open()
+        lines = lambda: [(li.locator("small").text_content(), li.locator("small i").first.get_attribute("class"))
+                         for li in page.locator("#pop li").all()]
+        self.word(page, "apple").click()
+        page.wait_for_selector("#pop:not([hidden])")
+        self.assertEqual(sorted(lines()), [("Hacker News · back 12m ago · first 9h ago", "new"),
+                                           ("Reddit · updated 20m ago · first 7h ago", "new")])
+        page.click("#pop .x")
+        self.word(page, "delta").click()   # the later of the two leads; and a cloud saved before shows just the age
+        page.wait_for_selector("#pop:not([hidden])")
+        self.assertEqual(sorted(lines()), [("Hacker News · back 2h ago · first 7h ago", None),
+                                           ("Reddit · 10m", None)])
+
     def test_typing_finds_words_and_marks_the_letters(self):
         page = self.open()
         page.keyboard.type("ch")   # just typing starts a find

@@ -8,21 +8,62 @@ H = 3600 * 1000   # one hour in ms
 TAU = memory.USUAL_TAU * 1000   # the usual level's window in ms
 
 
+def it(t, ts=None):
+    return {"title": t, "url": "https://n.example/" + t, "meta": "", "value": 5, "ts": ts, "desc": ""}
+
+
 class HeadlineMemory(unittest.TestCase):
     def setUp(self):
-        memory.story_seen.clear()
-        self.addCleanup(memory.story_seen.clear)
+        memory.reset_stories()
+        self.addCleanup(memory.reset_stories)
 
     def test_a_headline_is_forgotten_a_day_after_it_was_last_fetched(self):
         # the machine is always on: without forgetting, every headline ever fetched would stay in memory
-        def it(t):
-            return {"title": t, "url": "https://n.example/" + t, "meta": "", "value": 5, "ts": None, "desc": ""}
         memory.mark_stories({"hn": [it("gone"), it("kept")]}, 1000)
         memory.mark_stories({"hn": [it("kept")]}, 1000 + memory.STORY_FORGET)
         self.assertIn("https://n.example/gone", memory.story_seen)       # a day to the second: not yet
         memory.mark_stories({"hn": [it("kept")]}, 1000 + memory.STORY_FORGET + 60)
         self.assertNotIn("https://n.example/gone", memory.story_seen)
         self.assertIn("https://n.example/kept", memory.story_seen)
+        self.assertEqual(list(memory.story_times), [("hn", "https://n.example/kept")])   # and its times with it
+
+    def times(self, sid, title):
+        return memory.story_times[(sid, "https://n.example/" + title)]
+
+    def test_a_headline_back_after_an_hour_away_is_marked_back(self):
+        t = 10_000
+        memory.mark_stories({"gnews": [it("ash"), it("vote")]}, t)
+        for m in range(1, 90):   # its source drops ash for an hour and a half, read every minute
+            memory.mark_stories({"gnews": [it("vote")]}, t + m * 60)
+        memory.mark_stories({"gnews": [it("ash"), it("vote")]}, t + 90 * 60)
+        self.assertEqual(self.times("gnews", "ash")[3], t + 90 * 60)
+        self.assertEqual(self.times("gnews", "vote")[3], 0)   # always there
+
+    def test_a_short_absence_is_not_a_comeback(self):
+        # within the hour a dropped headline was still on cards, fading in the window: it never left
+        memory.mark_stories({"gnews": [it("ash"), it("vote")]}, 10_000)
+        memory.mark_stories({"gnews": [it("vote")]}, 10_060)
+        memory.mark_stories({"gnews": [it("ash"), it("vote")]}, 10_000 + memory.BACK_AFTER - 60)
+        self.assertEqual(self.times("gnews", "ash")[3], 0)
+
+    def test_a_source_nobody_read_for_hours_brings_nothing_back(self):
+        # a source that failed for two hours (or a server that was down) missed nothing: its headlines never left
+        memory.mark_stories({"gnews": [it("ash")], "hn": [it("vote")]}, 10_000)
+        for m in range(1, 120):
+            memory.mark_stories({"hn": [it("vote")]}, 10_000 + m * 60)
+        memory.mark_stories({"gnews": [it("ash")], "hn": [it("vote")]}, 10_000 + 7200)
+        self.assertEqual(self.times("gnews", "ash")[3], 0)
+
+    def test_publish_times_keep_the_oldest_and_newest_the_source_gave(self):
+        # Google News serves an updated article's old time and new by turns: the newest stays the newest
+        for t, ts in ((10_000, 5000), (10_060, 9000), (10_120, 5000)):
+            memory.mark_stories({"gnews": [it("ash", ts)]}, t)
+        self.assertEqual(self.times("gnews", "ash")[:2], [5000, 9000])
+
+    def test_each_source_dates_a_shared_link_its_own_way(self):
+        memory.mark_stories({"hn": [it("ash", 5000)], "masto": [it("ash", 9000)]}, 10_000)
+        self.assertEqual(self.times("hn", "ash")[:2], [5000, 5000])
+        self.assertEqual(self.times("masto", "ash")[:2], [9000, 9000])
 
 
 class WordMemory(unittest.TestCase):

@@ -164,7 +164,7 @@
   #pop li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   #pop li small { display: block; margin-top: 4px; color: var(--ink2); font-size: 12.5px; }
   #pop li small b { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 11px; }
-  #pop li small i { font-style: normal; }
+  #pop li small i { font-style: normal; white-space: nowrap; }   /* "first 9h ago" wraps whole on a phone */
   #pop li small i.new { color: var(--ink); font-weight: 600; }   /* published within the hour; vermilion stays for "moving now" */
   /* a story's dot, shaded like a word: dark gray while it is still climbing this hour, light once it plateaus, and
      plain vermilion for the stories climbing right now, the ones sorted first (a part-mix reads as brown at this size).
@@ -300,9 +300,20 @@ function showPop(t, el) {
       sm.append(dot);
     }
     sm.append(src, it.meta ? ' · ' + it.meta : '');
-    if (it.ts) {
+    // a story its source updated (a newer publish time than its first) or brought back after an hour or more away
+    // leads with whichever happened last, then says when it first appeared, so it reads as current, not as old news:
+    // "back 12m ago · first 9h ago". A cloud saved before these fields has neither: its stories show their age alone.
+    const now = updated / 1000, upd = it.first && it.ts > it.first ? it.ts : 0, back = it.back || 0;
+    const age = document.createElement('i');
+    if (back || upd) {
+      const t = Math.max(back, upd), first = it.first || it.ts;
+      age.textContent = `${back > upd ? 'back' : 'updated'} ${ago(now - t)} ago`;
+      if (now - t < 3600) age.className = 'new';   // within the hour, as a new story's age
+      sm.append(' · ', age);
+      if (first) { const f = document.createElement('i'); f.textContent = `first ${ago(now - first)} ago`; sm.append(' · ', f); }
+    } else if (it.ts) {
       // a new story (published within the hour) says so through its age, set dark, not a tag of its own
-      const age = document.createElement('i'); age.textContent = ago(updated / 1000 - it.ts) + (it.new ? ' ago' : '');
+      age.textContent = ago(now - it.ts) + (it.new ? ' ago' : '');
       if (it.new) age.className = 'new';
       sm.append(' · ', age);
     }

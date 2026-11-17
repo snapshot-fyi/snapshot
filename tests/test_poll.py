@@ -44,7 +44,7 @@ class Poller(unittest.TestCase):
         server.SNAPSHOT_FILE = os.path.join(self.dir.name, "snapshot.json")
         self.addCleanup(close_store)
         memory.seen, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
-        memory.story_seen.clear()
+        memory.reset_stories()
         server._window = server.Window()
         self.calls = {"a": 0, "slow": 0}
         self.fail_a = False
@@ -156,6 +156,36 @@ class Poller(unittest.TestCase):
         ts = {s["title"]: s["ts"] for s in server.poll_once(now=1060)["stories"]}
         self.assertEqual(ts["Volcano lava reaches the sea"], 1060)
         self.assertIsNone(ts["Volcano erupts"])   # in the baseline poll: when it arrived is unknown
+
+    def test_an_updated_story_keeps_its_newest_time_and_says_when_it_first_appeared(self):
+        now = 100_000
+        self.extra_ts = {"Volcano erupts": now - 7 * 3600}
+        st = {s["title"]: s for s in server.poll_once(now=now)["stories"]}
+        self.assertNotIn("first", st["Volcano erupts"])                  # one time so far: just its age
+        self.extra_ts = {"Volcano erupts": now + 60 - 1200}              # the outlet updates it
+        st = {s["title"]: s for s in server.poll_once(now=now + 60)["stories"]}
+        self.assertEqual((st["Volcano erupts"]["ts"], st["Volcano erupts"]["first"]), (now + 60 - 1200, now - 7 * 3600))
+        self.assertTrue(st["Volcano erupts"]["new"])
+        self.extra_ts = {"Volcano erupts": now - 7 * 3600}               # and Google News serves the old time again
+        st = {s["title"]: s for s in server.poll_once(now=now + 120)["stories"]}
+        self.assertEqual((st["Volcano erupts"]["ts"], st["Volcano erupts"]["first"]), (now + 60 - 1200, now - 7 * 3600))
+        self.assertNotIn("back", st["Volcano erupts"])
+
+    def test_a_story_back_after_an_hour_away_says_when_it_came_back(self):
+        now = 100_000
+        self.extra_ts = {"Ash closes airports": now - 9 * 3600}
+        self.titles = ["Ash cloud grows", "Ash closes airports"]
+        server.poll_once(now=now)
+        self.titles = ["Ash cloud grows", "Budget passes"]           # its source drops it...
+        server.poll_once(now=now + 60)
+        self.titles = ["Ash closes airports", "Ash cloud grows"]     # ...and brings it back over an hour later
+        back = now + 120 + memory.BACK_AFTER
+        st = {s["title"]: s for s in server.poll_once(now=back)["stories"]}
+        self.assertEqual(st["Ash closes airports"]["back"], back)
+        self.assertEqual(st["Ash closes airports"]["ts"], now - 9 * 3600)   # its publish time, unchanged
+        self.assertFalse(st["Ash closes airports"]["new"])                 # back, not new
+        self.assertNotIn("back", st["Ash cloud grows"])                    # it never left
+        self.assertNotIn("first", st["Ash closes airports"])               # one publish time: the page takes ts
 
     def test_stories_carry_pull_and_a_climber_glows(self):
         server.poll_once(now=1000)                         # baseline: "Volcano erupts" tops the feed
@@ -319,7 +349,7 @@ class Poller(unittest.TestCase):
         self.titles = ["Ash cloud grows", "Budget passes"]
         server.poll_once(now=1060)
         memory.seen, server._window = None, server.Window()      # a restart: memory is read back from disk and log
-        memory.story_seen.clear()
+        memory.reset_stories()
         server.backfill()   # as at startup: the log goes into the fact store first
         server.seed_stories(now=1180)
         self.assertIsNotNone(self.word(server.poll_once(now=1180), "ash"))
@@ -461,7 +491,7 @@ class Replay(unittest.TestCase):
         server.SNAPSHOT_FILE = os.path.join(self.dir.name, "snapshot.json")
         self.addCleanup(close_store)
         memory.seen, memory.learned, memory.last_batch, server._feeds, server._embedder = None, None, 0, {}, None
-        memory.story_seen.clear()
+        memory.reset_stories()
         server._window = server.Window()
         server.rawlog._hour.clear()
         self._sources = server.SOURCES
@@ -511,6 +541,17 @@ class Replay(unittest.TestCase):
         self.assertEqual(len(memory.story_seen["https://example.com/Volcano-ash-spreads"]), 8)
         self.assertGreater(memory.story_seen["https://example.com/Volcano-ash-spreads"][6], 0.5)
 
+    def test_a_restart_remembers_which_headlines_came_back(self):
+        log = server.rawlog.append
+        log(server.RAW_DIR, self.NOW - 7200, "a", items("Volcano erupts", "Volcano ash spreads"))
+        log(server.RAW_DIR, self.NOW - 7140, "a", items("Volcano erupts"))                         # ash drops out
+        log(server.RAW_DIR, self.NOW - 600, "a", items("Volcano erupts", "Volcano ash spreads"))   # and comes back
+        server.backfill()   # as at startup: the log goes into the fact store first
+        server.seed_stories(now=self.NOW)
+        st = {s["title"]: s for s in server.poll_once(now=self.NOW)["stories"]}
+        self.assertEqual(st["Volcano ash spreads"]["back"], self.NOW - 600)
+        self.assertNotIn("back", st["Volcano erupts"])
+
     def test_a_restart_remembers_the_headlines_feeds_dropped(self):
         log = server.rawlog.append
         log(server.RAW_DIR, self.NOW - 600, "a", items("Ash cloud grows", "Ash closes airports"))
@@ -554,7 +595,7 @@ def fresh(test, sources):
     server.SNAPSHOT_FILE = os.path.join(d.name, "snapshot.json")
     test.addCleanup(close_store)
     memory.seen, memory.learned, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
-    memory.story_seen.clear()
+    memory.reset_stories()
     server._window = server.Window()
     server.rawlog._hour.clear()
     return d.name

@@ -310,7 +310,11 @@ fills around March 2027** even without frames: grow it (Fly volumes are about $0
 - **Focus on the logo ring** (pocketed 2026-11-15): E5 found one number a minute for how concentrated attention is,
   the effective number of wide stories (16-45; lowest on the ground-stop night). The ring's pulse could show it:
   stronger when one story has everyone, softer when attention is scattered. No new word rules; see EXPERIMENTS.md E5.
-- **Stories that come back** (pocketed 2026-11-17): a headline returns to the trending lists, but its card still shows
+- [x] **Stories that come back** (pocketed 2026-11-17, done the same day): a card now says "back 12m ago · first 9h
+  ago" or "updated 20m ago · first 7h ago", whichever happened last (`memory.story_times`); on production's 21h, 15%
+  of card lines read back and 6% updated, and the 3% whose age flipped with Google News's old and new times hold the
+  newest. Rewording needed nothing: the window already keeps each URL's newest wording. Original note:
+  a headline returns to the trending lists, but its card still shows
   the time it was first published, so it reads as old news. Two things happen, both seen in production's 13-14 Nov
   log: a source leaves a headline for 2h+ and brings it back unchanged (24 Google News headlines, 20 Bluesky trends in
   23h), and Google News moves an article's publish time on the same URL as the outlet updates it (30 articles; one ten

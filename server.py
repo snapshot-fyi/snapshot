@@ -44,14 +44,14 @@ _embedder = None        # embed.load()'s Embedder, once loaded; None keeps the r
 
 def seed_stories(now: float | None = None) -> None:
     """Rebuild the headline memory from the raw log's last day, so a restart doesn't forget what is new, when a
-    headline without a publish time arrived, or how each one's pull has been moving, and refill the window from it.
+    headline without a publish time arrived, how each one's pull has been moving, or which ones were updated or came
+    back (memory.track_feed), and refill the window from it.
     Each source's first logged fetch in that span is its baseline (old and steady); anything it fetched later is
     dated and tracked from then."""
     now = time.time() if now is None else now
     started = set()
     for t, sid, items in logged(since=now - memory.STORY_FORGET):
-        for it, pull in zip(items, cloud.pulls(items)):
-            memory.track_story(it, pull, t, sid not in started)
+        memory.track_feed(sid, items, t, sid not in started)
         _window.add(sid, items, t)
         started.add(sid)
     with memory.lock:   # and what the page last showed: the words sent in the word memory's latest batch
@@ -411,9 +411,20 @@ def poll_once(now: float | None = None) -> dict[str, Any]:
     memory.mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
     for s in stories:
-        first = memory.story_seen.get(s["url"], [0])[0]
-        if not s["ts"] and first:   # no publish time from its source (X): when we first fetched it
-            s["ts"] = first
+        fetched = memory.story_seen.get(s["url"], [0])[0]
+        oldest, newest, _, back = memory.story_times.get((s["source"], s["url"]), [0.0, 0.0, 0.0, 0.0])
+        # its newest publish time, or with none from its source (X) when we first fetched it. Google News moves an
+        # article's time as its outlet updates it, and serves the old time and the new by turns: on 13-14 Nov 27 of the
+        # 77 articles it moved went back and forth, so their cards read "7h" one minute and "20m ago" the next
+        s["ts"] = max(s["ts"] or 0, newest) or fetched or None
+        # and for a story updated since, or back on its source's list after an hour away, when it first appeared: the
+        # card leads with the later of the two and adds that ("back 12m ago · first 9h ago"), so it doesn't read as
+        # old news, nor as new
+        first = oldest or fetched
+        if first and s["ts"] and first < s["ts"]:
+            s["first"] = first
+        if back:
+            s["back"] = back
         # new: published (or first fetched) within the last hour, not just new to a feed: a 16-hour-old
         # article that only now reached Google News's top stories isn't news you haven't seen
         s["new"] = bool(s["ts"]) and now - s["ts"] < memory.RECENT_TAU

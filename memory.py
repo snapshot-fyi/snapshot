@@ -1,7 +1,7 @@
 """Snapshot's memory of words and headlines, shared by every visitor (so "new" means new to the server, not to one page
 load). Words: when each cloud word was first and last seen, and three running averages of its score, kept in
-SEEN_FILE across restarts. Headlines: the same for each headline's pull, by URL, in memory only (server.seed_stories
-rebuilds it from the fact store on a restart).
+SEEN_FILE across restarts. Headlines: the same for each headline's pull, by URL, and each one's publish times and
+comebacks, by source and URL, in memory only (server.seed_stories rebuilds them from the fact store on a restart).
 
 Both follow the poller's batches through server.score() and server.poll_once(); replays (server.replay, metrics.py)
 reset it and run with save=False, so a replay never writes SEEN_FILE.
@@ -150,12 +150,51 @@ def track_story(it: schema.Working, pull: float, t: float, base: bool) -> None:
     v[1:] = [max(v[1], t)] + v[2:5] + [round(growth, 4), round(share, 3), round(pull, 3)]
 
 
+# ---- each headline's times as its own source tells them (by source and URL, since two sources linking one article
+# date it differently: 13 URLs on 13-14 Nov), so a card can show a story that came back as current, not as old news.
+# Production's 21 hours on 13-14 Nov, 2,359 headlines: 259 came back to their source's list after an hour or more away
+# (136 Google News, 77 Bluesky), and sources moved the publish time of 141 later (77 Google News articles as their
+# outlets updated them, 59 Google Trends headlines as their trend started again).
+story_times: dict[tuple[str, str], list[float]] = {}   # (source id, url) -> [oldest_ts, newest_ts, last_seen_s, back_s], 0 for none
+story_fetched: dict[str, float] = {}   # source id -> when its last fetch was tracked
+# A headline its source drops stays on cards for server.WINDOW (an hour), fading; one gone longer had left them all, so
+# when its source brings it back it is back. Shorter gaps are mostly a list's edge flickering (on 13-14 Nov, 1,559 of
+# Google News's 2,326 gaps were under 10 minutes).
+BACK_AFTER = 3600
+
+
+def reset_stories() -> None:
+    """Empty headline memory, as on a first start."""
+    story_seen.clear()
+    story_times.clear()
+    story_fetched.clear()
+
+
+def track_feed(sid: str, items: list[schema.Working], t: float, base: bool) -> None:
+    """One fetch of source sid at time t (s): each headline's pull (track_story) and times. base: as track_story's.
+    Its publish times are kept as the oldest and newest its source gave; its comeback is when the source brought it
+    back after BACK_AFTER or more without it while we kept reading that source (a source that failed, or a server that
+    was down, missed nothing: the headline was in its last fetch before the gap)."""
+    prev = story_fetched.get(sid, 0.0)
+    for it, pull in zip(items, cloud.pulls(items)):
+        track_story(it, pull, t, base)
+        ts = it["ts"] or 0.0
+        v = story_times.setdefault((sid, it["url"]), [ts, ts, t, 0.0])
+        if ts:
+            v[0], v[1] = min(v[0] or ts, ts), max(v[1], ts)
+        if v[2] < prev and t - v[2] >= BACK_AFTER:
+            v[3] = t
+        v[2] = t
+    story_fetched[sid] = t
+
+
 def mark_stories(feeds: dict[str, list[schema.Working]], now: float) -> None:
     """Record every headline in {source id: items}. The first call on an empty memory is the baseline: those
     headlines count as old, so a fresh start doesn't mark everything new."""
     baseline = not story_seen
-    for items in feeds.values():
-        for it, pull in zip(items, cloud.pulls(items)):
-            track_story(it, pull, now, baseline)
+    for sid, items in feeds.items():
+        track_feed(sid, items, now, baseline)
     for u in [u for u, v in story_seen.items() if now - v[1] > STORY_FORGET]:
         del story_seen[u]
+    for k in [k for k, v in story_times.items() if now - v[2] > STORY_FORGET]:
+        del story_times[k]
