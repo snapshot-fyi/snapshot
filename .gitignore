@@ -11,3 +11,5 @@ snapshot.db*
 .mypy_cache/
 bodies/
 analytics.db*
+snapshot.json
+snapshot.json.tmp

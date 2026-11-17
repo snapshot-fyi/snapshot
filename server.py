@@ -24,6 +24,7 @@ BODIES_DIR = os.environ.get("BODIES_DIR") or os.path.join(os.path.dirname(memory
 BODY_DAYS = 14   # of raw responses: enough to replay a parsing change over two weeks (measured ~30MB a day)
 ANALYTICS_FILE = os.environ.get("ANALYTICS_FILE") or os.path.join(os.path.dirname(memory.SEEN_FILE), "analytics.db")   # visits, cookie-free
 DB_FILE = os.environ.get("DB_FILE") or os.path.join(os.path.dirname(memory.SEEN_FILE), "snapshot.db")   # every fetch, as facts
+SNAPSHOT_FILE = os.path.join(os.path.dirname(memory.SEEN_FILE), "snapshot.json")   # the last cloud, for a restart to serve
 
 
 # ---- the poller: every minute, fetch the sources that are due, score the cloud and remember it for /api/cloud.
@@ -231,7 +232,8 @@ def score(window: Window, now: float, save: bool = True) -> tuple[list[dict[str,
 
 
 REPLAY_SPAN = 4 * memory.USUAL_TAU   # by then a usual level keeps only e^-4 (2%) of where it started. The machine is a shared
-                              # CPU throttled to a few CPU-seconds a minute, and the cloud is down while this runs
+                              # CPU throttled to a few CPU-seconds a minute, and no new cloud comes out while this runs
+                              # (the last run's stays up: load_snapshot)
 REPLAY_STEP = 300    # one batch per 5 minutes of log, not per minute: much the same levels, a fifth of the work
 
 
@@ -441,7 +443,43 @@ def poll_once(now: float | None = None) -> dict[str, Any]:
         "words": out,
         "events": listed,
     }
+    save_snapshot(_snapshot)
     return _snapshot
+
+
+# ---- the last cloud, kept on disk so a restart serves it until its own first poll is out, instead of a blank page.
+# A deploy's first poll came about 12s after the old server stopped (2026-11-17), and under new rules it waits for
+# replay() too: 13.5s on one laptop core for production's 23h log, a minute or more on Fly's shared CPU. The saved
+# cloud is what visitors saw a minute before, under the old rules if they changed; the page reads it as any other
+# (an open tab already reads one run's clouds with another run's page) and says it is from before a restart.
+RESTORE_MAX = WINDOW   # older than this, a saved cloud was scored from another hour of news: not served
+
+
+def save_snapshot(snap: dict[str, Any]) -> None:
+    """Write the cloud to SNAPSHOT_FILE whole or not at all (a stop mid-write leaves the one before). Never at the cloud's
+    expense: a disk that fails is reported and tried again next poll."""
+    try:
+        with open(SNAPSHOT_FILE + ".tmp", "w") as f:
+            json.dump(snap, f)
+        os.replace(SNAPSHOT_FILE + ".tmp", SNAPSHOT_FILE)
+    except (OSError, TypeError, ValueError) as e:
+        print(f"saving the cloud failed: {type(e).__name__}: {e}", flush=True)
+
+
+def load_snapshot(now: float | None = None) -> bool:
+    """Before serving: the cloud the last run saved, marked "restored", unless it is older than RESTORE_MAX. Returns
+    whether there was one; without it /api/cloud answers 503 until the first poll, as on a first start."""
+    global _snapshot
+    now = time.time() if now is None else now
+    try:
+        with open(SNAPSHOT_FILE) as f:
+            snap = json.load(f)
+        if now - snap["updated"] / 1000 > RESTORE_MAX:
+            return False
+    except (OSError, ValueError, TypeError, KeyError):   # none yet, or not one of ours
+        return False
+    _snapshot = {**snap, "restored": True}
+    return True
 
 
 def poll_forever() -> None:
@@ -476,6 +514,15 @@ def poll_forever() -> None:
         except Exception as e:
             print(f"poll failed: {type(e).__name__}: {e}", flush=True)
         time.sleep(max(1, POLL_EVERY - (time.time() - started)))
+
+
+def start_polling() -> None:
+    """The poller's thread: the embedding model, then poll_forever(). The model loads here, after the server is already
+    answering with its saved cloud: it took about 3s of a deploy's 12s on the production machine (2026-11-17)."""
+    global _embedder
+    _embedder, why = embed.load()
+    print(f"related stories: {embed.NAME}" if _embedder else f"related stories: off, {why}", flush=True)
+    poll_forever()
 
 
 # the files the page may fetch, by path: the page, and what installing it as an app needs (manifest and icons). Nothing
@@ -646,12 +693,15 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
-    _embedder, why = embed.load()
-    print(f"related stories: {embed.NAME}" if _embedder else f"related stories: off, {why}", flush=True)
-    print(f"Snapshot on http://{host}:{port}", flush=True)
-    threading.Thread(target=poll_forever, daemon=True).start()
+    # the last run's cloud first, then listening, and only then the model and the poller: a restart answers with that
+    # cloud within a second of starting, and the health check finds the server up
+    restored = load_snapshot()
+    httpd = Server((host, port), Handler)
+    print(f"Snapshot on http://{host}:{port}, " + ("serving the last run's cloud until the first poll" if restored
+                                                   else "no recent saved cloud: warming up until the first poll"), flush=True)
+    threading.Thread(target=start_polling, daemon=True).start()
     bucket = offsite.from_env()   # off-site copies of the raw log and the fact store (R2_* secrets), in their own thread
     print(f"off-site copies: {bucket!r}" if bucket else "off-site copies: off, R2_* not set", flush=True)
     if bucket:
         threading.Thread(target=offsite.run, args=(bucket, RAW_DIR, DB_FILE), daemon=True).start()
-    Server((host, port), Handler).serve_forever()
+    httpd.serve_forever()

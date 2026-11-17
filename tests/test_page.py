@@ -135,6 +135,39 @@ class Page(unittest.TestCase):
         page.wait_for_timeout(200)
         self.assertEqual(page.evaluate("updated"), T0 + 60_000)
 
+    def test_a_restart_keeps_the_cloud_and_the_page_carries_on_without_redrawing(self):
+        page = self.open()
+        page.evaluate("() => { window.oldApple = WORDS.get('apple'); }")
+        gone = lambda route: route.abort()   # the few seconds of a deploy with no server
+        page.context.route("**/api/cloud*", gone)
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("document.getElementById('status').classList.contains('down')")
+        self.assertEqual(page.locator("#layer .word").count(), 7)   # the cloud stays
+        self.word(page, "apple").click()                             # and its cards still date their stories
+        self.assertIn("10m", page.locator("#pop").inner_text())
+        page.keyboard.press("Escape")
+        # back, serving the cloud it saved: the page asks with its cloud's time, gets nothing, and redraws nothing
+        page.context.unroute("**/api/cloud*", gone)
+        server._snapshot = {**copy.deepcopy(SNAP), "restored": True}
+        answers = []
+        page.on("response", lambda r: answers.append((r.url, r.status)) if "/api/cloud" in r.url else None)
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("document.getElementById('status').classList.contains('live')")
+        self.assertEqual(answers, [(f"{self.base}api/cloud?since={T0}", 204)])
+        self.assertTrue(page.evaluate("WORDS.get('apple') === window.oldApple"))
+
+    def test_a_cloud_from_before_a_restart_says_so_until_a_fresh_one_arrives(self):
+        server._snapshot = {**copy.deepcopy(SNAP), "restored": True}
+        page = self.open()
+        self.assertNotIn("live", page.get_attribute("#status", "class"))
+        self.assertTrue(page.get_attribute("#status", "title").startswith("Restarting · updated"))
+        newer = copy.deepcopy(SNAP)
+        newer["updated"] = T0 + 60_000
+        server._snapshot = newer   # the restarted server's first poll
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("document.getElementById('status').classList.contains('live')")
+        self.assertTrue(page.get_attribute("#status", "title").startswith("Live · updated"))
+
     def test_a_check_that_never_answers_gives_way_to_the_next(self):
         context = self.browser.new_context()
         self.addCleanup(context.close)

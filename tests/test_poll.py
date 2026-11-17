@@ -41,6 +41,7 @@ class Poller(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
         server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
+        server.SNAPSHOT_FILE = os.path.join(self.dir.name, "snapshot.json")
         self.addCleanup(close_store)
         memory.seen, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, 0, {}, None, None
         memory.story_seen.clear()
@@ -457,6 +458,7 @@ class Replay(unittest.TestCase):
         server.RAW_DIR = os.path.join(self.dir.name, "raw")
         server.DB_FILE, server._store = os.path.join(self.dir.name, "snapshot.db"), None
         server.BODIES_DIR = os.path.join(self.dir.name, "bodies")
+        server.SNAPSHOT_FILE = os.path.join(self.dir.name, "snapshot.json")
         self.addCleanup(close_store)
         memory.seen, memory.learned, memory.last_batch, server._feeds, server._embedder = None, None, 0, {}, None
         memory.story_seen.clear()
@@ -549,6 +551,7 @@ def fresh(test, sources):
     memory.SEEN_FILE, server.RAW_DIR, server.SOURCES = os.path.join(d.name, "seen.json"), os.path.join(d.name, "raw"), sources
     server.DB_FILE, server._store = os.path.join(d.name, "snapshot.db"), None
     server.BODIES_DIR = os.path.join(d.name, "bodies")
+    server.SNAPSHOT_FILE = os.path.join(d.name, "snapshot.json")
     test.addCleanup(close_store)
     memory.seen, memory.learned, memory.last_batch, server._feeds, server._snapshot, server._embedder = None, None, 0, {}, None, None
     memory.story_seen.clear()
@@ -604,6 +607,69 @@ class Resilience(unittest.TestCase):
         out = " ".join(str(c.args[0]) for c in said.call_args_list)
         for what in ("backfill failed", "seeding headlines failed", "replay failed", "poll failed"):
             self.assertIn(what, out)
+
+
+class SavedCloud(unittest.TestCase):
+    """Each poll's cloud is saved, and a restart serves it until its own first poll, so a deploy doesn't blank the page."""
+
+    def setUp(self):
+        fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads"))])
+
+    def restart(self):
+        server._snapshot = None   # a new process: nothing to serve until it loads one
+
+    def test_a_restart_serves_the_last_cloud_marked_until_its_first_poll(self):
+        snap = server.poll_once(now=1000)
+        self.restart()
+        self.assertTrue(server.load_snapshot(now=1030))
+        self.assertTrue(server._snapshot.pop("restored"))
+        self.assertEqual(server._snapshot, json.loads(json.dumps(snap)))
+        server.poll_once(now=1060)   # the new run's own cloud replaces it, unmarked, and is saved in turn
+        self.assertNotIn("restored", server._snapshot)
+        with open(server.SNAPSHOT_FILE) as f:
+            self.assertEqual(json.load(f)["updated"], 1_060_000)
+
+    def test_a_cloud_older_than_the_window_is_not_served(self):
+        server.poll_once(now=1000)
+        self.restart()
+        self.assertFalse(server.load_snapshot(now=1000 + server.RESTORE_MAX + 1))
+        self.assertIsNone(server._snapshot)
+
+    def test_without_a_saved_cloud_or_with_a_broken_one_it_warms_up_as_before(self):
+        self.assertFalse(server.load_snapshot(now=1000))   # a first start
+        for junk in ('{"updated": 10', "[1, 2]", '"cloud"', "null", '{"words": []}', '{"updated": "soon"}'):
+            with open(server.SNAPSHOT_FILE, "w") as f:
+                f.write(junk)
+            self.assertFalse(server.load_snapshot(now=1000), junk)
+        self.assertIsNone(server._snapshot)
+
+    def test_a_save_cut_short_leaves_the_last_cloud_whole(self):
+        server.poll_once(now=1000)
+        with mock.patch("builtins.print") as said:
+            server.save_snapshot({"updated": 1_060_000, "words": [object()]})   # fails part way through writing
+        self.assertIn("saving the cloud failed", said.call_args.args[0])
+        self.restart()
+        self.assertTrue(server.load_snapshot(now=1060))
+        self.assertEqual(server._snapshot["updated"], 1_000_000)
+
+    def test_a_disk_that_wont_take_it_doesnt_stop_the_cloud(self):
+        d = os.path.dirname(server.SNAPSHOT_FILE)
+        open(os.path.join(d, "file"), "w").close()
+        server.SNAPSHOT_FILE = os.path.join(d, "file", "snapshot.json")   # a folder inside a file: every write fails
+        with mock.patch("builtins.print") as said:
+            snap = server.poll_once(now=1000)
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertTrue(any("saving the cloud failed" in c.args[0] for c in said.call_args_list))
+
+    def test_the_poller_loads_the_model_after_the_server_is_up(self):
+        # start_polling() runs in its own thread once the server listens: the model, then the poll loop with it
+        order = []
+        self.addCleanup(setattr, server, "_embedder", None)
+        with mock.patch.object(server.embed, "load", lambda: (order.append("model") or Fake(True), "")), \
+                mock.patch.object(server, "poll_forever", lambda: order.append(("poll", server._embedder is not None))), \
+                mock.patch("builtins.print"):
+            server.start_polling()
+        self.assertEqual(order, ["model", ("poll", True)])
 
 
 class MixedLog(unittest.TestCase):
@@ -920,6 +986,21 @@ class Serving(unittest.TestCase):
         self.assertEqual(self.get("/api/cloud?since=5000")[:3:2], (204, b""))
         self.assertEqual(self.get("/api/cloud?since=4000")[0], 200)
         self.assertEqual(self.get("/api/cloud?since=junk")[0], 200)
+
+    def test_a_restarted_server_serves_the_last_cloud_at_once(self):
+        real = server._snapshot
+        self.addCleanup(lambda: setattr(server, "_snapshot", real))
+        fresh(self, [("a", "A", lambda: items("Volcano erupts", "Volcano ash spreads"))])
+        server.poll_once(now=time.time() - 60)   # the old run's last poll, saved
+        server._snapshot = None                    # the new run, before its first poll
+        self.assertEqual(self.get("/api/cloud")[0], 503)
+        server.load_snapshot()
+        status, _, body = self.get("/api/cloud")
+        cloud = json.loads(body)
+        self.assertEqual((status, cloud["restored"]), (200, True))
+        self.assertIn("volcano", {w["key"] for w in cloud["words"]})
+        # a page open since before the restart already has it: nothing to send
+        self.assertEqual(self.get(f"/api/cloud?since={cloud['updated']}")[0], 204)
 
     def test_everything_is_checked_with_the_server_each_time(self):
         from urllib.request import urlopen

@@ -6,6 +6,8 @@ before scoring (`headline_blocked()`), so neither it nor its words reach the pag
 STEMS hide every word that starts with them (fucking, shitty); EXACT only the word itself, for ones that start other,
 ordinary words (cock / cockpit, coon / coonhound). Hyphenated words are checked part by part.
 """
+import functools
+
 STEMS = ("fuck", "motherfuck", "shit", "cunt", "nigger", "nigga", "faggot", "retard", "tranny", "trannie", "kike",
          "wetback", "raghead", "towelhead", "whore", "wanker", "twat", "asshole", "pussies", "bullshit",
          "porn", "xnxx", "xvideos", "xhamster", "pornhub", "redtube", "youporn", "brazzers", "hentai")
@@ -19,6 +21,11 @@ def blocked(key: str) -> bool:
     return any(p in EXACT or p.startswith(STEMS) for p in [k, *k.replace("’", "'").split("-")] if p)
 
 
+# Remembered by title: each poll asks again for every headline in the window, three times (score() twice, top_events()),
+# and a startup replay for 152,767 headlines (2026-11-17, production's 23h log), only 2,382 different ones. That was a
+# fifth of the replay; remembered, the replay took 13.5s instead of 16.2s on a laptop, with the same result. 8,192 holds
+# a whole replay's.
+@functools.lru_cache(maxsize=8192)
 def headline_blocked(title: str) -> bool:
     """True if any word of a headline is blocked: the whole headline stays off the page."""
     import cloud

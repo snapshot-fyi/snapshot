@@ -221,6 +221,12 @@ midnight or a rolling 24h (frames make either cheap); the quiet hours by default
     likely the minute's poll on the shared CPU. The machine averaged ~12% CPU since boot, test included, with no
     noticeable steal (no throttling). Comfortable for a launch; if a front page brings far more, the next steps are a
     bigger CPU (`performance-1x`) or a slower check for idle tabs.
+- [x] **Deploys keep the cloud** (2026-11-17): each poll's cloud is saved to `snapshot.json`, and a restart serves it
+  ("Restarting" on the page) from about a second after starting until its own first poll. Before, a deploy showed no
+  cloud for ~12s (SIGINT 12:41:47, first poll 12:41:59), and a rules change for that plus the replay: 16s on one laptop
+  core for production's 23h log (over half of it `tracker._revive`, a fifth the blocklist, now remembered: 13.5s), so
+  a minute or more on Fly, where a normal restart's steps ran 3-5x slower than here. Locally after: a cloud at 0.55s
+  either way (was 3.2s and 19s), the fresh one at 3.2s and 16s. Left: the few seconds Fly has no machine up.
 - [x] **Analytics** (2026-11-15, `analytics.py`, `/stats`), so launch traffic and its referrers are counted. Not yet in the
   off-site copy (`analytics.db` lives only on the volume).
 - [x] **Unconfigured sources off the page** (2026-11-15): Reddit and X showed "Needs setup" with our setting names.

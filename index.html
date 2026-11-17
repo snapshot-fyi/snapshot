@@ -615,13 +615,16 @@ function summarize() {
   document.getElementById('sources').replaceChildren(...lis);
   const live = SOURCES.filter(s => s.status === 'ok').length;
   const at = updated == null ? '' : new Date(updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const text = updated == null ? 'Server unreachable · retrying' : live ? `Live · updated ${at}` : 'No sources reachable · retrying';
+  // restored: the server just restarted and sent the cloud it saved before, until its first poll (seconds; minutes
+  // when the rules changed)
+  const text = down ? 'Server unreachable · retrying' : restored ? `Restarting · updated ${at}`
+    : live ? `Live · updated ${at}` : 'No sources reachable · retrying';
   const status = document.getElementById('status');
-  status.classList.toggle('live', updated != null && live > 0);
-  status.classList.toggle('down', updated == null);
+  status.classList.toggle('live', !down && !restored && live > 0);
+  status.classList.toggle('down', down);
   status.title = text; status.lastElementChild.textContent = text;
-  document.getElementById('updated').textContent = updated == null ? 'server unreachable'
-    : `updated ${at} · ${live} of ${SOURCES.length} sources live`;
+  document.getElementById('updated').textContent = down ? 'server unreachable'
+    : restored ? `updated ${at} · restarting` : `updated ${at} · ${live} of ${SOURCES.length} sources live`;
 }
 
 // ---- light or dark: the system's until the toggle is used, then the toggle's choice, remembered on this device
@@ -706,7 +709,9 @@ document.fonts.addEventListener('loadingdone', () => { if (pop.hidden) drawCloud
 // The page checks every few seconds with the time of the cloud it has (`since`); the server answers 204 until a newer
 // one is out, so a new cloud shows within seconds of the server making it, and coming back to the page or the app
 // checks at once. A cloud that arrives while a card is open or a finger is down waits until they're done.
-let updated, waiting = null, checking = false;
+// A check that fails (a deploy's few seconds with no server) keeps the cloud and its time, so the next one asks with it
+// and gets a 204 if the server came back with that same cloud, instead of the whole cloud again.
+let updated, waiting = null, checking = false, down = false, restored = false;
 const CHECK_EVERY = 10000;
 async function refresh() {
   if (checking || document.hidden) return;
@@ -717,16 +722,17 @@ async function refresh() {
     // a check that never answers (a dropped connection after a network switch) would hold `checking` for good
     const limit = typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(15000) } : {};
     try { r = await fetch('/api/cloud' + (have ? '?since=' + have : ''), limit); }
-    catch { updated = null; summarize(); return; }
+    catch { down = true; summarize(); return; }
     if (r.status === 200) { try { waiting = await r.json(); } catch { return; } }
-    else if (r.status !== 204 && r.status !== 503) { updated = null; summarize(); return; }   // 503: first poll still running
+    else if (r.status !== 204 && r.status !== 503) { down = true; summarize(); return; }   // 503: first poll still running
+    if (down && r.status !== 503) { down = false; summarize(); }   // back, even with nothing new to show (204)
     if (waiting) { await fontReady; show(); }
   } finally { checking = false; }
 }
 function show() {
   if (!pop.hidden || touched) return;    // don't yank the cloud out from under a hover or tap
   const snap = waiting; waiting = null;
-  updated = snap.updated;
+  updated = snap.updated; restored = !!snap.restored;
   SOURCES = snap.sources;
   SRC_NAME = Object.fromEntries(SOURCES.map(s => [s.id, s.name]));
   lastList = snap.words.map(w => ({
