@@ -29,8 +29,12 @@ def write(log_dir: str, t: float, line: dict[str, Any], keep_days: float = KEEP_
     keeping keep_days of hours."""
     os.makedirs(log_dir, exist_ok=True)
     name = _name(t)
-    with open(os.path.join(log_dir, name + ".jsonl"), "a") as f:
-        f.write(json.dumps({"t": round(t, 3), **line}, ensure_ascii=False) + "\n")
+    with open(os.path.join(log_dir, name + ".jsonl"), "a+b") as f:
+        if f.seek(0, os.SEEK_END):   # a crash mid-line left it without its newline: end that line, don't join it
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write((json.dumps({"t": round(t, 3), **line}, ensure_ascii=False) + "\n").encode("utf-8"))
     if _hour.get(log_dir) != name:
         _hour[log_dir] = name
         tidy(log_dir, t, keep_days)
@@ -51,7 +55,8 @@ def tidy(log_dir: str, now: float, keep_days: float = KEEP_DAYS) -> None:
 
 
 def lines(log_dir: str, since: float = 0) -> Iterator[dict[str, Any]]:
-    """Every line written at or after `since`, oldest first. A line cut short by a crash is skipped."""
+    """Every line written at or after `since`, oldest first. A line cut short by a crash is skipped (cut mid-letter
+    too), and a compressed hour cut short (a damaged copy) gives what it has."""
     files = {}   # hour -> its file; if a crash left both copies, the compressed one is complete
     for path in glob.glob(os.path.join(log_dir, "*.jsonl")) + glob.glob(os.path.join(log_dir, "*.jsonl.xz")):
         name = os.path.basename(path)[:13]
@@ -62,14 +67,18 @@ def lines(log_dir: str, since: float = 0) -> Iterator[dict[str, Any]]:
         if name < first:
             continue
         path = files[name]
-        with (lzma.open(path, "rt") if path.endswith(".xz") else open(path)) as f:
-            for line in f:
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                if e["t"] >= since:
-                    yield e
+        try:
+            with (lzma.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".xz")
+                  else open(path, encoding="utf-8", errors="replace")) as f:
+                for line in f:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(e, dict) and e.get("t", -1) >= since:
+                        yield e
+        except (EOFError, lzma.LZMAError) as err:
+            print(f"raw log {os.path.basename(path)} is cut short ({err}): read what it had", flush=True)
 
 
 def read(log_dir: str, since: float = 0, upgrade: Upgrade | None = None) -> Iterator[tuple[float, str, list[Any]]]:

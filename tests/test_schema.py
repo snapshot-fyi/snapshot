@@ -65,6 +65,24 @@ class Upgrade(unittest.TestCase):
         self.assertEqual((gh["title"], gh["about"]), ("a/sim", "Volcano simulator"))
 
 
+class Valid(unittest.TestCase):
+    def test_items_of_v1s_shape_pass_and_odd_ones_dont(self):
+        ok = {"url": "https://a.example/1", "title": "Volcano", "value": 5, "about": "lava", "since": 1.5, "extra": {}}
+        self.assertTrue(schema.valid(ok))
+        self.assertTrue(schema.valid({"url": "HTTP://a.example", "title": "Volcano"}))
+        for odd in [{**ok, "title": None}, {**ok, "title": "  "}, {**ok, "url": None}, {**ok, "url": "javascript:alert(1)"},
+                    {**ok, "url": "/relative"}, {**ok, "value": "1,204"}, {**ok, "value": True},
+                    {**ok, "value": float("nan")}, {**ok, "since": "yesterday"}, {**ok, "about": None},
+                    {**ok, "extra": []}, ["not", "a", "dict"]]:
+            with self.subTest(odd):
+                self.assertFalse(schema.valid(odd))
+
+    def test_every_canned_old_fetch_upgrades_to_valid_items(self):
+        for sid, old in OLD.items():
+            for it in schema.upgrade(sid, old):
+                self.assertTrue(schema.valid(it), (sid, it))
+
+
 class View(unittest.TestCase):
     def test_a_new_source_needs_only_url_and_title(self):
         w = schema.view("new", [{"url": "u", "title": "Volcano erupts"}])[0]

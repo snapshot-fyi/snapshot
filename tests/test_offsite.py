@@ -1,5 +1,6 @@
 """Off-site copies: request signing, what goes up and when, and that nothing stops it. Run: python3 -m unittest discover tests"""
-import gzip, os, sqlite3, sys, tempfile, threading, unittest, unittest.mock
+import gzip, os, shutil, sqlite3, sys, tempfile, threading, unittest, unittest.mock
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -44,6 +45,7 @@ class Fake:
 class Copies(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
         self.raw = os.path.join(self.dir, "raw")
         os.makedirs(self.raw)
         self.db = os.path.join(self.dir, "snapshot.db")
@@ -76,6 +78,14 @@ class Copies(unittest.TestCase):
         self.assertEqual(sqlite3.connect(out).execute("SELECT title FROM items").fetchall(), [("Ground stop at Newark",)])
         self.assertIn("db/monthly/2026-11.db.gz", self.bucket.objects)
         self.assertEqual(sorted(os.listdir(self.dir)), ["back.db", "raw", "snapshot.db"])   # no temp files left
+
+    def test_no_copy_when_it_would_leave_the_volume_short(self):
+        need = offsite.room_needed(self.db)
+        self.assertGreater(need, offsite.RESERVE)
+        with mock.patch.object(offsite.shutil, "disk_usage", return_value=mock.Mock(free=need - 1)):
+            with self.assertRaises(OSError):
+                offsite.push_db(self.bucket, self.db, "2026-11-15", self.done)
+        self.assertEqual((self.bucket.puts, sorted(os.listdir(self.dir))), ([], ["raw", "snapshot.db"]))
 
     def test_a_week_of_daily_copies_and_one_a_month_for_good(self):
         for d in range(1, 21):

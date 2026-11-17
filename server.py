@@ -11,7 +11,7 @@ Run: python3 server.py   (PORT overrides 8765; HOST overrides 127.0.0.1, e.g. 0.
 """
 import base64, hmac, json, os, threading, time, urllib.parse
 from typing import Any, Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
@@ -143,17 +143,35 @@ def rules_version() -> str:
                                                 if _embedder else "")
 
 
-def fetch(fn: Callable[[], list[schema.Item]]) -> tuple[str, list[schema.Item] | None, str, list[Any]]:
-    """(status, items, why, responses): how the fetch went, and every response it received (see sources.recording)."""
+Fetched = tuple[str, list[schema.Item] | None, str, list[Any], float]
+
+
+def fetch(fn: Callable[[], list[schema.Item]]) -> Fetched:
+    """(status, items, why, responses, retry_after): how the fetch went, every response it received (see
+    sources.recording), and how many seconds the source asked us to wait before asking again (0 if it didn't)."""
     with sources.recording() as responses:
         try:
-            return "ok", fn(), "", responses
+            return "ok", fn(), "", responses, 0
         except NotConfigured as e:
-            return "setup", None, str(e), responses
+            return "setup", None, str(e), responses, 0
         except HTTPError as e:
-            return "err", None, f"upstream HTTP {e.code}", responses
+            return "err", None, f"upstream HTTP {e.code}", responses, retry_after(e)
         except Exception as e:   # one broken source must never stop the poller
-            return "err", None, f"upstream failed: {type(e).__name__}", responses
+            return "err", None, f"upstream failed: {type(e).__name__}", responses, 0
+
+
+RETRY_AFTER_MAX = 3600   # a source asking for more than an hour is taken as an hour, so a bad header can't silence it
+
+
+def retry_after(e: HTTPError) -> float:
+    """The seconds an HTTP error's Retry-After header asks for (a number or an HTTP date), 0 without one."""
+    v = str((e.headers.get("Retry-After") if e.headers else None) or "").strip()
+    if v.isascii() and v.isdigit():
+        secs = float(v)
+    else:
+        at = sources.rfc822(v)   # None for neither
+        secs = at - time.time() if at is not None else 0.0
+    return min(RETRY_AFTER_MAX, max(0.0, secs))
 
 
 def events(items: dict[str, list[schema.Working]], tk: tracker.Tracker | None = None, now: float | None = None
@@ -255,8 +273,11 @@ def backfill() -> int:
     # compared to the millisecond, as both keep times now: a store row from before that, kept to the microsecond,
     # must not make the raw log's copy of the same fetch look newer
     newest = {sid: round(t, store.TIME_DIGITS) for sid, t in facts.newest().items()}
+    # read from the oldest of the sources still polled: every attempt is stored, failures too, so that is a poll or two
+    # back. A retired source's latest (GitHub's, 2026-11-14) made every restart read the whole log, up to 30 days
+    polled = [t for sid, t in newest.items() if sid in {s for s, _, _ in SOURCES}]
     n = 0
-    for t, sid, items in rawlog.read(RAW_DIR, since=min(newest.values(), default=0), upgrade=schema.upgrade):
+    for t, sid, items in rawlog.read(RAW_DIR, since=min(polled, default=0), upgrade=schema.upgrade):
         if round(t, store.TIME_DIGITS) > newest.get(sid, float("-inf")):
             facts.add(t, sid, "ok", items=items, schema=schema.SCHEMA)
             n += 1
@@ -299,6 +320,8 @@ def top_events(window: Window, stories: list[dict[str, Any]], now: float) -> lis
     heads: dict[int, list[str]] = {}   # event -> its headlines in the window
     for its in window.headlines(now)[0].values():
         for it in its:
+            if blocklist.headline_blocked(it["title"]):   # as in score(): its words never name an event either
+                continue
             k = tk.owner.get(it["url"])
             if k is not None and it["title"] not in heads.setdefault(k, []):
                 heads[k].append(it["title"])
@@ -333,27 +356,56 @@ def save_events() -> None:
         print(f"saving events failed: {type(e).__name__}: {e}", flush=True)
 
 
+# Each poll waits at most FETCH_DEADLINE for its sources; one still going is marked failed for this poll and left to
+# finish on its own (sources.get gives up on a response after sources.REQUEST_DEADLINE). urlopen's timeout is per socket
+# read, so a server trickling a byte every few seconds used to hold the whole cloud: 80s in a test.
+FETCH_DEADLINE = 40
+# A failing source is asked again after 1, 2, 4, 8 minutes, then every BACKOFF_MAX, or later if it said so (Retry-After),
+# instead of every minute: Google News answered 429 for three minutes after a restart on 2026-11-16 while we kept asking.
+BACKOFF_MAX = 900
+
+
+def due(sid: str, now: float) -> bool:
+    f = _feeds.get(sid, {})
+    return now - f.get("tried_at", 0) >= max(EVERY.get(sid, POLL_EVERY), f.get("wait", 0)) - 5
+
+
 def poll_once(now: float | None = None) -> dict[str, Any]:
     global _snapshot
     now = time.time() if now is None else now
-    due = [(sid, fn) for sid, _, fn in SOURCES
-           if now - _feeds.get(sid, {}).get("tried_at", 0) >= EVERY.get(sid, POLL_EVERY) - 5]
-    with ThreadPoolExecutor(max(1, len(due))) as pool:
-        results = list(pool.map(lambda d: fetch(d[1]), due))
-    for (sid, _), (status, items, why, responses) in zip(due, results):
-        _feeds.setdefault(sid, {}).update(status=status, why=why, tried_at=now)
+    todo = [(sid, fn) for sid, _, fn in SOURCES if due(sid, now)]
+    pool = ThreadPoolExecutor(max(1, len(todo)))
+    futures = [pool.submit(fetch, fn) for _, fn in todo]
+    wait(futures, timeout=FETCH_DEADLINE)
+    pool.shutdown(wait=False, cancel_futures=True)   # a late one finishes in the background; its answer is dropped
+    late: Fetched = ("err", None, "upstream too slow", [], 0)
+    results = [f.result() if f.done() else late for f in futures]
+    for (sid, _), (status, items, why, responses, asked) in zip(todo, results):
         if status == "ok" and items is not None:   # an ok fetch always has its list
-            _window.add(sid, schema.view(sid, items), now)
+            kept = [it for it in items if schema.valid(it)]
+            if len(kept) < len(items):
+                print(f"{sid}: left out {len(items) - len(kept)} malformed items", flush=True)
+            items = kept
+        fails = _feeds.get(sid, {}).get("fails", 0) + 1 if status == "err" else 0
+        backoff = min(BACKOFF_MAX, POLL_EVERY * 2 ** (fails - 1)) if fails else 0
+        _feeds.setdefault(sid, {}).update(status=status, why=why, tried_at=now, fails=fails, wait=max(backoff, asked))
+        if status == "ok" and items is not None:
             try:
                 rawlog.append(RAW_DIR, now, sid, items, v=schema.SCHEMA)   # the facts, not the view
-            except OSError as e:
+            except Exception as e:
                 print(f"raw log failed: {e}", flush=True)   # the cloud still works if the disk doesn't
         record(now, sid, status, why, items)
         if responses:   # failures too: what a source said when it broke is worth keeping
             try:
                 rawlog.write(BODIES_DIR, now, {"src": sid, "responses": responses}, BODY_DAYS)
-            except OSError as e:
+            except Exception as e:
                 print(f"raw responses failed: {e}", flush=True)
+        if status == "ok" and items is not None:   # facts first, then the conclusions, which one source can't break
+            try:
+                _window.add(sid, schema.view(sid, items), now)
+            except Exception as e:
+                print(f"{sid}: its items couldn't be read: {type(e).__name__}: {e}", flush=True)
+                _feeds[sid].update(status="err", why=f"unreadable: {type(e).__name__}")
     memory.mark_stories(_window.headlines(now)[2], now)
     stories, out = score(_window, now)
     for s in stories:

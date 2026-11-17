@@ -1,6 +1,6 @@
 """Sources without the network: publish-time parsing, and the story descriptions fetchers keep, from canned
 responses. Run: python3 -m unittest discover tests"""
-import html, io, json, os, sys, unittest
+import html, io, json, os, sys, time, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -292,6 +292,40 @@ class Responses(unittest.TestCase):
     def test_a_failing_request_is_recorded_then_raised(self):
         got = self.record(sources.bluesky, {"getTrends": 503})
         self.assertEqual(got, [{"url": "https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=25", "status": 503}])
+
+    def test_a_refusal_keeps_its_page_and_retry_after_with_no_credential_in_it(self):
+        def urlopen(req, timeout=None):
+            raise sources.HTTPError(req.full_url, 429, "slow down", {"Retry-After": "120"},
+                                    io.BytesIO(b"Too many requests for key sekrit-key-1"))
+        with mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "sekrit-key-1"}), \
+                mock.patch.object(sources, "urlopen", urlopen), sources.recording() as got:
+            with self.assertRaises(sources.HTTPError):
+                sources.youtube()
+        self.assertEqual((got[0]["status"], got[0]["retry_after"]), (429, "120"))
+        self.assertEqual(got[0]["body"], "Too many requests for key REDACTED")
+
+    def test_a_response_that_trickles_in_is_given_up_on(self):
+        class Trickle(io.BytesIO):
+            status = 200
+
+            def read1(self, n=-1):
+                time.sleep(0.02)
+                return b"x"   # forever, a byte at a time: no single read ever times out
+        with mock.patch.object(sources, "urlopen", lambda req, timeout=None: Trickle()), \
+                mock.patch.object(sources, "REQUEST_DEADLINE", 0.2):
+            started = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                sources.get(sources.Request("https://x.example/x"))
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_one_hacker_news_story_failing_leaves_the_rest(self):
+        table = {"topstories": json.dumps([1, 2, 3]).encode(), "item/2.json": 500}
+        table.update({f"item/{i}.json": json.dumps({"id": i, "title": f"Story {i}"}).encode() for i in (1, 3)})
+        with mock.patch.object(sources, "urlopen", answering(table)):
+            self.assertEqual([it["title"] for it in sources.hacker_news()], ["Story 1", "Story 3"])
+        with mock.patch.object(sources, "urlopen", answering({"topstories": b"[1, 2]", "item/": 500})):
+            with self.assertRaises(ConnectionError):   # none at all: the fetch fails, as before
+                sources.hacker_news()
 
     def test_bytes_that_arent_text_are_kept_as_base64(self):
         with mock.patch.object(sources, "urlopen", answering({"x": b"\xff\xfe"})), sources.recording() as got:

@@ -714,7 +714,9 @@ async function refresh() {
   try {
     const have = waiting?.updated ?? updated;
     let r;
-    try { r = await fetch('/api/cloud' + (have ? '?since=' + have : '')); }
+    // a check that never answers (a dropped connection after a network switch) would hold `checking` for good
+    const limit = typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(15000) } : {};
+    try { r = await fetch('/api/cloud' + (have ? '?since=' + have : ''), limit); }
     catch { updated = null; summarize(); return; }
     if (r.status === 200) { try { waiting = await r.json(); } catch { return; } }
     else if (r.status !== 204 && r.status !== 503) { updated = null; summarize(); return; }   // 503: first poll still running

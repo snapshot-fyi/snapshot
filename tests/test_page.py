@@ -135,6 +135,34 @@ class Page(unittest.TestCase):
         page.wait_for_timeout(200)
         self.assertEqual(page.evaluate("updated"), T0 + 60_000)
 
+    def test_a_check_that_never_answers_gives_way_to_the_next(self):
+        context = self.browser.new_context()
+        self.addCleanup(context.close)
+        context.route("**/fonts.{googleapis,gstatic}.com/**", lambda route: route.abort())
+        with open("index.html") as f:   # its 15s limit, cut to 0.3s so the test needn't wait
+            html = f.read().replace("AbortSignal.timeout(15000)", "AbortSignal.timeout(300)")
+        self.assertIn("AbortSignal.timeout(300)", html)
+        context.route(self.base, lambda route: route.fulfill(body=html, content_type="text/html"))
+        held, asked = [], []
+
+        def cloud(route):
+            asked.append(route.request.url)
+            if "since=" in route.request.url and not held:
+                held.append(route)   # never answered: a connection dropped mid-check
+            else:
+                route.continue_()
+        context.route("**/api/cloud*", cloud)
+        page = context.new_page()
+        page.goto(self.base)
+        page.wait_for_function("document.querySelectorAll('#layer .word').length === 7")
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")   # the check that hangs
+        page.wait_for_function("checking")
+        page.wait_for_function("!checking", timeout=3000)                          # given up after its limit
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("!checking")
+        self.assertEqual(len(held), 1)
+        self.assertEqual(len(asked), 3)   # the load, the one that hung, and the next
+
     def test_a_visit_a_card_and_a_click_through_are_counted(self):
         server._analytics.db.execute("DELETE FROM hits")
         page = self.open(user_agent="Mozilla/5.0 (X11; Linux x86_64) Chrome/157.0 Safari/537.36")   # headless is a bot

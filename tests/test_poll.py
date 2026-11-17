@@ -1,5 +1,7 @@
 """The poller: source statuses, stale items, slow sources, and the snapshot it serves. Run: python3 -m unittest discover tests"""
-import io, json, os, sqlite3, sys, tempfile, unittest
+import io, json, os, sqlite3, sys, tempfile, threading, time, unittest
+from contextlib import redirect_stdout
+from email.utils import formatdate
 from unittest import mock
 from urllib.error import HTTPError
 
@@ -194,6 +196,96 @@ class Poller(unittest.TestCase):
         self.assertAlmostEqual(pulls["Volcano erupts"], 0.5, places=1)   # fading, half way through the hour
         snap = server.poll_once(now=1000 + server.WINDOW)
         self.assertNotIn("volcano", {w["key"] for w in snap["words"]})   # only gh's one story is left
+
+    def test_a_malformed_item_is_left_out_not_every_poll_after_it(self):
+        good = items("Volcano erupts", "Volcano ash spreads")
+        bad = [{"url": "https://example.com/x", "title": None},                        # a trend with a null name
+               {"url": "https://example.com/y", "title": "Volcano y", "value": "1,204"},   # a count sent as text
+               {"url": "javascript:alert(1)", "title": "Volcano z"}]
+        server.SOURCES = [("a", "A", lambda: good + bad)]
+        with redirect_stdout(io.StringIO()) as said:
+            for t in (1000, 1060):
+                snap = server.poll_once(now=t)
+        self.assertIn("a: left out 3 malformed items", said.getvalue())
+        self.assertEqual(snap["sources"][0]["status"], "ok")
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+        self.assertEqual([[it["url"] for it in its] for _, _, its, _ in server._open_store().read()],
+                         [[it["url"] for it in good]] * 2)   # stored without them
+
+    def test_a_source_whose_items_cant_be_read_fails_alone_and_its_facts_are_kept(self):
+        real = server.schema.view
+
+        def view(sid, its):
+            if sid == "a":
+                raise KeyError("trend")
+            return real(sid, its)
+        with mock.patch.object(server.schema, "view", view), redirect_stdout(io.StringIO()):
+            snap = server.poll_once(now=1000)
+        st = {s["id"]: s for s in snap["sources"]}
+        self.assertEqual((st["a"]["status"], st["a"]["why"]), ("err", "unreadable: KeyError"))
+        self.assertEqual(st["slow"]["status"], "ok")
+        self.assertEqual([sid for _, sid, _, _ in server._open_store().read()], ["a", "slow"])
+
+    def test_a_source_slower_than_the_deadline_fails_this_poll_not_the_cloud(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck():
+            release.wait(10)
+            return items("Volcano late")
+        server.SOURCES = server.SOURCES + [("stuck", "Stuck", stuck)]
+        with mock.patch.object(server, "FETCH_DEADLINE", 0.3):
+            started = time.monotonic()
+            snap = server.poll_once(now=1000)
+        self.assertLess(time.monotonic() - started, 3)
+        st = {s["id"]: s for s in snap["sources"]}
+        self.assertEqual((st["stuck"]["status"], st["stuck"]["why"]), ("err", "upstream too slow"))
+        self.assertEqual(st["a"]["status"], "ok")
+        self.assertIn("volcano", {w["key"] for w in snap["words"]})
+
+    def test_a_failing_source_is_asked_less_often_until_it_answers(self):
+        self.fail_a = True
+        asked = []
+        for t in range(1000, 1600, 60):
+            before = self.calls["a"]
+            server.poll_once(now=t)
+            if self.calls["a"] > before:
+                asked.append(t - 1000)
+        self.assertEqual(asked, [0, 60, 180, 420])   # then again 1, 2 and 4 minutes after each failure
+        self.fail_a = False
+        server.poll_once(now=1900)
+        server.poll_once(now=1960)
+        self.assertEqual(self.calls["a"], 6)          # answering again: every minute
+        self.assertEqual(server._feeds["a"]["status"], "ok")
+
+    def test_a_source_that_says_retry_after_is_left_alone_that_long(self):
+        def limited():
+            self.calls["a"] += 1
+            raise HTTPError("u", 429, "slow down", {"Retry-After": "600"}, None)
+        server.SOURCES = [("a", "A", limited)]
+        for t in range(1000, 1660, 60):
+            server.poll_once(now=t)
+        self.assertEqual(self.calls["a"], 2)   # at 1000, then not until 1600
+
+    def test_retry_after_is_seconds_or_a_date_within_an_hour(self):
+        def asked(v):
+            return server.retry_after(HTTPError("u", 429, "slow down", {"Retry-After": v} if v is not None else {}, None))
+        self.assertEqual(asked("120"), 120)
+        self.assertAlmostEqual(asked(formatdate(time.time() + 300, usegmt=True)), 300, delta=2)
+        self.assertEqual(asked("99999"), server.RETRY_AFTER_MAX)
+        self.assertEqual([asked(v) for v in (None, "soon", "²", "-5")], [0, 0, 0, 0])
+
+    def test_a_blocked_word_never_names_an_event(self):
+        titles = ["Volcano erupts near town", "Volcano ash spreads over town", "Volcano lava reaches sea",
+                  "Volcano closes airport"]
+        server.SOURCES = [("a", "A", lambda: [{"title": t, "url": f"https://e.example/{i}", "value": 10 - i}
+                                              for i, t in enumerate(titles)])]
+        server._embedder = Fake(related=True)
+        server.poll_once(now=1000)
+        titles[2:] = ["Volcano shitstorm lava reaches sea", "Volcano shitstorm closes airport"]   # reworded, same urls
+        snap = server.poll_once(now=1060)
+        self.assertTrue(snap["events"])
+        self.assertFalse([s for e in snap["events"] for s in e["signature"] if "shit" in s.lower()])
 
     def word(self, snap, key):
         """{title: pull} of a word's headlines in a snapshot, or None if the word isn't in it."""
@@ -647,6 +739,16 @@ class Backfill(unittest.TestCase):
         self.assertEqual(server.backfill(), 1)
         self.assertEqual([f for f in self.stored() if f[1] == "slow"], [(1000, "slow", ["volcano-sim"]),
                                                                       (1060, "slow", ["volcano-sim", "lava-map"])])
+
+    def test_a_retired_sources_last_fetch_doesnt_make_a_restart_read_the_whole_log(self):
+        server.SOURCES = [("hn", "HN", lambda: v1("Volcano erupts"))]
+        server._store = server.store.Store(server.DB_FILE)
+        server._store.add(1000, "gh", "ok", items=v1("a/sim"), schema=1)        # retired since
+        server._store.add(90000, "hn", "ok", items=v1("Volcano erupts"), schema=1)
+        self.log(90060, "hn", v1("Volcano ash"))
+        with mock.patch.object(server.rawlog, "read", wraps=server.rawlog.read) as read:
+            self.assertEqual(server.backfill(), 1)
+        self.assertEqual(read.call_args.kwargs["since"], 90000)
 
     def test_fetches_the_store_missed_while_the_log_kept_going_are_added(self):
         server.SOURCES = [("hn", "HN", lambda: v1("Volcano erupts", "Volcano ash"))]

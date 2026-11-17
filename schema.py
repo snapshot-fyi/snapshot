@@ -15,7 +15,7 @@ view(sid, items) turns a fetch into the working items cloud.py and server.py sco
 {title, url, meta, value, ts, desc, story?}. Units never matter there: a count only counts as a share of the
 biggest one in the same list. upgrade() reads raw-log lines written before v1, so old logs replay alike.
 """
-import re
+import math, re
 from urllib.parse import quote
 from typing import Any, Callable, NotRequired, TypedDict, cast
 
@@ -56,6 +56,20 @@ def item(url: str, title: str, *, value: float | None = None, about: str | None 
     if extra is not None:
         it["extra"] = extra
     return it
+
+
+def _number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def valid(it: Any) -> bool:
+    """Whether a fetcher's item has v1's shape: a web url, a title with words, and the optional fields of their types.
+    The poller leaves out any item that doesn't, so one odd answer from a source (a trend with a null name, a count
+    sent as text) costs that item, not every poll after it, and a javascript: link never reaches a card."""
+    return (isinstance(it, dict) and isinstance(it.get("url"), str) and re.match(r"https?://", it["url"], re.I) is not None
+            and isinstance(it.get("title"), str) and bool(it["title"].strip())
+            and all(_number(it[k]) for k in ("value", "since") if k in it)
+            and isinstance(it.get("about", ""), str) and isinstance(it.get("extra", {}), dict))
 
 
 Upgrade = Callable[[str, list[Any], int | None], list[Item]]

@@ -1,5 +1,6 @@
 """The raw log: append, hourly compression, pruning, reading back in order. Run: python3 -m unittest discover tests"""
 import os, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import rawlog
@@ -50,6 +51,27 @@ class RawLog(unittest.TestCase):
         with open(os.path.join(self.dir, "2026-11-13T00.jsonl"), "a") as f:
             f.write('{"t": 1794528060, "src": "hn", "ite')
         self.assertEqual(len(list(rawlog.read(self.dir))), 1)
+
+    def test_a_line_cut_mid_letter_is_skipped_and_the_next_fetch_kept(self):
+        rawlog.append(self.dir, T0, "hn", its("Volcano — erupts"))
+        line = '{"t": 1794528060, "src": "hn", "items": [{"title": "Ash — spreads"'.encode()
+        with open(os.path.join(self.dir, "2026-11-13T00.jsonl"), "ab") as f:
+            f.write(line[:line.index("—".encode()) + 1])   # a crash in the middle of the dash's three bytes
+        rawlog.append(self.dir, T0 + 120, "hn", its("Lava"))   # after the restart: its own line, not glued on
+        self.assertEqual([e[2][0]["title"] for e in rawlog.read(self.dir)], ["Volcano — erupts", "Lava"])
+
+    def test_a_compressed_hour_cut_short_gives_what_it_has(self):
+        for i in range(50):
+            rawlog.append(self.dir, T0 + i, "hn", its(f"Story {i} " + "x" * 200))
+        rawlog.append(self.dir, T0 + H, "hn", its("next hour"))   # compresses the first
+        path = os.path.join(self.dir, "2026-11-13T00.jsonl.xz")
+        with open(path, "rb") as f:
+            data = f.read()
+        with open(path, "wb") as f:
+            f.write(data[: len(data) * 2 // 3])   # a damaged copy, say from a download cut short
+        with mock.patch("builtins.print"):
+            got = [e[2][0]["title"] for e in rawlog.read(self.dir)]
+        self.assertEqual(got[-1], "next hour")   # the later hours still read
 
     def test_a_half_finished_compression_reads_each_hour_once(self):
         rawlog.append(self.dir, T0, "hn", its("a"))

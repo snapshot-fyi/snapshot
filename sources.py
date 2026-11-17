@@ -77,12 +77,28 @@ def recording() -> Iterator[list[dict[str, Any]]]:
         _responses.reset(token)
 
 
-def _record(url: str, status: int, body: bytes | None) -> None:
+CREDENTIALS = ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "X_BEARER_TOKEN", "TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET",
+               "YOUTUBE_API_KEY")
+
+
+def scrub(body: bytes) -> bytes:
+    """The body with any of our credentials or tokens blanked, should a source ever echo one back (an error page
+    quoting the request, say)."""
+    for s in [os.environ.get(k) for k in CREDENTIALS] + [_reddit_token["value"], _twitch_token["value"]]:
+        if s and len(s) >= 6:
+            body = body.replace(s.encode(), b"REDACTED")
+    return body
+
+
+def _record(url: str, status: int, body: bytes | None, retry_after: str | None = None) -> None:
     got = _responses.get()
     if got is None:
         return
     r: dict[str, Any] = {"url": redact(url), "status": status}
+    if retry_after:
+        r["retry_after"] = retry_after
     if body is not None:
+        body = scrub(body)
         try:
             r["body"] = body.decode("utf-8")
         except UnicodeDecodeError:
@@ -90,15 +106,29 @@ def _record(url: str, status: int, body: bytes | None) -> None:
     got.append(r)
 
 
+TIMEOUT = 10            # seconds for each connect or read
+REQUEST_DEADLINE = 30   # for a whole response: a server trickling a byte every few seconds never trips TIMEOUT
+
+
 def get(req: Request, secret: bool = False) -> bytes:
-    """The body of a response, recorded unless the request is secret. An HTTP error is recorded, then raised."""
+    """The body of a response, recorded unless the request is secret. An HTTP error is recorded (its body and any
+    Retry-After too), then raised; so is a response that takes longer than REQUEST_DEADLINE (TimeoutError)."""
+    deadline = time.monotonic() + REQUEST_DEADLINE
     try:
-        with urlopen(req, timeout=10) as r:
-            body = r.read()
-            status = getattr(r, "status", 200)
+        with urlopen(req, timeout=TIMEOUT) as r:
+            status, chunks = getattr(r, "status", 200), []
+            while chunk := r.read1(1 << 16):
+                chunks.append(chunk)
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"no full answer within {REQUEST_DEADLINE}s")
+            body = b"".join(chunks)
     except HTTPError as e:
         if not secret:
-            _record(req.full_url, e.code, None)
+            try:
+                said = e.read() or None   # a 429's page, say: why it refused
+            except Exception:
+                said = None
+            _record(req.full_url, e.code, said, e.headers.get("Retry-After") if e.headers else None)
         raise
     if not secret:
         _record(req.full_url, status, body)
@@ -249,9 +279,16 @@ def youtube() -> list[Item]:
 def hacker_news() -> list[Item]:
     ids = http_json("https://hacker-news.firebaseio.com/v0/topstories.json")[:60]
     contexts = [contextvars.copy_context() for _ in ids]   # so each request is recorded with this fetch's responses
+
+    def story(c: contextvars.Context, i: int) -> Any:   # one story that fails is left out, not the whole list
+        try:
+            return c.run(http_json, f"https://hacker-news.firebaseio.com/v0/item/{i}.json")
+        except Exception:
+            return None
     with ThreadPoolExecutor(8) as pool:
-        stories = list(pool.map(lambda c, i: c.run(http_json, f"https://hacker-news.firebaseio.com/v0/item/{i}.json"),
-                                contexts, ids))
+        stories = list(pool.map(story, contexts, ids))
+    if ids and not any(stories):
+        raise ConnectionError("no story answered")
     return [
         item(s.get("url") or f"https://news.ycombinator.com/item?id={s['id']}", s["title"], value=s.get("score", 0),
              since=s.get("time"))

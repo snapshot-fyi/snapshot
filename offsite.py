@@ -117,6 +117,16 @@ def push_raw(bucket: Bucket, raw_dir: str, done: set[str]) -> int:
     return n
 
 
+RESERVE = 100 << 20   # left free for the poller: a copy that filled the volume would cost the raw log and the store
+
+
+def room_needed(db_file: str) -> int:
+    """Bytes free a copy needs: the copy (at most the store and its write-ahead log), its gzip (well under that), and
+    RESERVE besides."""
+    size = sum(os.path.getsize(p) for p in (db_file, db_file + "-wal") if os.path.exists(p))
+    return size * 3 // 2 + RESERVE
+
+
 def push_db(bucket: Bucket, db_file: str, day: str, done: set[str]) -> None:
     """A consistent copy of the fact store (VACUUM INTO, safe while the poller writes), gzipped, as today's daily
     copy, and as the month's copy if it has none yet; then only the newest DAILY daily copies are kept."""
@@ -124,6 +134,9 @@ def push_db(bucket: Bucket, db_file: str, day: str, done: set[str]) -> None:
     for p in (tmp, tmp + ".gz"):
         if os.path.exists(p):
             os.remove(p)
+    need, free = room_needed(db_file), shutil.disk_usage(os.path.dirname(os.path.abspath(db_file))).free
+    if free < need:
+        raise OSError(f"{free >> 20}MB free next to the fact store, a copy needs {need >> 20}MB: not copied")
     try:
         con = sqlite3.connect(db_file)
         try:
