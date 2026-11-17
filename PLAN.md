@@ -323,11 +323,12 @@ fills around March 2027** even without frames: grow it (Fly volumes are about $0
   first and last sightings, plus when it came back), and show a source's newer publish time where it gave one (check
   first which time the card takes when an item's `since` moves). A reworded headline under the same URL is a new item
   too, so the card could show the newest wording with its time.
-- **Display mode** (pocketed 2026-11-17): for a screen left showing the cloud. After a while with no input (a minute?),
-  the logo and status, the info button and the theme toggle fade out, and the mouse pointer hides; any mouse move, tap
-  or key brings them back until the next quiet spell. Never while a card or the find box is open. To decide: whether
-  "server unreachable" should still show while hidden (the ring alone, say), and whether it is always on or opt-in
-  (`?display`, or once installed as an app).
+- **Display mode** (done 2026-11-17): for a screen left showing the cloud. After a minute with no input the logo, the
+  info button and the theme toggle fade out, and the mouse pointer hides; any mouse move, tap, scroll or key brings them
+  back until the next quiet spell. Never while a card, the info panel or the find box is open, or a control has the
+  keyboard's focus. Decided: always on, no `?display`; while hidden the ring alone stays when the status isn't live
+  (red: server unreachable; gray: restarting). Result: the cloud doesn't move as they hide (1920x1080 and 390x844,
+  light and dark), and a mouse left on the cloud no longer lights the words that new clouds slide under it.
 
 ## Status
 

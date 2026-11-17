@@ -144,6 +144,16 @@
   @media (hover: none) { .for-mouse { display: none; } .for-touch { display: inline; }
     #cloud { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* taps only: no double-tap zoom, no text selection */
   @media (max-width: 600px) { header { padding-top: 14px; } }
+  /* a screen left showing the cloud (rest() below): the logo, the info button and the theme toggle fade out and the pointer
+     hides. They stay in place, only see-through, so the cloud doesn't move and a keyboard or screen reader still finds
+     them. The ring stays while the status isn't live (red: the server can't be reached; gray: restarting), so a wall
+     display still shows when its cloud has stopped updating. The hidden pointer points at nothing: words moving under a
+     mouse left on the cloud don't light up, and a mouse click only wakes the page (a tap on a phone also does what it
+     always does). */
+  #status, #status h1, .round { transition: opacity .3s, color .15s, border-color .15s; }
+  .quiet #status.live, .quiet #status h1, .quiet .round { opacity: 0; transition: opacity 1.5s; }
+  .quiet, .quiet * { cursor: none; }
+  @media (hover: hover) { .quiet body, .quiet header > * { pointer-events: none; } }
 
   #pop { position: fixed; z-index: 10; width: 400px; font-size: 15px; max-width: calc(100vw - 16px); background: var(--card); border: 1px solid var(--edge); border-radius: 14px;
     box-shadow: var(--shadow); padding: 14px 8px 8px; animation: pop-in .16s var(--ease);
@@ -715,6 +725,32 @@ find.addEventListener('keydown', e => {
   }
 });
 find.addEventListener('blur', () => { if (!find.value.trim() && !find.hidden) closeFind(); });
+
+// ---- a screen left showing the cloud: after a minute with no input (about one new cloud) the controls fade out and the
+// pointer hides, leaving only the cloud; a mouse move, tap, scroll or key brings them back for another minute. Not while
+// a card, the info panel or the find box is open, or while one of the controls has the keyboard's focus. Going quiet also
+// clears a hovered or tapped word's highlight, so the screen shows the plain cloud (and a tapped word no longer holds
+// back new clouds).
+// The keyboard's focus is noted as it arrives (Tab): Chrome also counts a clicked control as keyboard-focused once any key
+// is pressed after (the info button, its panel closed with Escape), which would hold the controls up for good.
+let QUIET = 60000, quietTimer, lastAt, tabbed = null;
+function wake(e) {
+  if (e?.type === 'pointermove') {   // a pointer that hasn't moved wakes nothing (browsers can send a move without one)
+    const at = e.clientX + ',' + e.clientY;
+    if (at === lastAt) return;
+    lastAt = at;
+  }
+  if (e?.type === 'focusin') tabbed = e.target.matches?.('.round:focus-visible') ? e.target : null;
+  document.documentElement.classList.remove('quiet');
+  clearTimeout(quietTimer); quietTimer = setTimeout(rest, QUIET);
+}
+function rest() {
+  if (!pop.hidden || !info.hidden || !find.hidden || document.activeElement === tabbed) return wake();
+  touched = null; restoreFocus();
+  document.documentElement.classList.add('quiet');
+}
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focusin']) addEventListener(type, wake, { capture: true, passive: true });
+wake();
 
 const fontReady = Promise.race([
   document.fonts.load('600 20px "Inter Tight"').catch(() => {}),

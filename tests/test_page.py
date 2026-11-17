@@ -1,4 +1,5 @@
-"""The page itself, in a real browser: drawing, refresh, cards, taps on a phone, the theme. Run: python3 -m unittest tests.test_page
+"""The page itself, in a real browser: drawing, refresh, cards, taps on a phone, the theme, the controls hiding when
+left alone. Run: python3 -m unittest tests.test_page
 
 Needs Playwright (requirements-dev.txt) and Google Chrome installed; the whole module skips without them. It drives the
 system Chrome (channel "chrome"), so no browser download is needed. The server runs on a free port with a hand-built
@@ -321,6 +322,113 @@ class Page(unittest.TestCase):
         self.word(page, "foxtrot").tap()
         self.assertFalse(self.state(page)["focus"])
         self.assertFalse(self.state(page)["card"])
+
+    # ---- a screen left showing the cloud: the controls fade after a quiet spell (a minute, cut short here)
+    QUIET = "document.documentElement.classList.contains('quiet')"
+
+    def quiet_after(self, page, ms=150):
+        """The quiet spell cut from a minute to `ms`, counted from now."""
+        page.evaluate(f"QUIET = {ms}; wake()")
+
+    def seen(self, page):
+        """How much of each control shows: 1 in full, 0 not at all (its opacity times its parents')."""
+        return page.evaluate("""() => Object.fromEntries(Object.entries({ ring: '#status .ring', name: '#status h1',
+            theme: '#theme-btn', info: '#info-btn' }).map(([k, s]) => {
+                let o = 1;
+                for (let el = document.querySelector(s); el; el = el.parentElement) o *= +getComputedStyle(el).opacity;
+                return [k, o];
+            }))""")
+
+    def test_left_alone_the_controls_fade_and_the_pointer_hides_until_any_input(self):
+        page = self.open(reduced_motion="reduce")   # no fade: hidden and shown at once
+        self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('info-btn')).transitionDuration"), "0s")
+        box = self.word(page, "apple").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)   # a mouse left resting on a word, its related words lit
+        self.assertEqual(self.state(page)["rel"], ["apple", "banana", "cherry"])
+        spots = page.evaluate("[...WORDS.values()].map(w => JSON.stringify(w.getBoundingClientRect()))")
+        self.quiet_after(page)
+        page.wait_for_function(self.QUIET)
+        self.assertEqual(self.seen(page), {"ring": 0, "name": 0, "theme": 0, "info": 0})
+        self.assertEqual(page.evaluate("getComputedStyle(WORDS.get('apple')).cursor"), "none")
+        # just the cloud, where it was and unlit; the hidden pointer points at nothing, so words moving under it stay unlit
+        self.assertEqual(page.evaluate("[...WORDS.values()].map(w => JSON.stringify(w.getBoundingClientRect()))"), spots)
+        self.assertFalse(self.state(page)["focus"])
+        self.assertEqual(page.evaluate(f"document.elementFromPoint({x}, {y}).tagName"), "HTML")
+        wakers = {
+            "a mouse move": lambda: page.mouse.move(x + 2, y),
+            "a key": lambda: page.keyboard.press("Shift"),
+            "a scroll": lambda: page.mouse.wheel(0, 120),
+            "a click": lambda: page.mouse.click(x + 4, y),   # where the mouse already is: a click that moves it wakes it first
+        }
+        for how, wake in wakers.items():
+            with self.subTest(how):
+                self.quiet_after(page)
+                page.wait_for_function(self.QUIET)
+                page.evaluate("QUIET = 60000")   # once shown, they stay for the checks
+                wake()
+                page.wait_for_function(f"!{self.QUIET}")
+                self.assertEqual(self.seen(page), {"ring": 1, "name": 1, "theme": 1, "info": 1})
+                self.assertFalse(self.state(page)["card"])   # a click on a word it couldn't see only wakes the page
+                if how == "a mouse move":   # and the mouse points again
+                    page.mouse.move(x + 4, y)
+                    self.assertEqual(self.state(page)["rel"], ["apple", "banana", "cherry"])
+
+    def test_the_controls_stay_while_a_card_the_info_panel_or_the_find_box_is_open_or_the_keyboard_is_on_them(self):
+        page = self.open(reduced_motion="reduce")
+        busy = {   # each: how it starts, how it ends
+            "the keyboard on the theme toggle": (lambda: page.keyboard.press("Tab"),
+                                                 lambda: page.mouse.click(5, page.viewport_size["height"] - 5)),
+            "a card": (lambda: self.word(page, "apple").click(), lambda: page.keyboard.press("Escape")),
+            # left with Escape, the clicked info button counts as keyboard-focused for Chrome: that mustn't hold them up
+            "the info panel": (lambda: page.click("#info-btn"), lambda: page.keyboard.press("Escape")),
+            "the find box": (lambda: page.keyboard.type("ch"), lambda: page.keyboard.press("Escape")),
+        }
+        for what, (start, end) in busy.items():
+            with self.subTest(what):
+                page.evaluate("QUIET = 60000; wake()")
+                start()
+                self.quiet_after(page)
+                page.wait_for_timeout(500)   # three quiet spells and more
+                self.assertFalse(page.evaluate(self.QUIET))
+                end()
+                page.wait_for_function(self.QUIET)
+        self.assertEqual(self.state(page), {"focus": False, "rel": [], "open": [], "card": False})
+
+    def test_while_the_server_cant_be_reached_or_is_restarting_the_ring_stays(self):
+        for state in ("unreachable", "restarting"):
+            with self.subTest(state):
+                server._snapshot = {**copy.deepcopy(SNAP), "restored": state == "restarting"}
+                page = self.open(reduced_motion="reduce")
+                gone = lambda route: route.abort()
+                if state == "unreachable":
+                    page.context.route("**/api/cloud*", gone)
+                    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                    page.wait_for_function("document.getElementById('status').classList.contains('down')")
+                self.quiet_after(page)
+                page.wait_for_function(self.QUIET)
+                self.assertEqual(self.seen(page), {"ring": 1, "name": 0, "theme": 0, "info": 0})
+                # live again (no input): the ring goes too
+                if state == "unreachable":
+                    page.context.unroute("**/api/cloud*", gone)
+                else:
+                    server._snapshot = {**copy.deepcopy(SNAP), "updated": T0 + 60_000}
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                page.wait_for_function("document.getElementById('status').classList.contains('live')")
+                self.assertTrue(page.evaluate(self.QUIET))
+                self.assertEqual(self.seen(page)["ring"], 0)
+
+    def test_on_a_phone_a_tap_brings_the_controls_back_and_does_what_it_always_does(self):
+        page = self.open(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        self.quiet_after(page)
+        page.wait_for_function(self.QUIET)
+        # they fade out slowly (and come back quickly)
+        fade = "getComputedStyle(document.getElementById('info-btn')).transitionDuration"
+        self.assertEqual(page.evaluate(fade).split(",")[0], "1.5s")
+        self.word(page, "apple").tap()
+        self.assertFalse(page.evaluate(self.QUIET))
+        self.assertEqual(page.evaluate(fade).split(",")[0], "0.3s")
+        self.assertEqual(self.state(page)["rel"], ["apple", "banana", "cherry"])
 
     def test_the_theme_toggle_switches_and_is_remembered(self):
         page = self.open(color_scheme="light")
