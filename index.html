@@ -431,7 +431,9 @@ let fit = 1;
 // T's bar beside its stem, and beside a p's tail under its bowl, stayed empty. So each word is drawn small on a canvas
 // and traced column by column, where its ink starts and ends, and runs of columns reaching about as high and as low
 // become its boxes (the T's bar, its stem, "rum", the p's tail, its bowl); smaller words tuck in around them. Each box
-// keeps a margin that grows with the word's size.
+// keeps a margin that grows with the word's size, from little at all: a margin of at least 4.5px either side held two
+// 10px words a whole letter-height apart, so a cloud of many small words read loose. At 1.5px plus 9% (2026-11-17, three
+// of that day's clouds) the letters covered 35-37% of the cloud instead of 33%, and it zoomed 4-11% bigger on a desktop.
 const trace = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 const inkCtx = document.createElement('canvas').getContext('2d');
 function ink(el) {   // where the letters sit inside the button, in its own px
@@ -472,7 +474,7 @@ function ink(el) {   // where the letters sit inside the button, in its own px
   for (const r of runs) Object.assign(r, { x0: toX(r.c0), x1: toX(r.c1 + 1), y0: toY(r.top), y1: toY(r.bottom + 1) });
   const k = { x0: pad - m.actualBoundingBoxLeft, x1: pad + m.actualBoundingBoxRight,
               y0: base - m.actualBoundingBoxAscent, y1: base + m.actualBoundingBoxDescent,
-              mx: 4.5 + 0.06 * size, my: 1.5 + 0.08 * size };
+              mx: 1.5 + 0.09 * size, my: 1 + 0.08 * size };
   // each run as a box from the word's own corner, margins included
   k.runs = (runs.length ? runs : [k]).map(r => ({ x: r.x0 - k.x0, y: r.y0 - k.y0, w: r.x1 - r.x0 + 2 * k.mx, h: r.y1 - r.y0 + 2 * k.my }));
   return k;
