@@ -304,6 +304,21 @@ class Responses(unittest.TestCase):
         self.assertEqual((got[0]["status"], got[0]["retry_after"]), (429, "120"))
         self.assertEqual(got[0]["body"], "Too many requests for key REDACTED")
 
+    def test_a_token_we_were_given_is_blanked_if_a_response_quotes_it(self):
+        # not a setting but the token Twitch handed us: an error page quoting the request must not keep it
+        self.addCleanup(sources._twitch_token.update, value=None, expires=0)
+        sources._twitch_token.update(value=None, expires=0)
+
+        def urlopen(req, timeout=None):
+            if "oauth2/token" in req.full_url:
+                return Answer(b'{"access_token": "sekrit-token", "expires_in": 5000000}')
+            raise sources.HTTPError(req.full_url, 400, "bad request", {}, io.BytesIO(b"Bad header: Bearer sekrit-token"))
+        with mock.patch.dict(os.environ, {"TWITCH_CLIENT_ID": "id", "TWITCH_CLIENT_SECRET": "sekrit-secret"}), \
+                mock.patch.object(sources, "urlopen", urlopen), sources.recording() as got:
+            with self.assertRaises(sources.HTTPError):
+                sources.twitch()
+        self.assertEqual(got[0]["body"], "Bad header: Bearer REDACTED")
+
     def test_twitch_asks_for_a_new_token_after_a_401(self):
         sources._twitch_token.update(value=None, expires=0)
         tokens, streams = [], iter([401, b'{"data": []}'])

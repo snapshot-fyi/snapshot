@@ -83,6 +83,14 @@ class Counting(unittest.TestCase):
         self.assertIn("watching now", analytics.page(r))
 
 
+class Access(unittest.TestCase):
+    def test_with_no_password_or_key_set_nothing_opens(self):
+        # the server answers 404 before asking these, but they must not open on their own if that check ever goes
+        self.assertFalse(analytics.signed_in(f"{analytics.COOKIE}={analytics.session('')}", ""))
+        self.assertFalse(analytics.key_ok("Bearer ", ""))
+        self.assertTrue(analytics.key_ok("Bearer key-123", "key-123"))
+
+
 class OverHTTP(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

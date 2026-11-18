@@ -289,6 +289,19 @@ class Poller(unittest.TestCase):
         self.assertEqual(self.calls["a"], 6)          # answering again: every minute
         self.assertEqual(server._feeds["a"]["status"], "ok")
 
+    def test_a_source_down_for_hours_is_still_asked_every_fifteen_minutes(self):
+        self.fail_a = True
+        server.SOURCES = server.SOURCES[:1]
+        asked = []
+        for t in range(1000, 1000 + 2 * 3600 + 60, 60):
+            before = self.calls["a"]
+            server.poll_once(now=t)
+            if self.calls["a"] > before:
+                asked.append(t)
+        gaps = [b - a for a, b in zip(asked, asked[1:])]
+        self.assertEqual(gaps[:4], [60, 120, 240, 480])
+        self.assertEqual(set(gaps[4:]), {server.BACKOFF_MAX})   # not 16, 32, 64 minutes: it may be back by then
+
     def test_a_source_that_says_retry_after_is_left_alone_that_long(self):
         def limited():
             self.calls["a"] += 1
@@ -342,6 +355,17 @@ class Poller(unittest.TestCase):
         server.poll_once(now=1000)
         self.titles = ["Ash closes airports", "Budget passes"]      # another, but the first has left
         self.assertIsNone(self.word(server.poll_once(now=1060), "ash"))
+
+    def test_a_word_that_left_the_cloud_cant_come_back_on_a_dropped_headline(self):
+        server.SOURCES = server.SOURCES[:1]   # "slow" has a volcano of its own
+        self.titles = ["Ash cloud grows", "Ash closes airports"]
+        self.assertIsNotNone(self.word(server.poll_once(now=1000), "ash"))
+        self.titles = ["Ash cloud grows", "Budget passes"]          # one ash story live, the other fading
+        server.poll_once(now=1000 + server.WINDOW - 600)
+        self.titles = ["Budget passes"]                             # the faded one has left: one story, no word
+        self.assertIsNone(self.word(server.poll_once(now=1000 + server.WINDOW), "ash"))
+        self.titles = ["Ash closes the port", "Budget passes"]      # two again, but only one of them live
+        self.assertIsNone(self.word(server.poll_once(now=1060 + server.WINDOW), "ash"))
 
     def test_a_word_kept_by_a_dropped_headline_survives_a_restart(self):
         self.titles = ["Ash cloud grows", "Ash closes airports"]
