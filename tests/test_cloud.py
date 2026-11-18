@@ -86,6 +86,39 @@ class Build(unittest.TestCase):
         self.assertEqual(w["volcano"]["label"], "Volcano")
 
 
+class OneHeadline(unittest.TestCase):
+    # the cloud keeps the words different headlines share; the same headline seen twice shares all of them, filler too
+    NVIDIA = "Nvidia Allegedly Engineered Scarcity by Funding AI Startups to Buy Its GPUs"
+
+    def test_one_headline_on_two_sources_is_one_story(self):
+        self.assertEqual(words([("hn", [item(self.NVIDIA, 10)]), ("masto", [item(self.NVIDIA.upper(), 3)])]), {})
+
+    def test_with_another_wording_only_the_shared_words_show_and_every_source_counts(self):
+        w = words([("hn", [item(self.NVIDIA, 10)]), ("masto", [item(self.NVIDIA, 3)]),
+                   ("gnews", [item("Nvidia accused of funding startups to buy its GPUs", 5)])])
+        self.assertEqual(set(w), {"nvidia", "funding", "startups", "buy", "gpus"})   # no allegedly, scarcity, ai
+        self.assertEqual(w["nvidia"]["sources"], ["hn", "masto", "gnews"])           # spread still counts masto
+
+    def test_a_trimmed_copy_is_the_same_headline(self):
+        trend = [item("Trump arrives in Philippines to kick off Asia trip with economic deals", 100, story="trump")]
+        self.assertEqual(words([("gnews", [item("Trump arrives in Philippines to kick off Asia trip", 5)]),
+                                ("gtrends", trend)]), {})
+
+    def test_a_short_label_inside_a_headline_still_confirms_it(self):
+        # a Bluesky trend or a Twitch game is a few words any headline about it contains: another crowd, not a copy
+        w = words([("bsky", [item("Voyager 1 nears one light-day", 9)]),
+                   ("gnews", [item("Voyager 1 spacecraft nears historic one light-day from Earth", 5)])])
+        self.assertIn("voyager", w)
+
+    def test_only_within_one_event(self):
+        a, b = item(self.NVIDIA, 10), item(self.NVIDIA, 3)
+        feeds = [("hn", [a]), ("masto", [b])]
+        keys = cloud.story_keys(feeds, event=lambda it: 1)
+        self.assertEqual(keys[id(a)], keys[id(b)])
+        keys = cloud.story_keys(feeds, event=lambda it: 1 if it is a else 2)
+        self.assertNotEqual(keys[id(a)], keys[id(b)])
+
+
 class Related(unittest.TestCase):
     # a stand-in for embeddings: headlines are related when they share a word other than the one being tested
     @staticmethod

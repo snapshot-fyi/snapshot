@@ -59,6 +59,10 @@ class HeadlineMemory(unittest.TestCase):
         for t, ts in ((10_000, 5000), (10_060, 9000), (10_120, 5000)):
             memory.mark_stories({"gnews": [it("ash", ts)]}, t)
         self.assertEqual(self.times("gnews", "ash")[:2], [5000, 9000])
+        # met with its newer time first (a restart's seeding can start mid-flip): the older is still when it first appeared
+        for t, ts in ((10_180, 9000), (10_240, 5000)):
+            memory.mark_stories({"gnews": [it("vote", ts)]}, t)
+        self.assertEqual(self.times("gnews", "vote")[:2], [5000, 9000])
 
     def test_each_source_dates_a_shared_link_its_own_way(self):
         memory.mark_stories({"hn": [it("ash", 5000)], "masto": [it("ash", 9000)]}, 10_000)
@@ -164,6 +168,16 @@ class WordMemory(unittest.TestCase):
         self.batch({"a": 4.0}, 0)
         r = self.batch({"a": 4.0}, 48 * H)             # nobody looked for two days; a was in both batches
         self.assertEqual(r["rise"]["a"], 1.0)
+
+    def test_a_word_is_forgotten_a_week_after_it_was_last_sent_and_is_new_if_it_returns(self):
+        # the cloud sends thousands of different words a week: without forgetting, seen.json would only grow
+        week = memory.SEEN_FORGET * 1000
+        self.batch({"a": 1.0, "b": 1.0}, 0)
+        self.batch({"b": 1.0}, week)
+        self.assertIn("a", memory.seen)                # a week to the millisecond: not yet
+        self.batch({"b": 1.0}, week + 60_000)
+        self.assertNotIn("a", memory.seen)
+        self.assertEqual(self.batch({"a": 1.0, "b": 1.0}, week + H)["age"]["a"], 0)   # back: new, not from the baseline
 
     def test_entries_from_before_usual_levels_start_steady(self):
         memory.seen = {"a": [0, 0]}                   # old two-field format

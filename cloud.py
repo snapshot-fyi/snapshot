@@ -18,7 +18,8 @@ from typing import Any
 # Bump this whenever the scoring changes: scores then shift for every word, so the server restarts usual levels
 # instead of reading the shift as every word rising. 2: no phrase fusing, more stories per source. 3: given events,
 # a word counts only the stories of events it repeats in. 4: sources boost by spread(), x2 for a second one, not x1.5.
-RULES_VERSION = 4
+# 5: one headline on two sources is one story (story_keys()).
+RULES_VERSION = 5
 
 STOP = set("""
 a an the and or but if of to in on at by for with from as into over under about after before up down out off
@@ -37,6 +38,11 @@ trailer teaser video lyric lyrics audio visualizer ft feat
 """.split())
 ACRONYMS = {"AI", "US", "UK", "EU", "UN", "VA", "TV", "PC", "AR", "VR", "EV", "FBI", "CIA", "NASA", "GPU", "CPU", "IPO"}
 MAX_WORDS = 180
+# story_keys(): a title this short is a label, not a headline (a Bluesky or Google trend, a Twitch game: "World of
+# Warcraft", "Voyager 1 nears one light-day"), and any headline about it contains it: its words are another crowd
+# confirming the story, not a copy. From 3 words up, Twitch and the trends could confirm nothing; at 6, 1.0% of the
+# top 20 were still one headline seen twice (short ones: "SpaceX launches Starship").
+SAME_HEADLINE = 6
 
 _TOKEN = re.compile(r"[^\W_](?:[^\W_]|['’-])*")
 _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")   # Japanese and Chinese have no spaces: whole phrases, not words
@@ -56,6 +62,38 @@ def tokenize(s):
 def term_ok(raw, key):
     # 2-letter words only if known acronyms
     return key not in STOP and not re.fullmatch(r"\d+", key) and (3 <= len(raw) <= 24 or raw in ACRONYMS)
+
+
+def story_keys(feeds, event=None):
+    """{id(item): its story}: its source and its own story (or its place in the feed), except that one headline seen
+    twice counts once. Within an event (all together, without events), a headline of SAME_HEADLINE words or more whose
+    words are all in another's (the same headline on HN and Mastodon, a Google News article that Trends also lists, a
+    trimmed copy) shares that one's story. Otherwise every word of it, filler too, repeats across "separate" stories: on
+    production's 13-14 Nov, 12.8% of the top 20 were such words, e.g. Allegedly, Engineered, Scarcity, Funding, Startups
+    and Buy for four hours from one Nvidia headline on HN and Mastodon. Counted once, 1.0% were, with 101 words a poll
+    instead of 105, and 3.1 blink-outs an hour instead of 5.0. Differently worded headlines are untouched: "US loses
+    measles elimination status" and "After 26 years, the US has lost its measles elimination status" still give
+    measles, elimination and status."""
+    base: dict[int, str] = {}
+    groups: dict[Any, list[tuple[str, frozenset[str]]]] = {}
+    for sid, items in feeds:
+        for idx, it in enumerate(items):
+            k = base[id(it)] = f"{sid}\n{it.get('story', idx)}"
+            words = frozenset(t.lower() for t in tokenize(it["title"]))
+            if len(words) >= SAME_HEADLINE:
+                groups.setdefault(event(it) if event else None, []).append((k, words))
+    root: dict[str, str] = {}
+
+    def find(k):
+        while root.get(k, k) != k:
+            k = root[k]
+        return k
+    for heads in groups.values():
+        for i, (a, wa) in enumerate(heads):
+            for b, wb in heads[i + 1:]:
+                if (wa <= wb or wb <= wa) and find(a) != find(b):
+                    root[find(a)] = find(b)
+    return {i: find(k) for i, k in base.items()}
 
 
 def has_related_stories(t, related):
@@ -82,15 +120,17 @@ def pulls(items):
             for idx, it in enumerate(items)]
 
 
-def build(feeds, related=None, event=None, pull=None):
+def build(feeds, related=None, event=None, pull=None, keys=None):
     """feeds: [(source_id, items)] in display order; related: optional (title, title) -> bool; event: optional
-    item -> its event id, which replaces related; pull: optional item -> its pull, in place of pulls() of its feed.
+    item -> its event id, which replaces related; pull: optional item -> its pull, in place of pulls() of its feed;
+    keys: story_keys(feeds, event), if already made.
     Returns ranked words, biggest first: {key, label, score, sources: [ids], stories: {story: pull},
     titles: {story: [titles]}, items: [(item, source_id, pull)]}, items strongest first."""
     terms: dict[str, dict[str, Any]] = {}   # key -> {key, label, hits: [(item, source id, pull, story, event)]}
+    keys = keys if keys is not None else story_keys(feeds, event)
     for sid, items in feeds:
-        for idx, (it, w) in enumerate(zip(items, map(pull, items) if pull else pulls(items))):
-            story, ev, seen = f"{sid}\n{it.get('story', idx)}", event(it) if event else None, set()
+        for it, w in zip(items, map(pull, items) if pull else pulls(items)):
+            story, ev, seen = keys[id(it)], event(it) if event else None, set()
             for raw in tokenize(it["title"]):
                 key = raw.lower()
                 if key in seen or not term_ok(raw, key):

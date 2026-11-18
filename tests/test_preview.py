@@ -1,5 +1,5 @@
 """The link preview: its picture, and how the page and server hand it out. Run: python3 -m unittest discover tests"""
-import io, os, sys, threading, unittest
+import io, math, os, sys, threading, unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 from urllib.request import urlopen
@@ -38,6 +38,18 @@ class Picture(unittest.TestCase):
         self.assertAlmostEqual(back["disbands"], 1 - 0.72)
         self.assertAlmostEqual(back["unit"], 1 - 0.72 ** 2)
         self.assertEqual(back["tariff"], 0)                      # another story: its own lead
+
+    def test_steps_stop_at_30_percent_cap_a_group_at_15_and_fade_later_stories_as_the_page_does(self):
+        stories = [{"event": e} for e in range(1, 7)]
+        words = [{"key": f"w{i}", "label": f"w{i}", "surge": 10 - i / 2, "items": [[0, 1]]} for i in range(16)]
+        words += [{"key": f"e{e}", "label": f"e{e}", "surge": 2 - e / 10, "items": [[e - 1, 1]]} for e in range(2, 7)]
+        back = preview.steps(words, stories)
+        self.assertAlmostEqual(back["w4"], 0.7)                  # 0.72 ** 4 is under 30%: no further back than that
+        self.assertAlmostEqual(back["w14"], 0.7)
+        self.assertEqual(back["w15"], 0)                         # its 16th word starts another group, with its own lead
+        self.assertEqual(back["e2"], 0)                          # the leads of the first four groups stand out in full
+        self.assertAlmostEqual(back["e4"], 1 - math.exp(-0.5))   # later ones step back, a third every two groups
+        self.assertAlmostEqual(back["e6"], 0.7)
 
     def test_a_stepped_back_word_fades_toward_the_background_but_keeps_its_orange(self):
         self.assertEqual(preview._color(1.0, 0.0, 1.0), preview.BG)

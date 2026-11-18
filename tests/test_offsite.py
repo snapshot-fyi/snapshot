@@ -87,6 +87,13 @@ class Copies(unittest.TestCase):
                 offsite.push_db(self.bucket, self.db, "2026-11-15", self.done)
         self.assertEqual((self.bucket.puts, sorted(os.listdir(self.dir))), ([], ["raw", "snapshot.db"]))
 
+    def test_the_room_needed_counts_the_write_ahead_log(self):
+        # the poller writes in WAL mode: what isn't checkpointed yet is in the -wal file, and the copy holds it too
+        before = offsite.room_needed(self.db)
+        with open(self.db + "-wal", "wb") as f:
+            f.write(b"\0" * 1_000_000)
+        self.assertEqual(offsite.room_needed(self.db) - before, 1_500_000)
+
     def test_a_week_of_daily_copies_and_one_a_month_for_good(self):
         for d in range(1, 21):
             offsite.push_db(self.bucket, self.db, f"2026-11-{d:02d}", self.done)

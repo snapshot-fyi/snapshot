@@ -208,11 +208,12 @@ def score(window: Window, now: float, save: bool = True) -> tuple[list[dict[str,
     event = (lambda it: ev[id(it)]) if ev else None
     if ev:   # each event's score, recorded with the events (nothing below reads it yet)
         window.tracker.measure(now, ((ev[id(it)], sid, pull[id(it)]) for sid, its in items.items() for it in its))
-    words = cloud.build([(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)], event=event,
-                        pull=lambda it: pull[id(it)])
+    feeds = [(sid, items[sid]) for sid, _, _ in SOURCES if items.get(sid)]
+    keys = cloud.story_keys(feeds, event)   # one headline on two sources is one story, here as in build
+    words = cloud.build(feeds, event=event, pull=lambda it: pull[id(it)], keys=keys)
     live_ids = {id(it) for its in live.values() for it in its}
     words = [w for w in words if w["key"] in window.shown or
-             len({(sid, it.get("story", id(it))) for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
+             len({keys[id(it)] for it, sid, _ in w["items"] if id(it) in live_ids}) >= 2]
     window.shown = {w["key"] for w in words}
     stories, out = cloud.payload(words, event)
     out = [w for w in out if not blocklist.blocked(w["key"]) and not blocklist.blocked(w["label"])]   # and to be sure

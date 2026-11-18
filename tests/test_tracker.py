@@ -134,6 +134,12 @@ class Joining(unittest.TestCase):
         out = tk.step(T0 + 1260, {0: other, 1: self.B}, self.vec)
         self.assertEqual({out[u] for u, _ in other}, {3})
 
+    def test_another_story_alike_only_in_its_words_is_born_new(self):
+        tk = self.ended()   # the Kyiv event's names, far from it in meaning (another week's match between two teams)
+        other = heads("far Kyiv drone strike: the aftermath", "far2 Kyiv drone strike toll rises")
+        out = tk.step(T0 + 1260, {0: other, 1: self.B}, self.vec)
+        self.assertEqual({out[u] for u, _ in other}, {3})
+
     def test_an_event_ended_too_long_ago_stays_ended(self):
         tk = self.ended()
         tk.step(T0 + tracker.REVIVE + 600, {1: self.B}, self.vec)

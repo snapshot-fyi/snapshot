@@ -272,6 +272,13 @@ class Page(unittest.TestCase):
         page.wait_for_selector("#pop:not([hidden])")
         self.assertEqual(sorted(lines()), [("Hacker News · back 2h ago · first 7h ago", None),
                                            ("Reddit · 10m", None)])
+        page.click("#pop .x")
+        server._snapshot["stories"][2].update(back=now - 5 * 3600)   # back first, updated since: the update leads
+        page.reload()
+        page.wait_for_selector("#layer .word")
+        self.word(page, "delta").click()
+        page.wait_for_selector("#pop:not([hidden])")
+        self.assertIn(("Hacker News · updated 3h ago · first 7h ago", None), lines())
 
     def test_typing_finds_words_and_marks_the_letters(self):
         page = self.open()
@@ -429,6 +436,10 @@ class Page(unittest.TestCase):
         self.assertFalse(page.evaluate(self.QUIET))
         self.assertEqual(page.evaluate(fade).split(",")[0], "0.3s")
         self.assertEqual(self.state(page)["rel"], ["apple", "banana", "cherry"])
+        self.quiet_after(page)   # going quiet lets the tapped word go, so it can't hold back new clouds on a wall
+        page.wait_for_function(self.QUIET)
+        self.assertFalse(self.state(page)["focus"])   # the cloud shows plain
+        self.assertIsNone(page.evaluate("touched"))   # and nothing holds back the next cloud
 
     def test_the_theme_toggle_switches_and_is_remembered(self):
         page = self.open(color_scheme="light")

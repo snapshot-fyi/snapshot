@@ -41,6 +41,11 @@ class RawLog(unittest.TestCase):
             rawlog.append(self.dir, T0 + i * H, "hn", its(str(i)))
         self.assertEqual([e[2][0]["title"] for e in rawlog.read(self.dir, since=T0 + H)], ["1", "2"])
 
+    def test_since_skips_older_fetches_within_its_hour_too(self):
+        for m in range(3):
+            rawlog.append(self.dir, T0 + m * 600, "hn", its(str(m)))
+        self.assertEqual([e[2][0]["title"] for e in rawlog.read(self.dir, since=T0 + 600)], ["1", "2"])
+
     def test_old_hours_are_dropped(self):
         rawlog.append(self.dir, T0, "hn", its("old"))
         rawlog.append(self.dir, T0 + (rawlog.KEEP_DAYS + 1) * 86400, "hn", its("new"))
