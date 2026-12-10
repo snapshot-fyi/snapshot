@@ -9,7 +9,7 @@ vermilion tint marks the biggest movers of the last ~15 minutes. Clicking a word
 the headlines behind it.
 
 Deployed on Fly.io (`fly.toml`, app `smltr-snapshot`) as one always-on machine with a persistent
-volume at `/data`. Personal-use license; closed source.
+volume at `/data`. MIT license (`LICENSE`); the Inter Tight font in `fonts/` keeps its own OFL.
 
 ## Running
 
